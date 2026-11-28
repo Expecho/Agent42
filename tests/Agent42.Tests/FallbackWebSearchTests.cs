@@ -262,14 +262,17 @@ public sealed class FallbackWebSearchTests
         var slowTwo = Hangs("firecrawl");
         var slowThree = Hangs("serper");
         var searxng = Ok("searxng", benchable: false);
-        var budget = new WebSearchTimeouts(TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(200));
+        // The per-attempt cap is far longer than the budget, so only the budget can end the first hanging provider. Two timers
+        // racing at 150/200 ms made this flaky on a loaded CI runner (the budget fired late, so the third provider still ran).
+        var budget = new WebSearchTimeouts(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(200));
         var (chain, _, _) = Build(budget, slowOne, slowTwo, slowThree, searxng);
 
         var results = await chain.SearchAsync("q", 5);
 
         Assert.Same(One, results);
         Assert.Equal(1, searxng.Calls);
-        Assert.Equal(0, slowThree.Calls); // never reached: the budget ended the hosted phase
+        Assert.Equal(0, slowTwo.Calls); // never reached: the first hanging provider spent the whole budget
+        Assert.Equal(0, slowThree.Calls);
     }
 
     [Fact]

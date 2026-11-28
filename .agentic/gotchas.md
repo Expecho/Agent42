@@ -526,8 +526,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   (d) SearXNG is orderable and may be switched off only while an enabled keyed provider has a key; `WebSearchPlan.Compute` forces it on otherwise,
   because a key can be deleted after the toggle was saved (the API refuses it too, the plan is the real guard). (e) The Claude hosted switch is
   `TurnContext.HostedWebSearchAllowed`, set per interactive turn; the closed context is false, so a run with no decision keeps the function.
-- **Evidence:** `src/Agent42.Backend/Web/UserWebSearchResolver.cs`, `WebSearchPlan.cs`, `WebSearchCooldowns.cs`, `src/Agent42.Agents/Web/UserWebSearchConfig.cs`,
-  `tests/Agent42.Tests/UserWebSearchResolverTests.cs`, `FallbackWebSearchTests.cs`, `GrainStorageSerializerTests.cs`
+- **Evidence:** `src/Agent42.Backend/Web/UserWebSearchResolver.cs`, `src/Agent42.Backend/Web/WebSearchPlan.cs`, `src/Agent42.Backend/Web/WebSearchCooldowns.cs`,
+  `src/Agent42.Agents/Web/UserWebSearchConfig.cs`, `tests/Agent42.Tests/UserWebSearchResolverTests.cs`,
+  `tests/Agent42.Tests/FallbackWebSearchTests.cs`, `tests/Agent42.Tests/GrainStorageSerializerTests.cs`
 - **Verified:** 2026-11-28
 
 ### SearXNG `keep_only` enables nothing — and `inactive` is not `disabled`

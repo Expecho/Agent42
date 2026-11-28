@@ -24,6 +24,9 @@ jobs:
     timeout-minutes: 30
     env:
       COMPOSE: docker compose -f compose.yaml -f compose.build.yaml -f tests/e2e/selfhost/compose.e2e.yaml
+      # compose.yaml requires these (`:?`) and resolves them before the e2e override applies, so they must exist in the environment.
+      POSTGRES_PASSWORD: e2e-postgres-password
+      SEARXNG_SECRET: e2e-searxng-secret-not-for-production
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
