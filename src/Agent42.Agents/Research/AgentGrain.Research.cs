@@ -257,6 +257,7 @@ public sealed partial class AgentGrain
     private async ValueTask<IEnumerable<AgentStreamEvent>> ProjectUpdateAsync(
         AgentResponseUpdate update, StringBuilder reply, TurnTokenTotals tokens, ResearchRun? run)
     {
+        RememberHostedSearchResults(update);
         if (run is null)
         {
             return ProjectStreamedUpdate(update, reply, tokens);

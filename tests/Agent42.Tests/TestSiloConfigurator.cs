@@ -29,6 +29,9 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
     /// <summary>A model on the Responses API (ADR 0014): reaches OpenAI's hosted server-side tools.</summary>
     public const string HostedToolsModel = "fake:responses";
 
+    /// <summary>A model with Anthropic-style provider-side web search (ADR 0156): the grain sets the per-request flag.</summary>
+    public const string HostedSearchModel = "fake:hostedsearch";
+
     /// <summary>
     /// An image-generation model (ADR 0020): picking it produces an image, not a chat reply. Declared
     /// tools-capable ONLY so AC9 can interleave a real tool turn before the image turn without the switch-to-
@@ -48,6 +51,7 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
         NoToolsNoVisionModel => new ModelCapabilities(SupportsTools: false, SupportsVision: false),
         NoVisionModel => new ModelCapabilities(SupportsTools: true, SupportsVision: false),
         HostedToolsModel => ModelCapabilities.Full with { SupportsHostedTools = true },
+        HostedSearchModel => ModelCapabilities.Full with { SupportsHostedWebSearch = true },
         ImageModel => new ModelCapabilities(
             SupportsTools: true, SupportsVision: false, SupportsImageGeneration: true),
         _ => ModelCapabilities.Full,

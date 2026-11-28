@@ -14,7 +14,8 @@ namespace Agent42.Agents;
 /// Whether the model reaches OpenAI's <b>hosted</b> server-side tools (web search, code interpreter).
 /// True only for a Foundry provider running the <b>Responses</b> API (ADR 0014) — Chat Completions
 /// 400s on them, which is the whole reason the self-hosted SearXNG shims exist (ADR 0011). When set,
-/// the grain swaps its <c>web_search</c> shim for the native hosted tools.
+/// the grain swaps its <c>web_search</c> shim for the native hosted tools. It never means Anthropic's own web search
+/// (<see cref="SupportsHostedWebSearch"/>, ADR 0156), which is swapped in later, at the client boundary.
 /// </param>
 /// <param name="SupportsImageGeneration">
 /// Whether picking this model turns a turn into <b>image generation</b> instead of a chat reply (ADR 0020):
@@ -22,8 +23,15 @@ namespace Agent42.Agents;
 /// declared per model — <see cref="Full"/> stays chat-only, and a discovered Foundry deployment is chat
 /// (<c>false</c>) — because it is orthogonal to chat: an image model runs a different grain path entirely.
 /// </param>
+/// <param name="SupportsHostedWebSearch">
+/// Whether the model has a <b>provider-side</b> web search that the Backend swaps in for the <c>web_search</c> function at
+/// the client boundary (ADR 0156): true for an Anthropic model that supports tools. The grain still registers the
+/// function shim and only sets a per-request flag (<see cref="HostedWebSearchFlag"/>); the Backend decides per request,
+/// so a rejection can fall back to the shim.
+/// </param>
 public record ModelCapabilities(
-    bool SupportsTools, bool SupportsVision, bool SupportsHostedTools = false, bool SupportsImageGeneration = false)
+    bool SupportsTools, bool SupportsVision, bool SupportsHostedTools = false, bool SupportsImageGeneration = false,
+    bool SupportsHostedWebSearch = false)
 {
     /// <summary>A model with no known restrictions — the assumption for a discovered Foundry deployment.</summary>
     public static ModelCapabilities Full => new(SupportsTools: true, SupportsVision: true);

@@ -71,6 +71,16 @@ public sealed partial class FakeChatClient : IChatClient
     public const string ReasoningStreamMarker = "think out loud";
 
     /// <summary>
+    /// A prompt that makes the stream carry Anthropic hosted-web-search content (ADR 0156): a call, a result holding
+    /// <see cref="HostedSearchResultUrl"/>, and answer text naming <see cref="HostedSearchAnswerUrl"/>.
+    /// </summary>
+    public const string HostedSearchStreamMarker = "search hosted";
+
+    public const string HostedSearchResultUrl = "https://learn.microsoft.com/orleans";
+
+    public const string HostedSearchAnswerUrl = "https://answer-text.example/not-a-result";
+
+    /// <summary>
     /// Prompt marker that streams the reasoning as its <b>own message</b> — carrying a distinct
     /// <c>MessageId</c>, so the coalescer does not merge it into the reply text.
     ///
@@ -344,7 +354,7 @@ public sealed partial class FakeChatClient : IChatClient
         // the echoes below are themselves TextContent. Emitted after the tool-call early-return above, so a
         // tool-calling turn is unaffected. The branching lives in ReasoningUpdates — extracted because
         // inlining it takes this method past the S3776 threshold of 15, which is at `error` severity.
-        foreach (var update in ReasoningUpdates(list).Concat(CacheUsageUpdates(list)))
+        foreach (var update in ReasoningUpdates(list).Concat(CacheUsageUpdates(list)).Concat(HostedSearchUpdates(list)))
         {
             yield return update;
             await Task.Yield();
@@ -490,6 +500,22 @@ public sealed partial class FakeChatClient : IChatClient
         }
     }
 
+    // The server-tool content an Anthropic hosted web search streams (ADR 0156), on the HostedSearchStreamMarker only.
+    private static IEnumerable<ChatResponseUpdate> HostedSearchUpdates(IReadOnlyList<ChatMessage> messages)
+    {
+        if (LastUserText(messages)?.Contains(HostedSearchStreamMarker, StringComparison.OrdinalIgnoreCase) != true)
+        {
+            yield break;
+        }
+
+        yield return new ChatResponseUpdate(ChatRole.Assistant, new List<AIContent>
+        {
+            new WebSearchToolCallContent("srvtoolu_1") { Queries = ["orleans"] },
+            new WebSearchToolResultContent("srvtoolu_1") { Outputs = [new UriContent(HostedSearchResultUrl, "text/html")] },
+            new TextContent($"See {HostedSearchAnswerUrl} "),
+        });
+    }
+
     // True when the reasoning should ride a message of its own rather than the reply's.
     private static bool SeparateReasoningMessage(IEnumerable<ChatMessage> messages)
         => LastUserText(messages)?.Contains(ReasoningOnlyStreamMarker, StringComparison.OrdinalIgnoreCase)
@@ -571,7 +597,11 @@ public sealed partial class FakeChatClient : IChatClient
             .Where(t => t.Name is "web_search" or "code_interpreter")
             .Select(t => $"{t.Name}={(t is AIFunctionDeclaration ? "AIFunction" : t.GetType().Name)}")
             .ToList();
-        return swapped is { Count: > 0 } ? $"[toolTypes:{string.Join(",", swapped)}] " : "";
+        var types = swapped is { Count: > 0 } ? $"[toolTypes:{string.Join(",", swapped)}] " : "";
+        // ADR 0156: the hosted-web-search flag, echoed only when set so no other persisted echo grows.
+        return options?.AdditionalProperties?.ContainsKey(HostedWebSearchFlag.PropertyName) is true
+            ? types + "[hostedws] "
+            : types;
     }
 
     // Surfaces how many messages in the request carry NO content parts at all, as an [emptymsg:N] marker.

@@ -89,6 +89,61 @@ public static class AnthropicStub
 
         """;
 
+    /// <summary>
+    /// Streamed: a reply that used Anthropic's hosted web search (ADR 0156). Shapes follow the docs: a <c>server_tool_use</c>
+    /// block whose query streams as <c>input_json_delta</c>, a <c>web_search_tool_result</c> that arrives whole, then answer
+    /// text with a <c>citations_delta</c>. The result URL is <c>https://learn.microsoft.com/orleans</c>; the answer text
+    /// names a different URL on purpose (it must never be treated as a search result).
+    /// </summary>
+    public const string StreamedHostedWebSearch = """
+        event: message_start
+        data: {"type":"message_start","message":{"id":"msg_ws","type":"message","role":"assistant","model":"claude-test","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":1}}}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Let me search."}}
+
+        event: content_block_stop
+        data: {"type":"content_block_stop","index":0}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":1,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"query\": \"orleans\"}"}}
+
+        event: content_block_stop
+        data: {"type":"content_block_stop","index":1}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":2,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://learn.microsoft.com/orleans","title":"Orleans overview","encrypted_content":"ENC-SECRET-PAYLOAD","page_age":"April 30, 2025"}]}}
+
+        event: content_block_stop
+        data: {"type":"content_block_stop","index":2}
+
+        event: content_block_start
+        data: {"type":"content_block_start","index":3,"content_block":{"type":"text","text":""}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"Orleans is a framework (see https://answer-text.example/not-a-result). "}}
+
+        event: content_block_delta
+        data: {"type":"content_block_delta","index":3,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"A framework for distributed apps.","url":"https://learn.microsoft.com/orleans","title":"Orleans overview","encrypted_index":"ENC-INDEX"}}}
+
+        event: content_block_stop
+        data: {"type":"content_block_stop","index":3}
+
+        event: message_delta
+        data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":50,"server_tool_use":{"web_search_requests":1,"web_fetch_requests":0}}}
+
+        event: message_stop
+        data: {"type":"message_stop"}
+
+
+        """;
+
     /// <summary>Non-streamed: a thinking block with its signature, then a <c>get_time</c> tool call.</summary>
     public const string JsonThinkingThenToolUse = """
         {"id":"msg_1","type":"message","role":"assistant","model":"claude-test","content":[{"type":"thinking","thinking":"Let me check the time.","signature":"SIG-abc123"},{"type":"tool_use","id":"toolu_1","name":"get_time","input":{}}],"stop_reason":"tool_use","stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":20}}

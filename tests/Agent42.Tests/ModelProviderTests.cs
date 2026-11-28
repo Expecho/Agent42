@@ -81,6 +81,34 @@ public class ModelProviderTests
         Assert.Same(factory.GetClient("gpt-4o"), factory.GetClient("foundry:gpt-4o"));
     }
 
+    // ADR 0156 AC27: Claude's own web search is the Anthropic kind only, and only for a model that takes tools. Every
+    // other kind (Foundry on either wire API, OpenAI-compatible) stays false, and SupportsHostedTools stays false for Claude.
+    [Fact]
+    public void HostedWebSearch_IsAnthropicOnly_AndNeedsTools()
+    {
+        Assert.False(Factory().GetCapabilities("github:openai/gpt-4o-mini").SupportsHostedWebSearch);
+        Assert.False(Factory().GetCapabilities("foundry:gpt-4o").SupportsHostedWebSearch);
+        Assert.False(ResponsesFactory().GetCapabilities("foundry:gpt-4o").SupportsHostedWebSearch);
+
+        var claude = AnthropicFactory().GetCapabilities("claude:claude-sonnet-5-5");
+        Assert.True(claude.SupportsHostedWebSearch);
+        Assert.False(claude.SupportsHostedTools);
+    }
+
+    [Fact]
+    public void HostedWebSearch_IsOffForAnAnthropicModelWithoutTools()
+    {
+        var options = AnthropicOptions();
+        options.Models[0].SupportsTools = false;
+        var setup = ModelProviderBuilder.Build(
+            new ModelProvidersOptions { Default = "claude:claude-sonnet-5-5", Providers = { ["claude"] = options } },
+            Configuration());
+        var factory = new MultiProviderChatClientFactory(
+            setup.Providers, "claude:claude-sonnet-5-5", "test", NullLogger<MultiProviderChatClientFactory>.Instance);
+
+        Assert.False(factory.GetCapabilities("claude:claude-sonnet-5-5").SupportsHostedWebSearch);
+    }
+
     [Fact] // AC6 — capabilities come from the config flags, per model, not per provider.
     public void Capabilities_ComeFromTheModelsConfigEntry()
     {
@@ -635,6 +663,8 @@ public class ModelProviderTests
         Assert.True(capabilities.SupportsTools);
         Assert.True(capabilities.SupportsVision);
         Assert.False(capabilities.SupportsHostedTools);
+        // ADR 0156 AC27: Claude's own web search is a separate capability; SupportsHostedTools stays OpenAI-only.
+        Assert.True(capabilities.SupportsHostedWebSearch);
         Assert.False(capabilities.SupportsImageGeneration);
 
         // Undeclared → nothing, the safe direction (a vision guess would hand Anthropic a SAS URL).

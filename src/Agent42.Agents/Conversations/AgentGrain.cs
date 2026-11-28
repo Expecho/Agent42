@@ -1132,6 +1132,25 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             ? evt with { McpApp = app }
             : evt;
 
+    // ADR 0156: the URLs of Anthropic's hosted web search RESULTS become fetchable, the provenance a search engine's
+    // results have (ADR 0011/0067), so read_web_document's "a URL that came back from web_search" stays true on the hosted
+    // path, where nothing calls the function that remembers them. Only a WebSearchToolResultContent's own result URLs:
+    // never a URL the model wrote in its answer text or in a citation's text, which would let a prompt-injected page
+    // whitelist an attacker's URL. Runs before the history filter strips these blocks from storage.
+    private void RememberHostedSearchResults(AgentResponseUpdate update)
+    {
+        foreach (var result in update.Contents.OfType<WebSearchToolResultContent>())
+        {
+            foreach (var uri in (result.Outputs ?? []).OfType<UriContent>())
+            {
+                if (uri.Uri.IsAbsoluteUri && (uri.Uri.Scheme == Uri.UriSchemeHttp || uri.Uri.Scheme == Uri.UriSchemeHttps))
+                {
+                    _fetchableUrls.Remember(uri.Uri);
+                }
+            }
+        }
+    }
+
     // Every event one streamed update produces, in order. A synchronous iterator, so the async iterator
     // above stays one loop deep instead of two.
     private static IEnumerable<AgentStreamEvent> ProjectStreamedUpdate(
@@ -1292,6 +1311,12 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     /// <para>Messages with no reasoning part are passed through by reference; only a message that actually
     /// carries one is rebuilt, so the common turn allocates nothing.</para>
     ///
+    /// <para><b>Anthropic server-tool blocks are stripped too</b> (ADR 0156): a hosted web search leaves a
+    /// <see cref="WebSearchToolCallContent"/> and a <see cref="WebSearchToolResultContent"/> in the response, the latter
+    /// carrying the whole result list. Both are live-only like reasoning: the SDK drops them when it replays history
+    /// (measured), so storing them only spends the 2 MB session item (ADR 0004). The answer text and its citation
+    /// annotations stay: that shape already round-trips for the Responses hosted search.</para>
+    ///
     /// <para><b>A message left with ZERO parts is dropped, not stored empty.</b> On the Responses path a
     /// reasoning summary arrives as its own output item, distinct from the message item, so it can coalesce
     /// into a <see cref="ChatMessage"/> of its own — and stripping that one's only part would leave an empty
@@ -1317,13 +1342,13 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
                 continue;
             }
 
-            if (!message.Contents.Any(c => c is TextReasoningContent or ErrorContent))
+            if (!message.Contents.Any(IsLiveOnly))
             {
                 yield return message;
                 continue;
             }
 
-            var kept = message.Contents.Where(c => c is not (TextReasoningContent or ErrorContent)).ToList();
+            var kept = message.Contents.Where(c => !IsLiveOnly(c)).ToList();
             if (kept.Count == 0)
             {
                 continue;
@@ -1338,6 +1363,11 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             };
         }
     }
+
+    // Content that is shown live and never stored (ADR 0071, 0156): reasoning, a provider error that arrived as an event,
+    // and Anthropic's hosted-web-search call and result blocks.
+    private static bool IsLiveOnly(AIContent content) =>
+        content is TextReasoningContent or ErrorContent or WebSearchToolCallContent or WebSearchToolResultContent;
 
     // An ephemeral turn (ADR 0034) runs the model but never writes its session item, so the
     // conversation leaves no trace in Cosmos — the incognito guarantee. Skip the whole serialize.

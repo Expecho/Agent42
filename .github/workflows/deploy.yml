@@ -250,6 +250,7 @@ jobs:
           ACCESS_OWNERS: ${{ vars.ACCESS_OWNERS }}
           IDENTITY_ALIASES: ${{ vars.IDENTITY_ALIASES }}
           WEB_SEARCH_PROVIDERS: ${{ vars.WEB_SEARCH_PROVIDERS }}
+          WEB_SEARCH_ANTHROPIC_HOSTED: ${{ vars.WEB_SEARCH_ANTHROPIC_HOSTED }}
         run: |
           acr_password=$(az acr credential show --name "$REGISTRY_NAME" --query "passwords[0].value" -o tsv)
 
@@ -268,6 +269,7 @@ jobs:
           [ -z "$GH_OAUTH_CLIENT_ID" ] || optional+=(githubOAuthClientId="$GH_OAUTH_CLIENT_ID")
           [ -z "$EMAIL_INBOUND_DOMAIN" ] || optional+=(emailInboundDomain="$EMAIL_INBOUND_DOMAIN")
           [ -z "$WEB_SEARCH_PROVIDERS" ] || optional+=(webSearchProviders="$WEB_SEARCH_PROVIDERS")
+          [ -z "$WEB_SEARCH_ANTHROPIC_HOSTED" ] || optional+=(webSearchAnthropicHosted="$WEB_SEARCH_ANTHROPIC_HOSTED")
           # ACCESS_OWNERS is comma-separated; Bicep takes a JSON array.
           if [ -n "$ACCESS_OWNERS" ]; then
             optional+=(accessOwners="$(echo "$ACCESS_OWNERS" | jq -Rc 'split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')")

@@ -95,6 +95,41 @@ public class AnthropicCompatibilityChatClientTests
         Assert.Equal(3, inner.Messages.Count);
     }
 
+    // ADR 0156: a message holding ONLY Anthropic server-tool content (a hosted web search call and its result) has no
+    // sendable block, so it is dropped here exactly as the SDK drops it on the wire. The consequence pinned in both
+    // directions: the trailing-assistant check then looks at the message BEFORE it. A user turn before it needs no
+    // "Continue."; an assistant turn before it still gets one.
+    [Fact]
+    public async Task AServerToolOnlyMessage_IsDropped_AfterAUserTurn_WithNoContinue()
+    {
+        var (shim, inner) = Shim();
+
+        await shim.GetResponseAsync(
+        [
+            new ChatMessage(ChatRole.User, "hi"),
+            new ChatMessage(ChatRole.Assistant, [new WebSearchToolCallContent("srvtoolu_1"), new WebSearchToolResultContent("srvtoolu_1")]),
+        ]);
+
+        Assert.Single(inner.Messages!);
+        Assert.Equal(ChatRole.User, inner.Messages[0].Role);
+    }
+
+    [Fact]
+    public async Task AServerToolOnlyMessage_IsDropped_AfterAnAssistantText_WhichThenGetsContinue()
+    {
+        var (shim, inner) = Shim();
+
+        await shim.GetResponseAsync(
+        [
+            new ChatMessage(ChatRole.User, "hi"),
+            new ChatMessage(ChatRole.Assistant, "Let me search."),
+            new ChatMessage(ChatRole.Assistant, [new WebSearchToolCallContent("srvtoolu_1"), new WebSearchToolResultContent("srvtoolu_1")]),
+        ]);
+
+        Assert.Equal(3, inner.Messages!.Count);
+        Assert.Equal(AnthropicCompatibilityChatClient.ContinuePrompt, inner.Messages[^1].Text);
+    }
+
     // A pending tool round: appending a user turn there would break the tool_use/tool_result pairing.
     [Fact]
     public async Task TrailingAssistantToolCall_GetsNoContinue()

@@ -180,6 +180,44 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         Assert.Contains("Hello!", session!, StringComparison.Ordinal);
     }
 
+    // ADR 0156 AC29: Anthropic hosted-web-search server-tool blocks are shown live and never stored. Aimed at the persisted
+    // state, like the reasoning test above: the framework stores them unless the history filter strips them.
+    [Fact]
+    public async Task HostedSearchServerToolBlocks_AreNotPersisted()
+    {
+        const string Key = "hosted-search-user/not-persisted";
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>(Key);
+
+        await foreach (var evt in agent.ChatAsync($"hi, {FakeChatClient.HostedSearchStreamMarker}", null))
+        {
+            Assert.NotEqual(AgentStreamEventType.Error, evt.Type);
+        }
+
+        var session = (await SessionStateOf(Key)).SerializedSession;
+        Assert.NotNull(session);
+        Assert.DoesNotContain(FakeChatClient.HostedSearchResultUrl, session!, StringComparison.Ordinal);
+        Assert.DoesNotContain("srvtoolu_1", session!, StringComparison.Ordinal);
+        // The answer text next to it IS stored (so this is not a test of an empty session), and a second turn still works.
+        Assert.Contains(FakeChatClient.HostedSearchAnswerUrl, session!, StringComparison.Ordinal);
+        var second = await CollectAsync(agent.ChatAsync("and again", null));
+        Assert.Equal(AgentStreamEventType.Done, second[^1].Type);
+    }
+
+    // ADR 0156 AC34: the URLs of a hosted search's RESULTS become fetchable (read_web_document's "a URL that came back
+    // from web_search" must stay true on the hosted path); a URL the model wrote in its answer text must not.
+    [Fact]
+    public async Task HostedSearchResultUrls_AreFetchable_ButAnswerTextUrlsAreNot()
+    {
+        const string Key = "hosted-search-user/fetchable";
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>(Key);
+
+        await CollectAsync(agent.ChatAsync($"hi, {FakeChatClient.HostedSearchStreamMarker}", null));
+
+        var fetchable = (await SessionStateOf(Key)).FetchableUrls;
+        Assert.Contains(fetchable, u => u.Contains("learn.microsoft.com/orleans", StringComparison.Ordinal));
+        Assert.DoesNotContain(fetchable, u => u.Contains("answer-text.example", StringComparison.Ordinal));
+    }
+
     // The reminder/agent-run path writes the session through RunAsync, not the streaming loop. Measured: the
     // framework stores the reasoning part there too, so the strip has to cover both — a filter that only
     // covered the streaming path would leave reasoning persisted on every scheduled turn.
@@ -3166,6 +3204,22 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         {
             Assert.Contains(tool, registered);
         }
+    }
+
+    // ADR 0156 AC28: the grain sets the hosted-web-search flag only for a model with the capability, and the web_search
+    // function shim stays registered either way (the Backend decides per request, so a rejection can fall back to it).
+    [Fact]
+    public async Task HostedSearchModel_GetsTheFlag_AndKeepsTheShim_OthersGetNoFlag()
+    {
+        var flagged = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("hosted-search-flagged").ChatAsync("hi", TestSiloConfigurator.HostedSearchModel)));
+        var plain = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("hosted-search-plain").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+
+        Assert.Contains("[hostedws]", flagged);
+        Assert.DoesNotContain("[hostedws]", plain);
+        Assert.Contains("web_search", ToolNames(flagged));
+        Assert.Equal("AIFunction", ToolTypes(flagged)["web_search"]);
     }
 
     // AC1 (ADR 0125): fetch_web_page is not offered on either capability branch. The Chat-Completions branch
