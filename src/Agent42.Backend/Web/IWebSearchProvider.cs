@@ -16,4 +16,11 @@ public interface IWebSearchProvider : IWebSearch
     /// and it runs under its own client timeout rather than the hosted budget.
     /// </summary>
     bool CanBeBenched => true;
+
+    /// <summary>
+    /// What the cooldown map is keyed by (ADR 0157). The name for an operator-keyed provider, so config health sees it; a
+    /// per-user keyed provider is <c>name|&lt;12 hex of SHA-256 of the key&gt;</c>, so one user's rejected key never benches
+    /// another user's. Never logged, tagged or shown.
+    /// </summary>
+    string BenchKey => Name;
 }

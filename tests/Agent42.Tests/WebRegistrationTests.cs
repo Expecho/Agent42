@@ -160,16 +160,16 @@ public sealed class WebRegistrationTests
     [Theory]
     [InlineData(TavilyWebSearch.HttpClientName, "WebSearch:Tavily:ApiKey")]
     [InlineData(FirecrawlWebSearch.HttpClientName, "WebSearch:Firecrawl:ApiKey")]
-    public void AKeyedClient_ExistsOnlyWithItsKey_AndHasNoResiliencePipeline(string client, string keySetting)
+    public void AKeyedClient_IsAlwaysRegistered_AndHasNoResiliencePipeline(string client, string keySetting)
     {
         using var without = Build();
         using var with = Build("http://localhost:8888", (keySetting, "k"));
 
-        // No key: the name is unregistered, so the factory hands back a plain client that DID inherit the pipeline
-        // from ConfigureHttpClientDefaults. The registration never asks for it (see the chain test above).
-        Assert.True(HasResilience(without, client));
+        // Registered unconditionally since ADR 0157: a user can bring a key the operator never set, and a named client that
+        // was not registered would silently inherit the retry pipeline from ConfigureHttpClientDefaults (rule 8).
+        Assert.False(HasResilience(without, client));
         Assert.False(HasResilience(with, client));
-        using var http = with.GetRequiredService<IHttpClientFactory>().CreateClient(client);
+        using var http = without.GetRequiredService<IHttpClientFactory>().CreateClient(client);
         Assert.Equal(TimeSpan.FromSeconds(6), http.Timeout);
     }
 

@@ -151,3 +151,29 @@ test("opening a conversation whose turn already finished shows one bubble pair",
   await expect(second.locator(".msg")).toHaveCount(2);
   await expect(second.locator(".msg").last()).toContainText("42");
 });
+
+// ADR 0157: the Web search tab. Reorder, save a key, reload: what the server holds is what the screen shows, and the key never comes back.
+test("Settings > Web search: reorder and a saved key persist across a reload", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#openProfileBtn").click();
+  await page.locator("#tabWebSearch").click();
+
+  const rows = page.locator("#webSearchList .websearch-row");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toHaveAttribute("data-provider", "tavily");
+
+  await rows.first().getByRole("button", { name: "Move Tavily down" }).click();
+  await expect(rows.first()).toHaveAttribute("data-provider", "firecrawl");
+
+  const tavily = page.locator('#webSearchList [data-provider="tavily"]');
+  await tavily.locator('input[type="password"]').fill("tvly-e2e-secret");
+  await tavily.getByRole("button", { name: "Save key" }).click();
+  await expect(tavily).toContainText("using your key");
+
+  await page.reload();
+  await page.locator("#openProfileBtn").click();
+  await page.locator("#tabWebSearch").click();
+  await expect(page.locator("#webSearchList .websearch-row").first()).toHaveAttribute("data-provider", "firecrawl");
+  await expect(page.locator('#webSearchList [data-provider="tavily"]')).toContainText("using your key");
+  expect(await page.locator('#webSearchList input[type="password"]').evaluateAll((els) => els.map((e) => e.value))).toEqual(["", ""]);
+});

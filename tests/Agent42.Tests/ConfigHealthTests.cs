@@ -307,6 +307,19 @@ public sealed class ConfigHealthTests
         Assert.Contains("SearXNG", result.Message);
     }
 
+    // ADR 0157: a user's per-key bench entry (name|hash) never reaches the operator health view, whose probe looks up plain names.
+    [Fact]
+    public void WebSearchChainState_NeverShowsAPerUserBenchIdentity()
+    {
+        var cooldowns = new WebSearchCooldowns();
+        cooldowns.Bench("tavily|abcdef012345", WebSearchFailureKind.Unauthorized);
+
+        var result = ConfigHealthProbeSet.WebSearchChainState(cooldowns, Config(("WebSearch:Tavily:ApiKey", "op-key")));
+
+        Assert.Equal(ConfigHealth.Ok, result.Status);
+        Assert.DoesNotContain("abcdef012345", result.Message);
+    }
+
     // Development renders the prod-infra checks as n-a rather than error/warning noise.
     [Fact]
     public void Development_RendersInfraAsNotApplicable()

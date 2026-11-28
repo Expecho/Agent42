@@ -15,10 +15,16 @@ public sealed class FleetWebTools
     private readonly IWebSearch _webSearch;
     private readonly ILogger _logger;
 
-    public FleetWebTools(IWebSearch webSearch, ILogger logger)
+    private readonly IUserWebSearchResolver? _resolver;
+    private readonly string? _userId;
+
+    /// <param name="resolver">With <paramref name="userId"/>, resolves the task owner's own chain per call (ADR 0157); without, the singleton.</param>
+    public FleetWebTools(IWebSearch webSearch, ILogger logger, IUserWebSearchResolver? resolver = null, string? userId = null)
     {
         _webSearch = webSearch;
         _logger = logger;
+        _resolver = resolver;
+        _userId = userId;
 
         Tools =
         [
@@ -39,7 +45,10 @@ public sealed class FleetWebTools
 
         try
         {
-            var results = await _webSearch.SearchAsync(query, WebToolLimits.MaxSearchResults, cancellationToken);
+            var search = _resolver is not null && _userId is not null
+                ? await _resolver.ResolveAsync(_userId, cancellationToken)
+                : _webSearch;
+            var results = await search.SearchAsync(query, WebToolLimits.MaxSearchResults, cancellationToken);
             return results.Count == 0
                 ? $"The web search for '{query}' returned no results. Try different search terms."
                 : FleetTeamRunner.Cut(JsonSerializer.Serialize(results.Take(WebToolLimits.MaxSearchResults)), WebToolLimits.MaxSearchPayloadLength);

@@ -41,6 +41,10 @@ internal static class WebSearchProviderSupport
         return delta is { } wait && wait > TimeSpan.Zero ? wait : null;
     }
 
+    /// <summary>The per-key bench identity (ADR 0157): <c>name|</c> plus 12 hex of the key's SHA-256. The hash never leaves the process.</summary>
+    internal static string KeyIdentity(string name, string apiKey) =>
+        $"{name}|{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(apiKey)))[..12]}";
+
     public static HttpRequestMessage Post(string path, string apiKey, string json)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)

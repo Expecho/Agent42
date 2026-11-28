@@ -23,6 +23,7 @@ public sealed class FallbackWebSearchTests
         public int Calls { get; private set; }
         public string Name { get; } = name;
         public bool CanBeBenched { get; } = canBeBenched;
+        public string BenchKey { get; init; } = name;
 
         public Task<IReadOnlyList<WebSearchResult>> SearchAsync(
             string query, int maxResults, CancellationToken cancellationToken = default)
@@ -167,6 +168,77 @@ public sealed class FallbackWebSearchTests
         Assert.Equal(2, searxng.Calls); // reached again even though everything else is benched
         Assert.False(cooldowns.TryGetBenched("searxng", out _));
         Assert.Equal(1, keyed.Calls);
+    }
+
+    // ADR 0157: two users share the provider NAME but not the bench identity, so one user's rejected key benches only that user.
+    [Fact]
+    public async Task OneUsersRejectedKey_DoesNotBenchAnotherUsersKey()
+    {
+        var time = new ManualTime();
+        var cooldowns = new WebSearchCooldowns(time);
+        var logger = NullLogger<FallbackWebSearch>.Instance;
+        var userA = new FakeProvider("tavily", _ => throw new WebSearchProviderException(WebSearchFailureKind.Unauthorized)) { BenchKey = "tavily|aaaaaaaaaaaa" };
+        var userB = new FakeProvider("tavily", _ => Task.FromResult(One)) { BenchKey = "tavily|bbbbbbbbbbbb" };
+
+        await new FallbackWebSearch([userA, Ok("searxng", benchable: false)], cooldowns, logger).SearchAsync("q", 5);
+        var results = await new FallbackWebSearch([userB, Ok("searxng", benchable: false)], cooldowns, logger).SearchAsync("q", 5);
+
+        Assert.Same(One, results);
+        Assert.Equal(1, userB.Calls);
+        Assert.True(cooldowns.TryGetBenched("tavily|aaaaaaaaaaaa", out _));
+        Assert.False(cooldowns.TryGetBenched("tavily|bbbbbbbbbbbb", out _));
+    }
+
+    // Per-user entries never reach the health snapshot (the hash must not show in the UI, logs or tags), and expired ones are
+    // evicted when something else is benched, so the map is bounded by what is benched now.
+    [Fact]
+    public void PerUserEntries_AreHiddenFromTheSnapshot_AndExpiredOnesAreEvicted()
+    {
+        var time = new ManualTime();
+        var cooldowns = new WebSearchCooldowns(time);
+        cooldowns.Bench("tavily", WebSearchFailureKind.Transient);
+        cooldowns.Bench("tavily|aaaaaaaaaaaa", WebSearchFailureKind.Transient);
+
+        Assert.Equal(["tavily"], cooldowns.Snapshot().Select(b => b.Name));
+
+        time.Advance(WebSearchOptions.TransientCooldown + TimeSpan.FromSeconds(1));
+        cooldowns.Bench("firecrawl", WebSearchFailureKind.Transient);
+
+        Assert.False(cooldowns.TryGetBenched("tavily|aaaaaaaaaaaa", out _));
+        Assert.Equal(["firecrawl"], cooldowns.Snapshot().Select(b => b.Name));
+    }
+
+    // ADR 0157: SearXNG can sit first or in the middle. It still runs under its own timeout, never benches, and does not
+    // consume the hosted budget (so a keyed provider after it still gets its full attempt).
+    [Fact]
+    public async Task SearxngFirst_NeverBenched_AndTheKeyedProviderAfterItStillRuns()
+    {
+        var searxng = new FakeProvider("searxng", _ => throw new InvalidOperationException("down"), canBeBenched: false);
+        var keyed = Ok("tavily");
+        var (chain, cooldowns, _) = Build(null, searxng, keyed);
+
+        var results = await chain.SearchAsync("q", 5);
+
+        Assert.Same(One, results);
+        Assert.Equal(1, searxng.Calls);
+        Assert.Equal(1, keyed.Calls);
+        Assert.False(cooldowns.TryGetBenched("searxng", out _));
+    }
+
+    [Fact]
+    public async Task SearxngInTheMiddle_AnswersAfterABenchedKeyedProvider()
+    {
+        var failing = Fails("tavily", WebSearchFailureKind.Exhausted);
+        var searxng = Ok("searxng", benchable: false);
+        var after = Ok("firecrawl");
+        var (chain, _, _) = Build(null, failing, searxng, after);
+
+        await chain.SearchAsync("q", 5);
+        await chain.SearchAsync("q", 5);
+
+        Assert.Equal(2, searxng.Calls);
+        Assert.Equal(1, failing.Calls);
+        Assert.Equal(0, after.Calls);
     }
 
     [Fact]

@@ -89,7 +89,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
 
     private readonly IChatSearchIndex _chatSearchIndex;
 
-    private readonly IWebSearch _webSearch;
+    private readonly IUserWebSearchResolver _webSearch;
 
     // read_web_document (ADR 0066). It dials the model-chosen URL from OUR container (so it carries the
     // SSRF guard), and it returns bytes rather than scraped text.
@@ -247,7 +247,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         IAttachmentStore attachments,
         IDocumentIndex documentIndex,
         IChatSearchIndex chatSearchIndex,
-        IWebSearch webSearch,
+        IUserWebSearchResolver webSearch,
         IWebDocumentFetcher webDocumentFetcher,
         IDocumentIngestor documentIngestor,
         IGeocoder geocoder,
@@ -292,7 +292,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _retention = new HistoryRetention(_timeProvider, _logger, this.GetPrimaryKeyString());
         _forking = new ConversationForking(_attachments, _logger);
         _fetchableUrls = new FetchableUrlList(() => _state.State);
-        _webTools = new WebTools(_webSearch, _logger, this.GetPrimaryKeyString(), _fetchableUrls);
+        _webTools = new WebTools(_webSearch, _userId, _logger, this.GetPrimaryKeyString(), _fetchableUrls);
         _documentContext = new DocumentContext(
             _documentIndex, () => _chatClientFactory, () => _state.State.DocumentNames,
             () => _state.State.WebDocumentNames, _logger, this.GetPrimaryKeyString());
@@ -457,6 +457,21 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
                 _state.State.EnabledTools, _state.State.AgentKind, _state.State.RetentionMinutes)
             : null);
 
+    // The user's Claude hosted-search switch for this run (ADR 0157), read once per interactive turn. A failing read
+    // fails closed: the web_search function answers instead, and the turn is never bricked by a settings read.
+    private async Task<bool> HostedWebSearchAllowedAsync()
+    {
+        try
+        {
+            return await _webSearch.HostedClaudeAllowedAsync(_userId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent grain {GrainKey} could not read the hosted web search setting; using the function.", this.GetPrimaryKeyString());
+            return false;
+        }
+    }
+
     public async IAsyncEnumerable<AgentStreamEvent> ChatAsync(
         string message, string? model, IReadOnlyList<AttachmentRef>? attachments = null,
         bool ephemeral = false, bool interactive = true,
@@ -474,6 +489,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // text; every other run (and every browser without it) stays text-only.
         turn.SetAppsSupported(broker?.Supports(ClientToolLimits.McpApp) == true);
         turn.SetAppContext(appContext);
+        turn.SetHostedWebSearchAllowed(interactive && await HostedWebSearchAllowedAsync());
 
         try
         {

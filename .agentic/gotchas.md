@@ -507,11 +507,27 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** three invariants of `FallbackWebSearch` (ADR 0155) look like bugs and are not. (a) A keyed provider that answers
   with **zero results** ends the chain; it is a success, so SearXNG is not asked for that query (a recorded trade-off). (b) The
   `searxng` member has `CanBeBenched = false` and runs on the caller's token rather than the hosted budget, so a chain always has
-  a last resort and there is no "all benched" state; do not add one, because ignoring cooldowns re-hits exhausted keys and logs
+  a last resort and there is no "all benched" state; do not add one (ADR 0157: a user may switch SearXNG off while a key is set, so that user's chain can run out and throw the curated error), because ignoring cooldowns re-hits exhausted keys and logs
   Error on every call. (c) `WebTools.WebSearchAsync` returns `ex.Message` **to the model**, so the chain's final message is
   provider names and failure kinds only: never put a response body, URL, key or query in a provider's exception.
 - **Evidence:** `src/Agent42.Backend/Web/FallbackWebSearch.cs`, `src/Agent42.Backend/Web/WebSearchProviderSupport.cs`,
   `tests/Agent42.Tests/FallbackWebSearchTests.cs` (`EmptyResults_AreNotAFailure`, `Searxng_IsNeverBenched`, `AllFailed_MessageIsCurated`)
+- **Verified:** 2026-11-28
+
+### Per-user web search (ADR 0157): resolved per call, bench by key identity, a default-true bool does not round-trip, hosted switch is per run
+
+- **Claim:** five facts that look like omissions. (a) `IWebSearch.SearchAsync` has no user and must not gain one (every fake and host registers it):
+  `WebTools` and `FleetWebTools` call `IUserWebSearchResolver.ResolveAsync(userId)` **per call** (cache by `(userId, version)`, a version poll),
+  never at activation, or a saved change would wait for reactivation. The default resolver (`AddAgent42Silo`, `TryAdd`) returns the singleton.
+  (b) `WebSearchCooldowns` is keyed by `IWebSearchProvider.BenchKey`: the name for an operator key, `name|<12 hex SHA-256>` for a key the user
+  saved, so one user's rejected key never benches another's. Expired entries are evicted in `Bench`, `Snapshot()` hides `|` entries, and the hash is
+  never logged or tagged. (c) A `bool` that defaults to **true** in an Orleans record does not survive the serializer (a saved `false` reads back
+  `true`): `UserWebSearchConfig` stores `HostedClaudeDisabled` and exposes `HostedClaude`. Prove any such field on `GrainStorageSerializerTests`.
+  (d) SearXNG is orderable and may be switched off only while an enabled keyed provider has a key; `WebSearchPlan.Compute` forces it on otherwise,
+  because a key can be deleted after the toggle was saved (the API refuses it too, the plan is the real guard). (e) The Claude hosted switch is
+  `TurnContext.HostedWebSearchAllowed`, set per interactive turn; the closed context is false, so a run with no decision keeps the function.
+- **Evidence:** `src/Agent42.Backend/Web/UserWebSearchResolver.cs`, `WebSearchPlan.cs`, `WebSearchCooldowns.cs`, `src/Agent42.Agents/Web/UserWebSearchConfig.cs`,
+  `tests/Agent42.Tests/UserWebSearchResolverTests.cs`, `FallbackWebSearchTests.cs`, `GrainStorageSerializerTests.cs`
 - **Verified:** 2026-11-28
 
 ### SearXNG `keep_only` enables nothing — and `inactive` is not `disabled`

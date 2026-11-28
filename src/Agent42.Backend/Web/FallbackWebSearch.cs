@@ -5,7 +5,7 @@ namespace Agent42.Backend;
 
 /// <summary>
 /// <see cref="IWebSearch"/> over an ordered list of providers (ADR 0155): the first success wins, a failing keyed
-/// provider is benched by kind, and the keyless SearXNG member is last and never benched. Zero results is a success.
+/// provider is benched by kind, and the keyless SearXNG member is never benched. It is usually last, but a user may order it anywhere or switch it off (ADR 0157), so the chain can run out. Zero results is a success.
 ///
 /// <para>Bounds: keyed providers share a <see cref="WebSearchTimeouts.HostedBudget"/>, each attempt is capped by
 /// <see cref="WebSearchTimeouts.PerAttempt"/>, and running out of budget falls through to the last resort rather than
@@ -58,7 +58,7 @@ public sealed class FallbackWebSearch(
     private bool TryEnterHostedPhase(
         IWebSearchProvider provider, CancellationTokenSource hostedBudget, ref bool budgetStarted, List<string> skipped)
     {
-        if (cooldowns.TryGetBenched(provider.Name, out var benched))
+        if (cooldowns.TryGetBenched(provider.BenchKey, out var benched))
         {
             skipped.Add($"{provider.Name}:benched-{Describe(benched.Kind)}");
             return false;
@@ -122,10 +122,10 @@ public sealed class FallbackWebSearch(
             return;
         }
 
-        cooldowns.Bench(provider.Name, kind, retryAfter);
+        cooldowns.Bench(provider.BenchKey, kind, retryAfter);
         if (kind == WebSearchFailureKind.Unauthorized)
         {
-            logger.LogError("Web search provider {Provider} rejected its API key; benched. Check the operator key.",
+            logger.LogError("Web search provider {Provider} rejected its API key; benched. Check the key.",
                 provider.Name);
         }
         else

@@ -3953,3 +3953,10 @@ body.is-incognito .topbar {
 .mcp-app__frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: normal; }
 .mcp-app--full { position: fixed; inset: 0; z-index: 60; margin: 0; border-radius: 0; display: flex; flex-direction: column; }
 .mcp-app--full .mcp-app__frame { flex: 1; height: auto !important; }
+
+/* Web search settings (ADR 0157): one row per provider, reusing the provider list look. */
+.websearch-row { flex-wrap: wrap; }
+.websearch-row__key { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.websearch-row__key input { flex: 1; min-width: 140px; }
+.websearch-row__move { display: flex; gap: 4px; }
+.websearch-row__off { opacity: 0.6; }

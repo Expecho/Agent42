@@ -8,12 +8,15 @@ namespace Agent42.Backend;
 /// content, no generated answer, which costs 1 credit per call. The key travels as a bearer header. The vendor's
 /// out-of-credits signals are 432 (key or plan limit) and 433 (pay-as-you-go limit).
 /// </summary>
-public sealed class TavilyWebSearch(HttpClient httpClient, string apiKey) : IWebSearchProvider
+public sealed class TavilyWebSearch(HttpClient httpClient, string apiKey, bool perUserKey = false) : IWebSearchProvider
 {
     public const string HttpClientName = "websearch-tavily";
     public const string Provider = "tavily";
 
     public string Name => Provider;
+
+    // An operator key benches by name (config health reads it); a user key by its own identity (ADR 0157).
+    public string BenchKey => perUserKey ? WebSearchProviderSupport.KeyIdentity(Provider, apiKey) : Provider;
 
     public async Task<IReadOnlyList<WebSearchResult>> SearchAsync(
         string query, int maxResults, CancellationToken cancellationToken = default)
