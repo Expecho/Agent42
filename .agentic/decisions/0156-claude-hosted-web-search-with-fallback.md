@@ -6,7 +6,7 @@ tags: [web-search, anthropic, claude, tools, egress, fallback, no-migration]
 supersedes: []
 amends: [0103, 0011]
 extends: [0015, 0013, 0155]
-amended_by: []
+amended_by: [0157]
 ---
 
 # Claude uses Anthropic's hosted web search, with automatic fallback to the function

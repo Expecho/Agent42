@@ -530,6 +530,12 @@
             <svg class="prefs__navicon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"/></svg>
             <span class="prefs__navlabel">Chat apps</span>
           </button>
+          <!-- APPENDED last (ADR 0157), after Chat apps: MCP must stay index 3 for the OAuth return. -->
+          <button class="agent-form__tab" type="button" role="tab" id="tabWebSearch"
+                  aria-selected="false" aria-controls="panelWebSearch" tabindex="-1">
+            <svg class="prefs__navicon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="4.2" stroke="currentColor" stroke-width="1.3" fill="none"/><path d="M10.2 10.2L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            <span class="prefs__navlabel">Web search</span>
+          </button>
         </nav>
 
         <div class="prefs__pane">
@@ -760,6 +766,23 @@
                 </div>
                 <ul class="providers__list" id="chatConnectionList"></ul>
                 <p class="agent-form__note">Replies, including what the agent found in your documents, memory and tools, are stored by the chat app. Only you can talk to your bot: after you pair it, messages from anyone else are ignored.</p>
+              </section>
+            </div>
+            <div class="agent-form__panel" role="tabpanel" id="panelWebSearch" aria-labelledby="tabWebSearch" hidden>
+              <h3 class="prefs__panel-title">Web search</h3>
+              <p class="prefs__panel-desc">Choose which search services your agents use for <code>web_search</code>, in what order, and with your own API keys. The first one that answers wins; the next is tried when one fails.</p>
+              <section class="agent-form__section">
+                <span class="agent-form__label">// providers, first to last</span>
+                <ul class="providers__list" id="webSearchList"></ul>
+                <p class="agent-form__note" id="webSearchStatus" hidden></p>
+                <p class="agent-form__note">Changes save as you make them. A provider with no key is skipped. SearXNG needs no key and can only be switched off while another enabled provider has one. Until you change something, the server's own configuration applies. Your queries go to the provider that answers, under your account with it.</p>
+              </section>
+              <section class="agent-form__section">
+                <label class="agent-form__field agent-form__field--check">
+                  <input class="agent-form__checkbox" type="checkbox" id="webSearchHostedInput" checked />
+                  <span class="agent-form__label">// use Claude's built-in web search</span>
+                </label>
+                <p class="agent-form__note">For Claude models in a chat you are watching, Anthropic runs the search itself (billed to your Anthropic account) and falls back to the providers above if it is unavailable. Switch it off to always use the providers above.</p>
               </section>
             </div>
           </div>

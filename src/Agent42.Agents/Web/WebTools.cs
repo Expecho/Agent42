@@ -17,7 +17,8 @@ namespace Agent42.Agents;
 /// <c>AgentGrain.BuildUserTurnAsync</c>, and <see cref="RememberSeededUrlsFromToolResult"/> only through the
 /// <c>UrlHarvestingMcpTool</c> delegate. <c>ProjectLayoutTests</c> pins both.</para>
 /// </summary>
-public sealed partial class WebTools(IWebSearch webSearch, ILogger logger, string grainKey, FetchableUrlList fetchable)
+public sealed partial class WebTools(
+    IUserWebSearchResolver webSearch, string userId, ILogger logger, string grainKey, FetchableUrlList fetchable)
 {
     /// <summary>
     /// Agent tool: searches the web through the self-hosted SearXNG sidecar (ADR 0011). Exposed to the
@@ -37,7 +38,9 @@ public sealed partial class WebTools(IWebSearch webSearch, ILogger logger, strin
 
         try
         {
-            var results = await webSearch.SearchAsync(query, WebToolLimits.MaxSearchResults);
+            // Resolved per call (ADR 0157): the user's saved order and keys apply to the next search of a live activation.
+            var search = await webSearch.ResolveAsync(userId);
+            var results = await search.SearchAsync(query, WebToolLimits.MaxSearchResults);
 
             if (results.Count == 0)
             {

@@ -135,6 +135,53 @@ public class FleetToolCatalogTests
         Assert.DoesNotContain("fetch_web_page", tools.Select(t => t.Name));
     }
 
+    private sealed class FakeUserSearch(Dictionary<string, string> urlByUser) : IUserWebSearchResolver
+    {
+        public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IWebSearch>(new FixedSearch(urlByUser[userId]));
+
+        public Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    }
+
+    private sealed class FixedSearch(string url) : IWebSearch
+    {
+        public Task<IReadOnlyList<WebSearchResult>> SearchAsync(string query, int maxResults, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<WebSearchResult>>([new WebSearchResult("t", url, "s")]);
+    }
+
+    /// <summary>ADR 0157: the fleet's web_search runs on the task OWNER's chain (resolved per call), not the singleton.</summary>
+    [Fact]
+    public async Task WebSearch_UsesTheTaskOwnersChain_WhenAResolverIsRegistered()
+    {
+        var catalog = new FleetToolCatalog(
+            null!, NullLogger<FleetToolCatalog>.Instance, new InMemoryWebSearch(),
+            webSearchResolver: new FakeUserSearch(new() { ["alice"] = "https://alice.example/", ["bob"] = "https://bob.example/" }));
+
+        var alice = catalog.Build(null, "", [], Interaction, userId: "alice").Single(t => t.Name == "web_search");
+        var bob = catalog.Build(null, "", [], Interaction, userId: "bob").Single(t => t.Name == "web_search");
+        var noUser = catalog.Build(null, "", [], Interaction).Single(t => t.Name == "web_search");
+
+        Assert.Contains("alice.example", (await alice.InvokeAsync(new AIFunctionArguments { ["query"] = "q" }))!.ToString());
+        Assert.Contains("bob.example", (await bob.InvokeAsync(new AIFunctionArguments { ["query"] = "q" }))!.ToString());
+        // The 4-arg overload without a user keeps using the singleton.
+        Assert.DoesNotContain("alice.example", (await noUser.InvokeAsync(new AIFunctionArguments { ["query"] = "q" }))!.ToString());
+    }
+
+    /// <summary>ADR 0157: the grain's <c>web_search</c> resolves per call, so a saved change applies to the next search of a live activation.</summary>
+    [Fact]
+    public async Task WebTools_ResolvePerCall_SoAChangeAppliesToTheNextSearch()
+    {
+        var urls = new Dictionary<string, string> { ["u"] = "https://first.example/" };
+        var tools = new WebTools(new FakeUserSearch(urls), "u", NullLogger.Instance, "u/c", new FetchableUrlList(() => new AgentGrainState()));
+
+        var first = await tools.WebSearchAsync("q");
+        urls["u"] = "https://second.example/";
+        var second = await tools.WebSearchAsync("q");
+
+        Assert.Contains("first.example", first);
+        Assert.Contains("second.example", second);
+    }
+
     // ---- ADR 0144: the personal tools ----
 
     private static readonly string[] PersonalNames =

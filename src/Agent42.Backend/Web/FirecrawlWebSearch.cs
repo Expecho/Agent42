@@ -8,12 +8,15 @@ namespace Agent42.Backend;
 /// <c>scrapeOptions</c>, so only url, title and description come back (no page is scraped), which costs 2 credits per
 /// 10 results. The key travels as a bearer header. Out of credits is 402. Page reading stays removed (ADR 0125).
 /// </summary>
-public sealed class FirecrawlWebSearch(HttpClient httpClient, string apiKey) : IWebSearchProvider
+public sealed class FirecrawlWebSearch(HttpClient httpClient, string apiKey, bool perUserKey = false) : IWebSearchProvider
 {
     public const string HttpClientName = "websearch-firecrawl";
     public const string Provider = "firecrawl";
 
     public string Name => Provider;
+
+    // An operator key benches by name (config health reads it); a user key by its own identity (ADR 0157).
+    public string BenchKey => perUserKey ? WebSearchProviderSupport.KeyIdentity(Provider, apiKey) : Provider;
 
     public async Task<IReadOnlyList<WebSearchResult>> SearchAsync(
         string query, int maxResults, CancellationToken cancellationToken = default)

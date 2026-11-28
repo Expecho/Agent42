@@ -52,6 +52,7 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.UserGitHubOAuthPendingState",
         "Agent42.Agents.UserProfileState",
         "Agent42.Agents.UserProviderConfigState",
+        "Agent42.Agents.UserWebSearchConfigState",
         "Agent42.Agents.UserPushState",
         "Agent42.Agents.UserShareLinksState",
         "Agent42.Agents.UserSkillsState",
@@ -1090,6 +1091,25 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal((GitHubCopilotProvider.Key, GitHubCopilotProvider.Kind, "cipher"), (provider.Key, provider.Kind, provider.ApiKeyCiphertext));
         Assert.Null(provider.Endpoint);
         Assert.Empty(provider.Models);
+    }
+
+    // ADR 0157: the per-user web-search settings round-trip on the Cosmos JSON path, built as the grain builds them (a real List).
+    [Fact]
+    public void WebSearchConfig_RoundTripsThroughCosmosJson()
+    {
+        var written = new UserWebSearchConfigState
+        {
+            Config = new UserWebSearchConfig(
+                new List<WebSearchOrderEntry> { new("firecrawl", true), new("searxng", false) },
+                Version: 3, TavilyKeyCiphertext: "t-cipher", FirecrawlKeyCiphertext: null, HostedClaudeDisabled: true),
+        };
+
+        var restored = Serializer().Deserialize<UserWebSearchConfigState>(Serializer().Serialize(written));
+
+        Assert.Equal(["firecrawl", "searxng"], restored.Config.Order.Select(e => e.Provider));
+        Assert.Equal([true, false], restored.Config.Order.Select(e => e.Enabled));
+        Assert.Equal(("t-cipher", null, false, 3),
+            (restored.Config.TavilyKeyCiphertext, restored.Config.FirecrawlKeyCiphertext, restored.Config.HostedClaude, restored.Config.Version));
     }
 
     // ADR 0137: StoredModel.Hint ([Id(9)]) and AgentGrainState.AutoModel ([Id(20)]) round-trip on the Cosmos JSON path,

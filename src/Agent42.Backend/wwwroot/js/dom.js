@@ -124,7 +124,7 @@ export const pushTestStatus = document.getElementById("pushTestStatus");
 // pairs in tablist order, attaches the click + keyboard nav, and returns a select(index, focus).
 // Configuration and Skills are APPENDED, never inserted: initMcpOAuthReturn deep-links to
 // select(3) (the MCP tab), so MCP must stay index 3 — a new tab placed before it would shift MCP and
-// break the OAuth return. Append → MCP stays 3, Configuration is 4, Skills is 5, Chat apps is 6.
+// break the OAuth return. Append → MCP stays 3, Configuration is 4, Skills is 5, Chat apps is 6, Web search is 7.
 // The Configuration tab starts [hidden] in index.html and is revealed for owners only (confighealth.js).
 export const tabConfig = document.getElementById("tabConfig");
 export const profileTabs = wireTabs([
@@ -135,7 +135,13 @@ export const profileTabs = wireTabs([
   [document.getElementById("tabConfig"), document.getElementById("panelConfig")],
   [document.getElementById("tabSkills"), document.getElementById("panelSkills")],
   [document.getElementById("tabChat"), document.getElementById("panelChat")],
+  [document.getElementById("tabWebSearch"), document.getElementById("panelWebSearch")],
 ]);
+
+// Web search (ADR 0157).
+export const webSearchList = document.getElementById("webSearchList");
+export const webSearchStatus = document.getElementById("webSearchStatus");
+export const webSearchHostedInput = document.getElementById("webSearchHostedInput");
 
 // Chat apps (ADR 0111).
 export const addChatConnectionBtn = document.getElementById("addChatConnectionBtn");

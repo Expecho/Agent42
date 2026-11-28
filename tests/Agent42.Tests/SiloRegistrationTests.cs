@@ -13,13 +13,13 @@ namespace Agent42.Tests;
 /// </summary>
 public sealed class SiloRegistrationTests
 {
-    // The ports a host supplies itself: every direct grain dependency except the two AddAgent42Silo owns
-    // (IUserSkillProvider, IDocumentIngestor). Written out rather than read from RequiredGrainServices, so a new
+    // The ports a host supplies itself: every direct grain dependency except the three AddAgent42Silo owns
+    // (IUserSkillProvider, IDocumentIngestor, IUserWebSearchResolver, whose default wraps the host's IWebSearch). Written out rather than read from RequiredGrainServices, so a new
     // grain dependency makes this list visibly incomplete instead of silently following along.
     private static readonly Type[] Ports =
     [
         typeof(IUserChatClientFactoryProvider), typeof(IUserMcpToolProvider), typeof(IAttachmentStore),
-        typeof(IDocumentIndex), typeof(IChatSearchIndex), typeof(IWebSearch),
+        typeof(IDocumentIndex), typeof(IChatSearchIndex),
         typeof(IWebDocumentFetcher), typeof(IGeocoder), typeof(HindsightIntegration),
         typeof(IPushNotificationSender), typeof(IAgentWebhookSender), typeof(IChatDeliverySender), typeof(IFleetLauncher),
     ];
@@ -78,7 +78,7 @@ public sealed class SiloRegistrationTests
         // The host's ports plus the two invariants the method supplies: nothing else, so the Ports list above
         // cannot fall behind a new grain dependency.
         Assert.Equal(
-            Ports.Append(typeof(IUserSkillProvider)).Append(typeof(IDocumentIngestor)).OrderBy(t => t.Name),
+            Ports.Append(typeof(IUserSkillProvider)).Append(typeof(IDocumentIngestor)).Append(typeof(IUserWebSearchResolver)).OrderBy(t => t.Name),
             required.Distinct().OrderBy(t => t.Name));
     }
 
@@ -90,11 +90,27 @@ public sealed class SiloRegistrationTests
         foreach (var invariant in new[]
         {
             typeof(IUserSkillProvider), typeof(IDocumentTextExtractor), typeof(DocumentChunker),
-            typeof(DocumentIngestionService), typeof(IDocumentIngestor),
+            typeof(DocumentIngestionService), typeof(IDocumentIngestor), typeof(IUserWebSearchResolver),
         })
         {
             Assert.Single(services, d => d.ServiceType == invariant);
         }
+    }
+
+    // ADR 0157: the default resolver resolves in a silo whose host only supplies IWebSearch, and hands back that singleton.
+    [Fact]
+    public async Task AddAgent42Silo_DefaultWebSearchResolver_ReturnsTheHostsSingleton()
+    {
+        var search = new InMemoryWebSearch();
+        var services = WithPorts();
+        services.AddSingleton<IWebSearch>(search);
+        services.AddAgent42Silo();
+        using var provider = services.BuildServiceProvider();
+
+        var resolver = provider.GetRequiredService<IUserWebSearchResolver>();
+
+        Assert.Same(search, await resolver.ResolveAsync("anyone"));
+        Assert.True(await resolver.HostedClaudeAllowedAsync("anyone"));
     }
 
     [Fact]

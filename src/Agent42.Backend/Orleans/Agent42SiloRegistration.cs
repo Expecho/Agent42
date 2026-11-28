@@ -40,6 +40,10 @@ public static class Agent42SiloRegistration
         // mandatory. Its ISkillPackageStore is a port: Blob in production, in memory elsewhere.
         services.TryAddSingleton<IUserSkillProvider, UserSkillProvider>();
 
+        // Per-user web search (ADR 0157): the default hands everyone the singleton IWebSearch, so DevHost and the test silos
+        // need nothing. The Backend registers the real resolver BEFORE this call (the host that varies, ADR 0105).
+        services.TryAddSingleton<IUserWebSearchResolver>(sp => new SingletonUserWebSearchResolver(sp.GetRequiredService<IWebSearch>()));
+
         // Document RAG (ADR 0007/0018): the extractor, chunker and ingestion service are Azure-free and identical in
         // every host. There is no operator embedding generator; ingestion resolves the user's from their chat-client
         // factory. The index, the chat search index and the generator are ports.

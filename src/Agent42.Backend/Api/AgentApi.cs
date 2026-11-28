@@ -52,6 +52,7 @@ public static partial class AgentApi
         MapMcpAppEndpoints(app);
         MapUserSkillEndpoints(app);
         MapWebEndpoints(app);
+        MapWebSearchSettingsEndpoints(app);
         MapSearchEndpoints(app);
         MapClientToolEndpoints(app);
         MapSharedStateEndpoints(app);

@@ -55,37 +55,103 @@ public static class WebSearchChainRegistration
 
     public static void AddWebSearchChain(this IServiceCollection services, IConfiguration configuration)
     {
-        var order = ParseOrder(configuration["WebSearch:Providers"], out var unknown);
-        var keys = ReadKeys(order, configuration);
+        var operatorConfig = WebSearchOperatorConfig.Read(configuration);
 
+        services.AddSingleton(operatorConfig);
         services.AddSingleton<WebSearchCooldowns>();
-        AddKeyedClients(services, keys.Keys);
+        AddKeyedClients(services);
+
+        services.AddSingleton(sp => new SearxngWebSearch(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(SearxngWebSearch.HttpClientName),
+            sp.GetRequiredService<ILogger<SearxngWebSearch>>()));
 
         services.AddSingleton<IWebSearch>(sp =>
         {
-            var searxng = new SearxngWebSearch(
-                sp.GetRequiredService<IHttpClientFactory>().CreateClient(SearxngWebSearch.HttpClientName),
-                sp.GetRequiredService<ILogger<SearxngWebSearch>>());
+            var searxng = sp.GetRequiredService<SearxngWebSearch>();
             var logger = sp.GetRequiredService<ILogger<FallbackWebSearch>>();
-            foreach (var name in unknown)
+            foreach (var name in operatorConfig.Unknown)
             {
                 logger.LogWarning("WebSearch:Providers names an unknown provider {Provider}; it is ignored.", name);
             }
 
-            if (keys.Count == 0)
+            if (operatorConfig.Keys.Count == 0)
             {
                 return searxng;
             }
 
-            var providers = CreateProviders(order, keys, searxng, sp.GetRequiredService<IHttpClientFactory>());
+            var providers = CreateProviders(
+                operatorConfig.Order, name => (operatorConfig.Keys.GetValueOrDefault(name), false), searxng,
+                sp.GetRequiredService<IHttpClientFactory>());
             logger.LogInformation("Web search chain: {Order}.", string.Join(" > ", providers.Select(p => p.Name)));
             return new FallbackWebSearch(providers, sp.GetRequiredService<WebSearchCooldowns>(), logger);
         });
+
+        // The per-user resolver (ADR 0157). Registered before AddAgent42Silo(), whose default would hand out the singleton.
+        services.AddSingleton<IUserWebSearchResolver, UserWebSearchResolver>();
     }
 
-    /// <summary>The non-blank operator keys of the providers in the order, by provider name.</summary>
-    private static Dictionary<string, string> ReadKeys(IReadOnlyList<string> order, IConfiguration configuration)
+    /// <summary>
+    /// The providers of one chain, in <paramref name="order"/>, each with the key <paramref name="keyFor"/> returns. A keyed
+    /// provider without a key is skipped (zero calls). SearXNG needs none. A key the user saved (<c>PerUser</c>) benches by its
+    /// own identity; an operator key by the provider name.
+    /// </summary>
+    internal static List<IWebSearchProvider> CreateProviders(
+        IEnumerable<string> order, Func<string, (string? Key, bool PerUser)> keyFor, IWebSearch searxng, IHttpClientFactory factory)
     {
+        var providers = new List<IWebSearchProvider>();
+        foreach (var name in order)
+        {
+            if (name == SearxngSearchProvider.Provider)
+            {
+                providers.Add(new SearxngSearchProvider(searxng));
+            }
+            else if (keyFor(name) is { Key: { } key, PerUser: var perUser })
+            {
+                providers.Add(name == TavilyWebSearch.Provider
+                    ? new TavilyWebSearch(factory.CreateClient(TavilyWebSearch.HttpClientName), key, perUser)
+                    : new FirecrawlWebSearch(factory.CreateClient(FirecrawlWebSearch.HttpClientName), key, perUser));
+            }
+        }
+
+        return providers;
+    }
+
+    // Both vendor clients are registered unconditionally now (a user can bring a key the operator never set), each with the
+    // resilience pipeline AddServiceDefaults applies to every other client removed: retries would multiply the stall on the
+    // non-reentrant grain, and the chain is the retry (CLAUDE.md rule 8). With no key a provider is never built, so no call
+    // is made. See WebRegistration for EXTEXP0001.
+    private static void AddKeyedClients(IServiceCollection services)
+    {
+#pragma warning disable EXTEXP0001
+        foreach (var (clientName, baseAddress) in new[]
+        {
+            (TavilyWebSearch.HttpClientName, "https://api.tavily.com/"),
+            (FirecrawlWebSearch.HttpClientName, "https://api.firecrawl.dev/"),
+        })
+        {
+            services.AddHttpClient(clientName, http =>
+            {
+                http.BaseAddress = new Uri(baseAddress);
+                http.Timeout = ClientTimeout;
+            })
+                .RemoveAllResilienceHandlers();
+        }
+#pragma warning restore EXTEXP0001
+    }
+}
+
+/// <summary>
+/// The operator's web-search configuration (ADR 0155): the order from <c>WebSearch:Providers</c> and the non-blank operator keys
+/// by provider name. It is the fallback under a user's own settings (ADR 0157): a user who saved nothing, or has no key for a
+/// provider, gets this.
+/// </summary>
+public sealed record WebSearchOperatorConfig(
+    IReadOnlyList<string> Order, IReadOnlyList<string> Unknown, IReadOnlyDictionary<string, string> Keys)
+{
+    /// <summary>Reads <c>WebSearch:Providers</c> and the keys of the providers named in it.</summary>
+    public static WebSearchOperatorConfig Read(IConfiguration configuration)
+    {
+        var order = WebSearchChainRegistration.ParseOrder(configuration["WebSearch:Providers"], out var unknown);
         var keys = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in order.Where(n => n != SearxngSearchProvider.Provider))
         {
@@ -96,48 +162,6 @@ public static class WebSearchChainRegistration
             }
         }
 
-        return keys;
-    }
-
-    private static List<IWebSearchProvider> CreateProviders(
-        IReadOnlyList<string> order, Dictionary<string, string> keys, IWebSearch searxng, IHttpClientFactory factory)
-    {
-        var providers = new List<IWebSearchProvider>();
-        foreach (var name in order)
-        {
-            if (name == SearxngSearchProvider.Provider)
-            {
-                providers.Add(new SearxngSearchProvider(searxng));
-            }
-            else if (keys.TryGetValue(name, out var key))
-            {
-                providers.Add(name == TavilyWebSearch.Provider
-                    ? new TavilyWebSearch(factory.CreateClient(TavilyWebSearch.HttpClientName), key)
-                    : new FirecrawlWebSearch(factory.CreateClient(FirecrawlWebSearch.HttpClientName), key));
-            }
-        }
-
-        return providers;
-    }
-
-    // A client exists only when its key does, so CreateClient can never hand back a client that silently inherited the
-    // resilience pipeline AddServiceDefaults applies to every other one (the Hindsight and geocoding reason). Retries
-    // would multiply the stall on the non-reentrant grain; the chain is the retry. See WebRegistration for EXTEXP0001.
-    private static void AddKeyedClients(IServiceCollection services, IEnumerable<string> configured)
-    {
-#pragma warning disable EXTEXP0001
-        foreach (var name in configured)
-        {
-            var (clientName, baseAddress) = name == TavilyWebSearch.Provider
-                ? (TavilyWebSearch.HttpClientName, "https://api.tavily.com/")
-                : (FirecrawlWebSearch.HttpClientName, "https://api.firecrawl.dev/");
-            services.AddHttpClient(clientName, http =>
-            {
-                http.BaseAddress = new Uri(baseAddress);
-                http.Timeout = ClientTimeout;
-            })
-                .RemoveAllResilienceHandlers();
-        }
-#pragma warning restore EXTEXP0001
+        return new WebSearchOperatorConfig(order, unknown, keys);
     }
 }

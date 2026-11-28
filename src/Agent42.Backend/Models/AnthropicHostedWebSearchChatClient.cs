@@ -52,6 +52,7 @@ public static class HostedWebSearchAvailability
 /// <list type="bullet">
 /// <item>the request carries <see cref="HostedWebSearchFlag"/> (set by the chat grain for a capable model), so the fleet and
 /// any other caller of the Claude client are untouched (ADR 0097 d4);</item>
+/// <item>the user allows it this run (<see cref="TurnContext.HostedWebSearchAllowed"/>, ADR 0157; the closed context says no);</item>
 /// <item>the turn is interactive (<see cref="TurnContext.Interactive"/>): hosted search is billed per search on the user's
 /// own key with no <c>max_uses</c>, so stored agents, the research agent, reminders and inbound email keep the shim;</item>
 /// <item>hosted search is not benched for this provider identity (<see cref="HostedWebSearchAvailability"/>) and the
@@ -189,7 +190,7 @@ public sealed class AnthropicHostedWebSearchChatClient(
         plain.AdditionalProperties = rest.Count > 0 ? rest : null;
 
         if (!enabled
-            || !TurnContext.CurrentOrClosed.Interactive
+            || TurnContext.CurrentOrClosed is not { Interactive: true, HostedWebSearchAllowed: true }
             || HostedWebSearchAvailability.IsBenched(identity, _time)
             || plain.Tools?.Any(IsShim) is not true)
         {

@@ -49,9 +49,13 @@ public sealed class AnthropicHostedWebSearchTests
             hostedWebSearch: hostedWebSearch).GetClient("claude:claude-test");
     }
 
-    private static Task<T> Interactive<T>(Func<Task<T>> body) =>
-        TurnContext.RunInAsync(TurnContext.ForChat(ephemeral: false, interactive: true, broker: null), async () => await body())
-            .AsTask();
+    // The hosted switch is per run (ADR 0157): an interactive chat turn whose user allows it, unless a test says otherwise.
+    private static Task<T> Interactive<T>(Func<Task<T>> body, bool userAllows = true)
+    {
+        var turn = TurnContext.ForChat(ephemeral: false, interactive: true, broker: null);
+        turn.SetHostedWebSearchAllowed(userAllows);
+        return TurnContext.RunInAsync(turn, async () => await body()).AsTask();
+    }
 
     private static List<JsonElement> Tools(RecordingHttpHandler handler, int request) =>
         [.. AnthropicStub.Body(handler, request).GetProperty("tools").EnumerateArray()];
@@ -113,6 +117,38 @@ public sealed class AnthropicHostedWebSearchTests
             Assert.True(HasShim(handler, 0));
             Assert.DoesNotContain(HostedWebSearchFlag.PropertyName, handler.Recorded[0].Body, StringComparison.Ordinal);
         }
+    }
+
+    // ADR 0157: the user's own switch. Off keeps the function; on with the operator kill switch off keeps it too; the
+    // closed context (no decision made) says no; and a change applies on the next turn of the same client.
+    [Fact]
+    public async Task TheUsersSwitch_DecidesPerRun_AndTheKillSwitchStillWins()
+    {
+        var off = AnthropicStub.Sequence(() => RecordingHttpHandler.Json(AnthropicStub.JsonText));
+        var killed = AnthropicStub.Sequence(() => RecordingHttpHandler.Json(AnthropicStub.JsonText));
+        var both = AnthropicStub.Sequence(() => RecordingHttpHandler.Json(AnthropicStub.JsonText));
+
+        await Interactive(() => RunAsync(Client(off, "key-user-off")), userAllows: false);
+        await Interactive(() => RunAsync(Client(killed, "key-user-on-killed", hostedWebSearch: false)));
+        var client = Client(both, "key-user-flips");
+        await Interactive(() => RunAsync(client), userAllows: false);
+        await Interactive(() => RunAsync(client), userAllows: true);
+
+        Assert.False(HasHostedSearch(off, 0));
+        Assert.True(HasShim(off, 0));
+        Assert.False(HasHostedSearch(killed, 0));
+        Assert.True(HasShim(killed, 0));
+        Assert.False(HasHostedSearch(both, 0));
+        Assert.True(HasHostedSearch(both, 1));
+    }
+
+    [Fact]
+    public void TheClosedContext_FailsClosedAndIgnoresTheSwitch()
+    {
+        TurnContext.Closed.SetHostedWebSearchAllowed(true);
+
+        Assert.False(TurnContext.Closed.HostedWebSearchAllowed);
+        Assert.False(TurnContext.ForBackground().HostedWebSearchAllowed);
     }
 
     // AC31: the kill switch turns the swap off.

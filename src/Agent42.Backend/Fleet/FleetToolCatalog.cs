@@ -28,7 +28,8 @@ public sealed partial class FleetToolCatalog(
     IUserSkillProvider? skills = null,
     HindsightIntegration? memory = null,
     IChatSearchIndex? chatSearch = null,
-    IPushNotificationSender? push = null)
+    IPushNotificationSender? push = null,
+    IUserWebSearchResolver? webSearchResolver = null)
 {
     /// <summary>The names of the personal tools (ADR 0144), reserved even when absent so an MCP tool can't take one.</summary>
     public static readonly IReadOnlyList<string> PersonalToolNames =
@@ -63,7 +64,7 @@ public sealed partial class FleetToolCatalog(
             : FleetSkillTools.Select((await skills.GetForUserAsync(context.UserId, cancellationToken)).Skills, enabled,
                 webSearch is null ? new HashSet<string>() : new HashSet<string> { ToolCatalog.WebSearch });
         var personal = PersonalTools(context, enabled, selectedSkills);
-        return new(Build(selection, context.Request, servers, context.Interaction, context.DocumentTools, personal), selectedSkills);
+        return new(Build(selection, context.Request, servers, context.Interaction, context.DocumentTools, personal, context.UserId), selectedSkills);
     }
 
     // The personal tools of ADR 0144, each family behind its own gate (see the type's remarks).
@@ -104,13 +105,13 @@ public sealed partial class FleetToolCatalog(
     /// </summary>
     public IReadOnlyList<AIFunction> Build(
         IReadOnlyList<string>? selection, string request, IReadOnlyList<McpServerTools> servers, IFleetInteraction interaction,
-        IReadOnlyList<AIFunction>? documentTools = null, IReadOnlyList<AIFunction>? personalTools = null)
+        IReadOnlyList<AIFunction>? documentTools = null, IReadOnlyList<AIFunction>? personalTools = null, string? userId = null)
     {
         var enabled = Enabled(selection);
         var tools = new List<AIFunction>();
         if (webSearch is not null)
         {
-            var web = new FleetWebTools(webSearch, logger);
+            var web = new FleetWebTools(webSearch, logger, webSearchResolver, userId);
             tools.AddRange(web.Tools.Where(t => ToolCatalog.IsToolEnabled(t.Name, enabled)));
         }
 

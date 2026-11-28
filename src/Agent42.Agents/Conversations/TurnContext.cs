@@ -49,6 +49,22 @@ public sealed class TurnContext
     public bool IsClosed { get; }
 
     /// <summary>
+    /// Whether the user allows Claude's hosted web search this run (ADR 0157, which extends 0156 d3/d4 with a per-user switch).
+    /// Filled by the grain from one resolver read when the run starts; always false when closed (fail closed), so a run with
+    /// no decision keeps the web_search function.
+    /// </summary>
+    public bool HostedWebSearchAllowed { get; private set; }
+
+    /// <summary>Applies the user's hosted-search switch. Ignored when closed.</summary>
+    public void SetHostedWebSearchAllowed(bool allowed)
+    {
+        if (!IsClosed)
+        {
+            HostedWebSearchAllowed = allowed;
+        }
+    }
+
+    /// <summary>
     /// The background turn that delivers a fleet task's result (ADR 0115, <see cref="ForFleetResult"/>). Such a turn
     /// can't start another fleet task: without this loop guard a result could start a task whose result starts a task,
     /// unbounded and steerable by the result text.
