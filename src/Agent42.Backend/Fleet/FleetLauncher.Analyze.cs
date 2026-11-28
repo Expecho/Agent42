@@ -13,6 +13,39 @@ namespace Agent42.Backend;
 /// </summary>
 public sealed partial class FleetLauncher
 {
+    public async Task<string> SearchAsync(
+        string userId, string conversationId, string? search, string? status, int limit, CancellationToken cancellationToken = default)
+    {
+        var needle = search?.Trim();
+        var wantedStatus = status?.Trim();
+        var tasks = (await fleet.ListAsync(userId, cancellationToken))
+            .Where(t => string.IsNullOrEmpty(wantedStatus) || string.Equals(t.Status, wantedStatus, StringComparison.OrdinalIgnoreCase))
+            .Where(t => string.IsNullOrEmpty(needle)
+                || t.Request.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || (t.Result?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false))
+            .OrderByDescending(t => t.StartedAt)
+            .Take(FleetToolLimits.ClampHistory(limit))
+            .ToList();
+        if (tasks.Count == 0)
+        {
+            return "No fleet task matches. Try a shorter 'search', or no 'status'.";
+        }
+
+        var lines = tasks.Select(t => HistoryRow(t, conversationId));
+        return "Newest first (id | status | started | finished | tokens | agents | from this chat | result preview | request):\n"
+            + FleetToolLimits.WrapAsData(string.Join('\n', lines), tasks[0].Id);
+    }
+
+    private static string HistoryRow(FleetTaskRecord t, string conversationId)
+    {
+        var finished = t.FinishedAt is { } done ? done.ToString("u", CultureInfo.InvariantCulture) : "-";
+        var origin = t.OriginConversationId == conversationId ? "yes" : "no";
+        var preview = FleetAnalyzerLimits.Short(t.Result?.ReplaceLineEndings(" "), 200);
+        var request = FleetAnalyzerLimits.Short(t.Request.ReplaceLineEndings(" "), 120);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{t.Id} | {t.Status} | {t.StartedAt:u} | {finished} | tokens {t.Tokens:N0} | agents {t.Agents} | {origin} | {preview} | {request}");
+    }
+
     public async Task<string> ListRecentAsync(string userId, int limit, CancellationToken cancellationToken = default)
     {
         var tasks = (await fleet.ListAsync(userId, cancellationToken))
