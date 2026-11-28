@@ -3,10 +3,12 @@ id: 0011
 date: 2026-07-12
 status: accepted
 tags: [web-search, tools, agent-framework, security, ssrf, prompt-injection, container-apps]
-amended_by: [0059, 0060, 0066, 0067, 0125, 0150, 0155]
+amended_by: [0059, 0060, 0066, 0067, 0125, 0150, 0155, 0156]
 ---
 
 # Web search as function tools over a self-hosted SearXNG sidecar
+
+> **Amended by [ADR 0156](0156-claude-hosted-web-search-with-fallback.md) (2026-11-28).** On an interactive Claude turn the `web_search` function is replaced by Anthropic's own hosted web search, with an automatic fallback to the function when Anthropic rejects the tool. Every other entry point still uses this design.
 
 > **Amended by [ADR 0155](0155-web-search-provider-fallback-chain.md) (2026-11-28).** Tavily and Firecrawl are now an optional, operator-keyed chain in front of the sidecar, which stays the never-benched last resort. The "Tavily / Brave / Bing Search APIs" rejection below stands for the default (no key, no change); its cost-and-coupling reason is outweighed, for operators who opt in, by reliability from one datacenter IP.
 

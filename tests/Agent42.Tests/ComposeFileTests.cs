@@ -146,6 +146,7 @@ public sealed class ComposeFileTests
         Assert.Contains("WebSearch__Tavily__ApiKey: ${TAVILY_API_KEY:-}", text, StringComparison.Ordinal);
         Assert.Contains("WebSearch__Firecrawl__ApiKey: ${FIRECRAWL_API_KEY:-}", text, StringComparison.Ordinal);
         Assert.Contains("WebSearch__Providers: ${WEB_SEARCH_PROVIDERS:-}", text, StringComparison.Ordinal);
+        Assert.Contains("WebSearch__AnthropicHosted: ${WEB_SEARCH_ANTHROPIC_HOSTED:-}", text, StringComparison.Ordinal);
         Assert.DoesNotContain("${TAVILY_API_KEY:?", text, StringComparison.Ordinal);
     }
 

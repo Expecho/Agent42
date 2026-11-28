@@ -60,6 +60,9 @@ param firecrawlApiKey string = ''
 @description('Web search provider order (ADR 0155): comma-separated names from tavily, firecrawl; searxng is always last. OPTIONAL: when empty WebSearch__Providers is not emitted and the default order applies.')
 param webSearchProviders string = ''
 
+@description('Kill switch for Claude using Anthropic hosted web search (ADR 0156): the string false turns it off. OPTIONAL: when empty WebSearch__AnthropicHosted is not emitted and it stays on.')
+param webSearchAnthropicHosted string = ''
+
 @secure()
 @description('Connection string of the existing Application Insights resource agent-42-appinsights (the APPLICATIONINSIGHTS_CONNECTION_STRING GitHub Actions secret). OPTIONAL, like googleMapsApiKey: when empty the app exports to the OTLP collector only. When set, traces with chat content stripped and metrics also go to Application Insights; logs never do. The resource is not managed here: it already exists, and connection-string ingestion needs no role assignment.')
 param appInsightsConnectionString string = ''
@@ -299,6 +302,7 @@ module containerApp 'modules/container-app.bicep' = {
     tavilyApiKey: tavilyApiKey
     firecrawlApiKey: firecrawlApiKey
     webSearchProviders: webSearchProviders
+    webSearchAnthropicHosted: webSearchAnthropicHosted
     appInsightsConnectionString: appInsightsConnectionString
     vapidPrivateKey: vapidPrivateKey
     mailgunSigningKey: mailgunSigningKey

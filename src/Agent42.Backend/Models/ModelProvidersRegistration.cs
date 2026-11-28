@@ -27,6 +27,13 @@ public static class ModelProvidersRegistration
     /// of a key (ADR 0013). The managed <paramref name="credential"/> drives the ARM management plane, kept for a
     /// discovering provider.</para>
     /// </summary>
+    /// <summary>
+    /// The <c>WebSearch:AnthropicHosted</c> kill switch (ADR 0156): false only for a value that parses as false. Blank (an
+    /// unset Bicep, compose or env value is an empty string) and garbage mean on, so a typo cannot silently turn it off.
+    /// </summary>
+    public static bool HostedWebSearchEnabled(IConfiguration configuration) =>
+        !bool.TryParse(configuration["WebSearch:AnthropicHosted"], out var setting) || setting;
+
     public static ModelProviderSetup AddModelProviders(
         this IServiceCollection services, IConfiguration configuration, TokenCredential credential)
     {
@@ -39,6 +46,9 @@ public static class ModelProvidersRegistration
         // contributes — live in ModelProviderBuilder, not here: nothing in the test suite runs Program.cs.
         var models = ModelProviderBuilder.Build(modelOptions, configuration);
 
+        // ADR 0156: Claude's own web search kill switch. Blank (an unset Bicep/env value is an empty string) means on.
+        var hostedWebSearch = HostedWebSearchEnabled(configuration);
+
         // The BASELINE factory (the operator env providers). Now ships EMPTY (ADR 0019 removed the baseline
         // chat availability floor), so it hands out the no-op NoModelChatClient with DefaultModelId "". The agent
         // grain never consumes it directly — it goes through the per-user layer (ADR 0018), which uses this same
@@ -48,7 +58,8 @@ public static class ModelProvidersRegistration
             modelOptions.Default,
             OtelSourceName,
             sp.GetRequiredService<ILogger<MultiProviderChatClientFactory>>(),
-            attachmentInliner: sp.GetService<AttachmentInliner>()));
+            attachmentInliner: sp.GetService<AttachmentInliner>(),
+            hostedWebSearch: hostedWebSearch));
 
         // Per-user providers (ADR 0018): the resolver merges the baseline with the signed-in user's overlay,
         // and the factory provider hands the agent grain a user-scoped factory (resolved on activation, cached
@@ -64,7 +75,8 @@ public static class ModelProvidersRegistration
             OtelSourceName,
             sp.GetRequiredService<ILogger<MultiProviderChatClientFactory>>(),
             // Registered only by local storage: turns an attachment reference URL into image bytes at request time.
-            sp.GetService<AttachmentInliner>()));
+            sp.GetService<AttachmentInliner>(),
+            hostedWebSearch));
 
         services.AddSingleton<IModelCatalog>(sp => new CompositeModelCatalog(
             [.. models.Discovering.Select(d => new AzureModelCatalog(

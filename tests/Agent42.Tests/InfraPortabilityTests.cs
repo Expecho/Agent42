@@ -132,6 +132,7 @@ public sealed class InfraPortabilityTests
     [InlineData("vapidSubject", "Push__VapidSubject")]
     [InlineData("githubOAuthClientId", "GitHub__OAuth__ClientId")]
     [InlineData("emailInboundDomain", "Email__InboundDomain")]
+    [InlineData("webSearchAnthropicHosted", "WebSearch__AnthropicHosted")]
     public void AppConfigOverrides_AreEmittedOnlyWhenSet(string param, string envVar)
     {
         var module = StripBicepComments(Read("infra", "modules", "container-app.bicep"));

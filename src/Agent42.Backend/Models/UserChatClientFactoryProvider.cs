@@ -19,6 +19,7 @@ public sealed class UserChatClientFactoryProvider : IUserChatClientFactoryProvid
     private readonly string _otelSourceName;
     private readonly ILogger<MultiProviderChatClientFactory> _logger;
     private readonly AttachmentInliner? _attachmentInliner;
+    private readonly bool _hostedWebSearch;
 
     // The cache is never evicted — negligible for a one-user app; revisit if it grows multi-user
     // (the non-blocking note the plan's critic flagged).
@@ -28,12 +29,14 @@ public sealed class UserChatClientFactoryProvider : IUserChatClientFactoryProvid
         IUserProviderResolver resolver,
         string otelSourceName,
         ILogger<MultiProviderChatClientFactory> logger,
-        AttachmentInliner? attachmentInliner = null)
+        AttachmentInliner? attachmentInliner = null,
+        bool hostedWebSearch = true)
     {
         _resolver = resolver;
         _otelSourceName = otelSourceName;
         _logger = logger;
         _attachmentInliner = attachmentInliner;
+        _hostedWebSearch = hostedWebSearch;
     }
 
     public async Task<IChatClientFactory> GetForUserAsync(string userId, CancellationToken cancellationToken = default)
@@ -49,7 +52,7 @@ public sealed class UserChatClientFactoryProvider : IUserChatClientFactoryProvid
         var factory = new MultiProviderChatClientFactory(
             resolved.Providers, resolved.DefaultModelId, _otelSourceName, _logger,
             resolved.EmbeddingDefaultModelId, resolved.SpeechDefaultModelId,
-            resolved.TranscriptionDefaultModelId, _attachmentInliner);
+            resolved.TranscriptionDefaultModelId, _attachmentInliner, _hostedWebSearch);
         _cache[userId] = new CachedFactory(resolved.Version, factory);
         return factory;
     }

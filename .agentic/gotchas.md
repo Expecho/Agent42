@@ -484,6 +484,24 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `.agentic/decisions/0060-enable-google-and-bing-search-engines.md`
 - **Verified:** 2026-11-24
 
+### Claude hosted web search: swapped below the function layer, flag-gated, interactive-only, never persisted
+
+- **Claim:** four facts about ADR 0156 that look like omissions. (a) `BuildAgent` still registers the `web_search` **function** for a Claude model;
+  `AnthropicHostedWebSearchChatClient` replaces it per request, below `FunctionInvokingChatClient`, so a rejection can retry with
+  the function intact. Registering both would give the model two `web_search` tools. (b) The swap needs the
+  `HostedWebSearchFlag` the chat grain sets **and** `TurnContext.CurrentOrClosed.Interactive`, so the fleet and every unattended
+  entry point (stored agents, research, reminders, email) keep the function: hosted search is billed per search with no
+  `max_uses`. (c) The benched set is keyed by provider identity (`kind|endpoint|` + a key hash), **not** by model: a rejection is
+  one organization's Console setting. (d) `WebSearchToolCallContent` / `WebSearchToolResultContent` are stripped from the stored
+  session (`IsLiveOnly`), because the SDK drops them on replay anyway; the result URLs are remembered as fetchable **before** that,
+  in `ProjectUpdateAsync`, and only from the result block, never from answer text.
+- **Also:** the Anthropic SDK throws `'web_fetch_requests' cannot be absent` when `usage.server_tool_use` omits that field (the stub
+  must include it), and a rejection's `Exception.Message` is only "Status Code: BadRequest": read `ApiMessage`, not `Message`.
+- **Evidence:** `src/Agent42.Backend/Models/AnthropicHostedWebSearchChatClient.cs`, `src/Agent42.Agents/Tools/AgentGrain.BuildAgent.cs`
+  (`ChatOptionProperties`), `src/Agent42.Agents/Conversations/AgentGrain.cs` (`IsLiveOnly`, `RememberHostedSearchResults`),
+  `tests/Agent42.Tests/AnthropicHostedWebSearchTests.cs`
+- **Verified:** 2026-11-28
+
 ### Web search chain: empty results are not a failure, SearXNG is never benched, and the final message is curated
 
 - **Claim:** three invariants of `FallbackWebSearch` (ADR 0155) look like bugs and are not. (a) A keyed provider that answers

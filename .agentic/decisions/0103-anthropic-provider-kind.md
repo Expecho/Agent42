@@ -5,7 +5,7 @@ status: accepted
 tags: [models, providers, anthropic, claude, reasoning, fleet, copilot, egress, no-migration]
 supersedes: []
 extends: [0013, 0018]
-amended_by: [0104]
+amended_by: [0104, 0156]
 ---
 
 # Anthropic (Claude) is a native provider kind, behind one compatibility shim
@@ -99,7 +99,7 @@ the app, or Agent Framework internals we cannot edit, send: forced tool choice, 
   calling next_speaker or finish", which is harmless for OpenAI too.
 - No embeddings: a Claude-only user has no document search or fleet document search until they also add an
   embedding-capable provider (the existing ADR 0030 rule).
-- Claude's server tools (web search/fetch, code execution), the Files API, refusal fallbacks, cache-token reporting on
+- Claude's server tools (web search/fetch, code execution; **web search is now in, see ADR 0156**), the Files API, refusal fallbacks, cache-token reporting on
   the usage dashboard, and prompt-prefix stability for more cache hits are out of scope.
 - **Unverified live** until someone runs `LiveAnthropicChatTests` with a key (`AGENT42_LIVE_ANTHROPIC_KEY` or the
   git-ignored `live-anthropic.local.json`). **Post-deploy prod check:** a vision turn whose image is a private-blob SAS

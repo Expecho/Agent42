@@ -80,9 +80,7 @@ public sealed partial class AgentGrain
                     // A model that can't do function tools at all (ADR 0013) gets NO schema — including
                     // the hosted ones — even if it somehow reported SupportsHostedTools.
                     Tools = capabilities.SupportsTools ? tools : [],
-                    // ADR 0104: the hashed per-conversation prompt-cache key. The Backend's PromptCacheKeyChatClient
-                    // strips it on every call and sends it only to Azure OpenAI.
-                    AdditionalProperties = new() { [PromptCacheKey.PropertyName] = PromptCacheKey.For(this.GetPrimaryKeyString()) },
+                    AdditionalProperties = ChatOptionProperties(capabilities),
                 },
                 // Built above: skills (a tool, so already dropped on a no-tools model), document RAG
                 // (ADR 0008, per-conversation) and long-term memory (ADR 0056, selectable since ADR 0057 —
@@ -199,6 +197,25 @@ public sealed partial class AgentGrain
         return contextProviders;
     }
 
+    // The per-request ChatOptions properties. ADR 0104: the hashed per-conversation prompt-cache key; the Backend's
+    // PromptCacheKeyChatClient strips it on every call and sends it only to Azure OpenAI. ADR 0156: the hosted-web-search
+    // flag, set only for a model with the capability; the Backend's AnthropicHostedWebSearchChatClient strips it on every
+    // call and decides per request (interactive turn, not benched) whether to swap the web_search function. Extracted from
+    // the ChatOptions initializer, which has little S3776 headroom.
+    private AdditionalPropertiesDictionary ChatOptionProperties(ModelCapabilities capabilities)
+    {
+        var properties = new AdditionalPropertiesDictionary
+        {
+            [PromptCacheKey.PropertyName] = PromptCacheKey.For(this.GetPrimaryKeyString()),
+        };
+        if (capabilities.SupportsHostedWebSearch)
+        {
+            properties[HostedWebSearchFlag.PropertyName] = true;
+        }
+
+        return properties;
+    }
+
     // The tools this conversation may offer the model: the built-in ones, the ADR 0015 hosted swap when
     // <paramref name="hostedTools"/>, the user's selection, then the user's MCP tools. Shared by the ChatClientAgent
     // and the copilot composition, so the two can never disagree about what a selection grants. Extracted from
@@ -273,7 +290,9 @@ public sealed partial class AgentGrain
         // because Chat Completions 400s on OpenAI's hosted tools. A model running the Responses API
         // (ADR 0014, signalled by SupportsHostedTools) reaches those hosted server-side tools natively,
         // so it gets HostedWebSearchTool + HostedCodeInterpreterTool INSTEAD — the SearXNG shim is
-        // dropped, or the model would carry two overlapping web-search tools.
+        // dropped, or the model would carry two overlapping web-search tools. A CLAUDE model is the third case (ADR 0156):
+        // it keeps the shim here and the Backend swaps it for Anthropic's hosted search per request, so a rejection can fall
+        // back to the shim; the grain only sets the flag (ChatOptionProperties).
         //
         // send_push_notification (ADR 0075) is unconditional for the same kind of reason as
         // read_web_document below: notifying the user's devices is not something any hosted tool provides,

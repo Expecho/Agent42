@@ -99,6 +99,9 @@ param firecrawlApiKey string = ''
 @description('Web search provider order (ADR 0155). OPTIONAL: when empty WebSearch__Providers is not emitted.')
 param webSearchProviders string = ''
 
+@description('Kill switch for Claude hosted web search (ADR 0156). OPTIONAL: when empty WebSearch__AnthropicHosted is not emitted.')
+param webSearchAnthropicHosted string = ''
+
 @secure()
 @description('Application Insights connection string. OPTIONAL, exactly like googleMapsApiKey: when empty, neither the secret nor the env var below is emitted, and the app exports to the OTLP collector only.')
 param appInsightsConnectionString string = ''
@@ -378,6 +381,9 @@ resource containerApp 'Microsoft.App/containerApps@2026-01-01' = {
           empty(webSearchProviders)
             ? []
             : [{ name: 'WebSearch__Providers', value: webSearchProviders }],
+          empty(webSearchAnthropicHosted)
+            ? []
+            : [{ name: 'WebSearch__AnthropicHosted', value: webSearchAnthropicHosted }],
           // Application Insights: traces (chat content stripped) and metrics, alongside OTLP. Emitted only
           // when supplied: with no connection string the app exports to OTLP only and starts normally.
           empty(appInsightsConnectionString)

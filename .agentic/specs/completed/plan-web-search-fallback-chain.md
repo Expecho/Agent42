@@ -464,3 +464,23 @@ Divergences from the plan:
   null-forgiving pattern was replaced. `hindsightApiKey` still lacks `@secure()` (pre-existing, left alone).
 - Open live checks for the user (the agent cannot run them): a real Tavily and Firecrawl key answers; an exhausted key benches
   and falls through; Tavily 432 really means exhausted credits (the docs only imply it).
+
+## Part B status and divergences (2026-11-28)
+
+**Part B (B0-B5) is implemented on `feature/anthropic-hosted-web-search` (ADR 0156); both parts are done, so this spec is complete.**
+The "Part B is NOT started" line above was true when Part A merged and is superseded.
+
+Divergences from the plan:
+- **Kill switch plumbing:** `ModelProvidersRegistration` → `MultiProviderChatClientFactory` / `UserChatClientFactoryProvider` constructors, **not**
+  `ModelProviderBuilder` → `Provider.Anthropic`. `UserProviderResolver` builds per-user providers with an empty `IConfiguration`, so a builder
+  parameter would never see the setting. The wrapper is applied in `MultiProviderChatClientFactory.Build`, outside `AnthropicCompatibilityChatClient`.
+  Added deploy plumbing the plan did not list: `webSearchAnthropicHosted` (Bicep), `WEB_SEARCH_ANTHROPIC_HOSTED` (workflow variable, compose, `.env.example`).
+- **Rejection classifier:** an Anthropic 400/403 whose message names web search **and** says it is unavailable. The exact message is not in the docs
+  (live check); naming the tool alone is not enough (a malformed-history 400 names it too).
+- **B3:** one shared `IsLiveOnly` predicate in `StripReasoningFromStorage` rather than a composed second filter; citation annotations are kept (that shape
+  already round-trips for Responses hosted search). **No Cosmos JSON test:** no grain-state field was added and `SerializedSession` is an opaque string.
+- **B0 streaming spike** was run on a docs-shaped SSE stub: the SDK throws `'web_fetch_requests' cannot be absent` if `usage.server_tool_use` omits it
+  (the stub includes it; the real API is expected to). `citations_delta` is not documented for streaming at all.
+- **Known limit:** the swap matches the function by name, so a user MCP tool named exactly `web_search` would be replaced.
+- **Open live checks (the agent cannot run them):** a real Claude turn that searches (hosted path), a real rejection with the Console setting off (fallback
+  path, and the exact rejection text), a long search that returns `pause_turn`, and that the live usage includes `web_fetch_requests`.

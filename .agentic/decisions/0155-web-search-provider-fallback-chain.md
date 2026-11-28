@@ -6,7 +6,7 @@ tags: [web-search, tools, egress, reliability, config, infra, no-migration]
 supersedes: []
 amends: [0011]
 extends: [0013, 0056, 0057, 0128]
-amended_by: []
+amended_by: [0156]
 ---
 
 # Web search: an optional provider fallback chain in front of SearXNG

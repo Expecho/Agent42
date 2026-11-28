@@ -69,6 +69,7 @@ services:
       WebSearch__Tavily__ApiKey: ${TAVILY_API_KEY:-}
       WebSearch__Firecrawl__ApiKey: ${FIRECRAWL_API_KEY:-}
       WebSearch__Providers: ${WEB_SEARCH_PROVIDERS:-}
+      WebSearch__AnthropicHosted: ${WEB_SEARCH_ANTHROPIC_HOSTED:-}
       # OFF: with built-in tools on, every Copilot chat gets an auto-approved shell INSIDE this container (ADR 0107), and
       # with no authentication anyone who can reach the port could use it to read the Postgres password above and the
       # key ring in /data. Turn it on only behind an authenticating proxy.

@@ -10,6 +10,8 @@ An operator can add hosted search providers in front of it: **Tavily** and **Fir
 
 On models that use the Responses API, the model provider's own web search is used instead. You use it the same way.
 
+**Claude models** use Anthropic's own web search in your chats. It is billed by Anthropic per search on your own API key (about $10 per 1,000 searches, plus the result tokens). It needs web search to be enabled for your organization in the Claude Console (Settings, Capabilities). If Anthropic refuses it, Agent 42 falls back to its own search for that chat and tries again about an hour later, so you never lose search. Only interactive chats use it: agents you run through the API, reminders, inbound email, research agents and the fleet keep Agent 42's own search. An operator can turn it off for everyone with the `WEB_SEARCH_ANTHROPIC_HOSTED=false` repo variable (Azure) or `.env` line (Docker), which sets `WebSearch:AnthropicHosted`.
+
 ## Use it
 
 Ask something that needs fresh information, such as "what's the weather forecast for Friday" or "latest release of X". The assistant decides when to search and shows the tool call in the chat.

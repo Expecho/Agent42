@@ -32,6 +32,7 @@ public sealed partial class MultiProviderChatClientFactory : IChatClientFactory,
     private readonly ILogger<MultiProviderChatClientFactory> _logger;
     private readonly ConcurrentDictionary<string, IChatClient> _clients = new();
     private readonly AttachmentInliner? _attachmentInliner;
+    private readonly bool _hostedWebSearch;
 
     public MultiProviderChatClientFactory(
         IReadOnlyDictionary<string, Provider> providers,
@@ -41,7 +42,8 @@ public sealed partial class MultiProviderChatClientFactory : IChatClientFactory,
         string defaultEmbeddingModelId = "",
         string defaultSpeechModelId = "",
         string defaultTranscriptionModelId = "",
-        AttachmentInliner? attachmentInliner = null)
+        AttachmentInliner? attachmentInliner = null,
+        bool hostedWebSearch = true)
     {
         // An empty provider set is now a supported state, not a misconfiguration (ADR 0019): a user who
         // has configured no chat provider gets an empty factory whose DefaultModelId is "" and whose
@@ -66,6 +68,9 @@ public sealed partial class MultiProviderChatClientFactory : IChatClientFactory,
         _otelSourceName = otelSourceName;
         _logger = logger;
         _attachmentInliner = attachmentInliner;
+        // The WebSearch:AnthropicHosted kill switch (ADR 0156), blank = on. Carried here, not through the provider builder:
+        // per-user providers are built with an empty configuration, so a builder parameter would never see the setting.
+        _hostedWebSearch = hostedWebSearch;
     }
 
     public string DefaultModelId { get; }
@@ -131,7 +136,9 @@ public sealed partial class MultiProviderChatClientFactory : IChatClientFactory,
             ? new ModelCapabilities(SupportsTools: false, SupportsVision: false)
             : new ModelCapabilities(
                 configured.SupportsTools, configured.SupportsVision,
-                SupportsImageGeneration: configured.SupportsImageGeneration);
+                SupportsImageGeneration: configured.SupportsImageGeneration,
+                // ADR 0156: Claude's own web search, only for a model that takes tools (the shim it replaces is a tool).
+                SupportsHostedWebSearch: provider.Options.Kind == ProviderKind.Anthropic && configured.SupportsTools);
     }
 
     public IImageGenerationService? GetImageGenerationService(string? modelId)
@@ -273,6 +280,15 @@ public sealed partial class MultiProviderChatClientFactory : IChatClientFactory,
             .UseOpenTelemetry(sourceName: _otelSourceName, configure: cfg => cfg.EnableSensitiveData = true)
             .Use(inner => new ProviderKindTagChatClient(inner, provider.Options.Kind))
             .Use(inner => new PromptCacheKeyChatClient(inner, provider.Options))
+            // Claude's own web search in place of the web_search function (ADR 0156), with a fallback to the function when
+            // Anthropic rejects the tool. Outside AnthropicCompatibilityChatClient (so the shim sees the final tools) and
+            // inside OTel, so a span records the call that was finally made. Always strips its flag.
+            .Use(inner => provider.Options.Kind == ProviderKind.Anthropic
+                ? new AnthropicHostedWebSearchChatClient(
+                    inner,
+                    HostedWebSearchAvailability.IdentityOf(provider.Options.Kind, provider.Options.Endpoint, provider.Options.ApiKey),
+                    _logger, _hostedWebSearch)
+                : inner)
             // A model that refuses the summary request above (HTTP 400 on reasoning.summary) is retried once without it and
             // remembered. Inside OTel, so a span records the call that was finally made, not the refused one.
             .Use(inner => Provider.RequestsReasoning(provider.Options, model)

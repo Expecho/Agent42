@@ -37,7 +37,9 @@ public static class AnthropicLimits
 ///
 /// <para>It <b>always clones</b>: the messages are the grain's live session history, and a mutation would be
 /// persisted (ADR 0004). <c>ChatClientFactory.Build</c> wraps this client, so the reasoning flag and OTel run
-/// outside it and it sees the final options.</para>
+/// outside it and it sees the final options, except that <see cref="AnthropicHostedWebSearchChatClient"/> (ADR 0156) also
+/// sits outside it and may already have swapped the <c>web_search</c> function for the hosted tool: this client passes tools
+/// it does not recognise through, and drops a message holding only server-tool content (below).</para>
 /// </summary>
 public sealed class AnthropicCompatibilityChatClient(IChatClient inner, string model) : DelegatingChatClient(inner)
 {
