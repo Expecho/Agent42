@@ -198,7 +198,7 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         Assert.Contains(PastChatLimits.ReadToolName, tools);
     }
 
-    // ADR 0115 AC11: the fleet tools reach a Copilot chat through SelectableTools with no exclusion. They need only the
+    // ADR 0115 AC11: start/get reach a Copilot chat through SelectableTools (the three reads are excluded, ADR 0158). They need only the
     // launcher port and the run's TurnContext, which the Copilot path re-establishes (SchedulerBoundAIFunction).
     [Fact]
     public async Task CopilotFunctions_IncludeTheFleetTools()
@@ -235,6 +235,17 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         var tools = LastRequest("copilot-fleet-analyzer").Tools.Select(t => t.Name).ToList();
         Assert.Contains(FleetToolLimits.StartToolName, tools);
         Assert.All(FleetAnalyzerLimits.ToolNames, name => Assert.DoesNotContain(name, tools));
+    }
+
+    // ADR 0158: the chat's fleet reads see agent-written files, and a Copilot chat runs a shell unasked (ADR 0107).
+    [Fact]
+    public async Task CopilotFunctions_ExcludesFleetReadTools()
+    {
+        await CopilotChatAsync("copilot-fleet-reads", tools: ToolCatalog.AllSelectableToolKeys);
+
+        var tools = LastRequest("copilot-fleet-reads").Tools.Select(t => t.Name).ToList();
+        Assert.Contains(FleetToolLimits.GetToolName, tools);
+        Assert.All(FleetToolLimits.ChatReadToolNames, name => Assert.DoesNotContain(name, tools));
     }
 
     // AC10: a copilot agent on a no-tools model is a plain chat: no Copilot agent is built, and the turn still runs.

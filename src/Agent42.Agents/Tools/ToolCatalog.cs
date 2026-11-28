@@ -176,8 +176,8 @@ public static class ToolCatalog
     public const string PastChats = "past_chats";
 
     /// <summary>
-    /// The agent fleet from a chat (ADR 0115) — <c>start_fleet_task</c> and <c>get_fleet_task</c>. One key for both:
-    /// reading a task without being able to start one has no use here. Appended LAST for the order-stability reason
+    /// The agent fleet from a chat (ADR 0115) — <c>start_fleet_task</c>, <c>get_fleet_task</c> and, since ADR 0158, three
+    /// read tools (task history, events, files). One key for all: reading without starting has little use in a chat. Appended LAST for the order-stability reason
     /// <see cref="PushNotification"/> gives, and like every key added after the fact it <b>lands OFF for anyone who
     /// has ever pressed Save</b> (ADR 0021). An <c>ask_agent</c> binding strips it (ADR 0070, 0115): a chat-started
     /// task approves every Copilot question by itself.
@@ -264,6 +264,9 @@ public static class ToolCatalog
         [PastChatLimits.ReadToolName] = PastChats,
         [FleetToolLimits.StartToolName] = Fleet,
         [FleetToolLimits.GetToolName] = Fleet,
+        [FleetToolLimits.HistoryToolName] = Fleet,
+        [FleetToolLimits.EventsToolName] = Fleet,
+        [FleetToolLimits.FilesToolName] = Fleet,
         [CodeInterpreter] = CodeInterpreter,
         [ClientToolLimits.GetCurrentLocation] = Location,
         ["schedule_prompt"] = Scheduling,
@@ -338,7 +341,7 @@ public static class ToolCatalog
         // in Agent42, on the user's own models. The description names what is consented to: work that runs on its
         // own, with its Copilot agents' actions approved automatically.
         new(Fleet, "Agent fleet", RequiresHostedTools: false,
-            Description: "Lets the assistant hand long jobs to the agent fleet, which runs them on its own and approves its agents' actions by itself."),
+            Description: "Lets the assistant hand long jobs to the agent fleet, which runs them on its own and approves its agents' actions by itself. It can also list your fleet tasks and read their files and logs."),
     ];
 
     /// <summary>The logical key for a registered tool name, or null (e.g. <c>get_date</c>, or an unmapped tool).</summary>

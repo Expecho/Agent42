@@ -99,7 +99,9 @@ public sealed partial class AgentGrain
     private static bool IsExcludedFromCopilot(string toolName)
         => ClientToolLimits.ToolNames.Contains(toolName) || toolName == SharedStateLimits.UpdateToolName
             // The fleet analyzer reads attacker-influenceable text and a Copilot chat runs a shell unasked (ADR 0107, 0122).
-            || FleetAnalyzerLimits.ToolNames.Contains(toolName);
+            || FleetAnalyzerLimits.ToolNames.Contains(toolName)
+            // The chat's fleet reads (ADR 0158) read the same agent-written files and logs; start/get stay (ADR 0115).
+            || FleetToolLimits.ChatReadToolNames.Contains(toolName);
 
     // The custom tools handed to Copilot. Only AIFunctions, so no hosted tool can arrive (and SelectableTools is asked
     // for the shims anyway). read_web_document is dropped because it feeds the RAG provider a copilot chat does not

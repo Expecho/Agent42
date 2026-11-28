@@ -149,9 +149,23 @@ internal static class FleetAnalysis
         var wanted = (types ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var matching = events.Where(e => e.Seq > afterSeq && (wanted.Count == 0 || wanted.Contains(e.Type))).ToList();
-        var page = matching.Take(limit).ToList();
-        var next = matching.Count > page.Count ? $"More: call again with afterSeq={page[^1].Seq}." : "End of the log.";
-        var body = page.Count == 0 ? "(no events match)" : string.Join('\n', page.Select(Line));
-        return $"{page.Count} of {matching.Count} matching events (seq above {afterSeq}). {next}\n" + FleetToolLimits.WrapAsData(body, taskId);
+        // Stop adding events once the body would pass the result cap, so WrapAsData's cut never drops an event the
+        // "More: afterSeq" pointer then skips. The pointer names the last event actually included. (An event line is capped near 600 chars, so the first one always fits.)
+        var lines = new List<string>();
+        var size = 0;
+        foreach (var line in matching.Take(limit).Select(Line))
+        {
+            if (lines.Count > 0 && size + line.Length + 1 > FleetToolLimits.MaxResultChars)
+            {
+                break;
+            }
+
+            lines.Add(line);
+            size += line.Length + 1;
+        }
+
+        var next = matching.Count > lines.Count ? $"More: call again with afterSeq={matching[lines.Count - 1].Seq}." : "End of the log.";
+        var body = lines.Count == 0 ? "(no events match)" : string.Join('\n', lines);
+        return $"{lines.Count} of {matching.Count} matching events (seq above {afterSeq}). {next}\n" + FleetToolLimits.WrapAsData(body, taskId);
     }
 }

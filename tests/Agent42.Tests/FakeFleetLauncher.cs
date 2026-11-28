@@ -86,6 +86,10 @@ public sealed class FakeFleetLauncher : IFleetLauncher
         return AnalyzerThrows is { } ex ? Task.FromException<string>(ex) : Task.FromResult("fake " + call);
     }
 
+    public Task<string> SearchAsync(
+        string userId, string conversationId, string? search, string? status, int limit, CancellationToken cancellationToken = default)
+        => Record($"search:{userId}:{conversationId}:{search}:{status}:{limit}");
+
     public Task<string> ListRecentAsync(string userId, int limit, CancellationToken cancellationToken = default)
         => Record($"list:{userId}:{limit}");
 

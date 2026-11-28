@@ -299,7 +299,7 @@ public class ToolCatalogTests
 
     // AC11 — appended LAST in both lists, described, not a hosted tool, and the key for BOTH tools.
     [Fact]
-    public void Fleet_IsAppendedLast_Described_AndMapsBothTools()
+    public void Fleet_IsAppendedLast_Described_AndMapsEveryTool()
     {
         // The analyzer (ADR 0122) came after it, so fleet is now second to last in both lists.
         Assert.Equal(ToolCatalog.Fleet, ToolCatalog.AllSelectableToolKeys[^1]);
@@ -310,6 +310,9 @@ public class ToolCatalogTests
 
         Assert.Equal(ToolCatalog.Fleet, ToolCatalog.KeyFor(FleetToolLimits.StartToolName));
         Assert.Equal(ToolCatalog.Fleet, ToolCatalog.KeyFor(FleetToolLimits.GetToolName));
+        // ADR 0158: the three read tools share the key, and the consent text says the chat can read files and logs.
+        Assert.All(FleetToolLimits.ChatReadToolNames, name => Assert.Equal(ToolCatalog.Fleet, ToolCatalog.KeyFor(name)));
+        Assert.Contains("read their files and logs", descriptor.Description, StringComparison.Ordinal);
     }
 
     // AC11 — ON for the null (== all) selection, OFF for a selection saved before the key existed (ADR 0021).
@@ -319,7 +322,7 @@ public class ToolCatalogTests
         var all = ToolCatalog.AllSelectableToolKeys.ToHashSet();
         var saved = new HashSet<string> { ToolCatalog.WebSearch, ToolCatalog.PastChats };
 
-        foreach (var tool in new[] { FleetToolLimits.StartToolName, FleetToolLimits.GetToolName })
+        foreach (var tool in new[] { FleetToolLimits.StartToolName, FleetToolLimits.GetToolName }.Concat(FleetToolLimits.ChatReadToolNames))
         {
             Assert.True(ToolCatalog.IsToolEnabled(tool, all), tool);
             Assert.False(ToolCatalog.IsToolEnabled(tool, saved), tool);

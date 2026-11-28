@@ -23,6 +23,14 @@ public interface IFleetLauncher
     // are scoped to userId, so another user's task reads as not found. They sit on this port, not a new one, because
     // the grain already holds it and every test silo already registers it (ADR 0105).
 
+    /// <summary>
+    /// The user's tasks matching <paramref name="search"/> (request or result text, case-insensitive) and
+    /// <paramref name="status"/>, newest first, each row with a result preview and whether <paramref name="conversationId"/>
+    /// started it (ADR 0158). Capped and framed as data.
+    /// </summary>
+    Task<string> SearchAsync(
+        string userId, string conversationId, string? search, string? status, int limit, CancellationToken cancellationToken = default);
+
     /// <summary>The user's most recent tasks, newest first.</summary>
     Task<string> ListRecentAsync(string userId, int limit, CancellationToken cancellationToken = default);
 
@@ -71,6 +79,10 @@ public sealed class DisabledFleetLauncher : IFleetLauncher
 
     public Task<FleetTaskRecord?> GetAsync(string userId, string taskId, CancellationToken cancellationToken = default)
         => Task.FromResult<FleetTaskRecord?>(null);
+
+    public Task<string> SearchAsync(
+        string userId, string conversationId, string? search, string? status, int limit, CancellationToken cancellationToken = default)
+        => Task.FromResult(Unavailable);
 
     public Task<string> ListRecentAsync(string userId, int limit, CancellationToken cancellationToken = default)
         => Task.FromResult(Unavailable);

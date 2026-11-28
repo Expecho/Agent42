@@ -28,6 +28,9 @@ public sealed class FleetTools(
     [
         AIFunctionFactory.Create(StartFleetTaskAsync, name: FleetToolLimits.StartToolName, description: FleetToolLimits.StartDescription),
         AIFunctionFactory.Create(GetFleetTaskAsync, name: FleetToolLimits.GetToolName, description: FleetToolLimits.GetDescription),
+        AIFunctionFactory.Create(ListFleetTaskHistoryAsync, name: FleetToolLimits.HistoryToolName, description: FleetToolLimits.HistoryDescription),
+        AIFunctionFactory.Create(ReadFleetTaskEventsAsync, name: FleetToolLimits.EventsToolName, description: FleetToolLimits.EventsDescription),
+        AIFunctionFactory.Create(ReadFleetTaskFilesAsync, name: FleetToolLimits.FilesToolName, description: FleetToolLimits.FilesDescription),
     ];
 
     private async Task<string> StartFleetTaskAsync(
@@ -119,6 +122,48 @@ public sealed class FleetTools(
         {
             logger.LogError(ex, "Agent grain {GrainKey} failed to read fleet task {TaskId}", grainKey, taskId);
             return $"I could not read the fleet task: {ex.Message}";
+        }
+    }
+
+    // The read tools (ADR 0158): the port scopes by this grain's user id, never a model argument, and returns capped,
+    // data-framed text. They are reads, so no start budget or loop guard applies.
+    private Task<string> ListFleetTaskHistoryAsync(
+        [Description("Optional words to look for in the task's request and result.")] string? search = null,
+        [Description("Optional status filter: running, done, failed, stopped or interrupted.")] string? status = null,
+        [Description("How many tasks, newest first. Default 10, at most 25.")] int? limit = null)
+        => FleetReadCallAsync(FleetToolLimits.HistoryToolName, () => fleet.SearchAsync(
+            userId, conversationId, search, status, FleetToolLimits.ClampHistory(limit ?? 0)));
+
+    private Task<string> ReadFleetTaskEventsAsync(
+        [Description("The fleet task id, from list_fleet_task_history or the fleet page.")] string taskId,
+        [Description("Optional comma-separated event types to keep, e.g. 'agent.text,verdict'.")] string? types = null,
+        [Description("Only events with a seq above this. Default 0; use the seq the previous page named.")] long? afterSeq = null,
+        [Description("Events per page. Default 20, at most 40.")] int? limit = null)
+        => FleetTaskReadAsync(FleetToolLimits.EventsToolName, taskId, id => fleet.ReadEventsAsync(
+            userId, id, types, afterSeq ?? 0,
+            FleetAnalyzerLimits.Clamp(limit, FleetToolLimits.DefaultChatEventLimit, FleetToolLimits.MaxChatEventLimit)));
+
+    private Task<string> ReadFleetTaskFilesAsync(
+        [Description("The fleet task id, from list_fleet_task_history or the fleet page.")] string taskId,
+        [Description("A workspace file path to read. Leave empty to list the files.")] string? path = null)
+        => FleetTaskReadAsync(FleetToolLimits.FilesToolName, taskId, id => fleet.ReadWorkspaceAsync(userId, id, path));
+
+    private Task<string> FleetTaskReadAsync(string tool, string taskId, Func<string, Task<string>> call)
+        => string.IsNullOrWhiteSpace(taskId)
+            ? Task.FromResult("Pass the fleet task id.")
+            : FleetReadCallAsync(tool, () => call(taskId.Trim()));
+
+    // A tool must never brick the turn (the ReadDocumentAsync shape): any failure is text for the model.
+    private async Task<string> FleetReadCallAsync(string tool, Func<Task<string>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Agent grain {GrainKey} failed in fleet tool {Tool}", grainKey, tool);
+            return $"{tool} failed: {ex.Message}";
         }
     }
 
