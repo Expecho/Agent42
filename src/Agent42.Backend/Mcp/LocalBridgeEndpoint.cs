@@ -125,7 +125,7 @@ public static class LocalBridgeEndpoint
             // A browser fails the handshake unless one offered subprotocol is echoed. Echo the NAME, never the key.
             SubProtocol = presented!.ViaSubprotocol ? LocalBridgeLimits.ExtensionSubprotocol : null,
         });
-        var session = new LocalBridgeSession(socket, loggerFactory);
+        using var session = new LocalBridgeSession(socket, loggerFactory);
 
         // A second helper for the same server replaces the first; the displaced helper stops on this reason.
         if (registry.Register(caller.UserId, caller.ServerId, caller.KeyHash, session) is { } replaced)

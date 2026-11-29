@@ -18,7 +18,7 @@ namespace Agent42.Backend;
 /// The channel id of an oversize incoming frame is read from its first bytes, which is why both envelope
 /// copies serialise <c>ch</c> first.</para>
 /// </summary>
-public sealed class LocalBridgeSession : ILocalBridgeConnection
+public sealed class LocalBridgeSession : ILocalBridgeConnection, IDisposable
 {
     private static readonly TimeSpan CloseGrace = TimeSpan.FromSeconds(5);
 
@@ -31,6 +31,7 @@ public sealed class LocalBridgeSession : ILocalBridgeConnection
     private readonly CancellationTokenSource _stop = new();
     private int _nextChannel;
     private bool _closed;
+    private bool _disposed;
 
     public LocalBridgeSession(WebSocket socket, ILoggerFactory loggerFactory)
     {
@@ -359,9 +360,43 @@ public sealed class LocalBridgeSession : ILocalBridgeConnection
         }
         finally
         {
-            _stop.CancelAfter(CloseGrace);
+            ScheduleStop();
             FaultAll(new IOException($"The local bridge was closed: {reason}"));
         }
+    }
+
+    // Arms the backstop that ends the receive loop if the helper never acknowledges the close. A replaced
+    // session can be closed by ANOTHER request after its own handler finished and disposed it; then there
+    // is no loop left to stop.
+    private void ScheduleStop()
+    {
+        lock (_gate)
+        {
+            if (!_disposed)
+            {
+                _stop.CancelAfter(CloseGrace);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Releases the stop source (a timer and a kernel wait handle behind it). The endpoint calls this when
+    /// the socket's request ends, after the receive loop has exited and the session is unregistered; a
+    /// later <see cref="CloseAsync"/> from another request is still safe and simply has nothing to stop.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+        }
+
+        _stop.Dispose();
     }
 
     private LocalBridgeChannelTransport? Forget(int channel)
