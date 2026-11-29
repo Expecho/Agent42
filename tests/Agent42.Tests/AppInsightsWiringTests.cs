@@ -54,8 +54,13 @@ public sealed class AppInsightsWiringTests
     {
         var workflow = Read(".github", "workflows", "deploy.yml");
 
+        // The secret reaches the script through the step's env (S7636), never expanded inside the run block.
         Assert.Contains(
-            "appInsightsConnectionString=\"${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}\"",
+            "APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ secrets.APPLICATIONINSIGHTS_CONNECTION_STRING }}",
+            workflow,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "appInsightsConnectionString=\"$APPLICATIONINSIGHTS_CONNECTION_STRING\"",
             workflow,
             StringComparison.Ordinal);
     }

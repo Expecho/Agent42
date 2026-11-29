@@ -47,7 +47,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 # One queue for every trigger: an automatic run must see the tag the previous run created before it picks
 # the next version. Never cancel — a half-published release is worse than a late one.
@@ -61,6 +61,8 @@ env:
 jobs:
   create-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
@@ -172,6 +174,8 @@ jobs:
           - { rid: osx-x64,     os: macos-latest,  archive: tar.gz }
           - { rid: osx-arm64,   os: macos-latest,  archive: tar.gz }
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -231,6 +235,8 @@ jobs:
   finalize:
     needs: [create-release, publish]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Attach SHA256SUMS.txt
         env:

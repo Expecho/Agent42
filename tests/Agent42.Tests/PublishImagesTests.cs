@@ -57,7 +57,9 @@ public sealed partial class PublishImagesTests
     {
         var workflow = Read(".github", "workflows", "publish-images.yml");
 
-        Assert.Matches(@"(?m)^permissions:\r?\n  contents: read\r?\n  packages: write", workflow);
+        // Write access is granted per job (S8233), so the workflow default stays read-only.
+        Assert.Matches(@"(?m)^permissions:\r?\n  contents: read\r?\n\r?\n", workflow);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(workflow, @"(?m)^    permissions:\r?\n      contents: read\r?\n      packages: write").Count);
         // GHCR names are lowercase; the owner is not (Expecho), so the name is derived, never typed.
         Assert.Contains("${GITHUB_REPOSITORY_OWNER,,}", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("ghcr.io/expecho", workflow, StringComparison.OrdinalIgnoreCase);

@@ -14,7 +14,7 @@ public sealed partial class E2eWorkflowTests
     {
         var workflow = Read(".github", "workflows", "pr-checks.yml");
         Assert.Matches(@"(?m)^  e2e-devhost:", workflow);
-        Assert.Contains("npx playwright test devhost", workflow);
+        Assert.Contains("npx --no-install playwright test devhost", workflow);
     }
 
     [Fact]
@@ -33,7 +33,7 @@ public sealed partial class E2eWorkflowTests
         var workflow = Read(".github", "workflows", "e2e-selfhost.yml");
         Assert.Contains("compose.build.yaml", workflow);
         Assert.Contains("tests/e2e/selfhost/compose.e2e.yaml", workflow);
-        Assert.Contains("npx playwright test selfhost", workflow);
+        Assert.Contains("npx --no-install playwright test selfhost", workflow);
         Assert.Contains("schedule:", workflow);
     }
 
