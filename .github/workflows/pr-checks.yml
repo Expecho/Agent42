@@ -114,11 +114,11 @@ jobs:
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
       - run: dotnet restore tools/Agent42.DevHost
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: tests/e2e
-      - run: npx playwright install --with-deps chromium
+      - run: npx --no-install playwright install --with-deps chromium
         working-directory: tests/e2e
-      - run: npx playwright test devhost
+      - run: npx --no-install playwright test devhost
         working-directory: tests/e2e
         env:
           E2E_PROJECT: devhost

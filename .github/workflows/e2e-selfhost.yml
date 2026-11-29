@@ -34,14 +34,14 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: tests/e2e
-      - run: npx playwright install --with-deps chromium
+      - run: npx --no-install playwright install --with-deps chromium
         working-directory: tests/e2e
       - name: Build and start the stack
         run: $COMPOSE up -d --build
       - name: Run the self-host smoke
-        run: npx playwright test selfhost
+        run: npx --no-install playwright test selfhost
         working-directory: tests/e2e
         env:
           E2E_PROJECT: selfhost
