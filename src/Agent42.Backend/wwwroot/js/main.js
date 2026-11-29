@@ -103,12 +103,12 @@ wirePwa();
 
 /* ————— init ————— */
 
-loadModels();
-loadProviders(); // also sets userDefaultEmbeddingModel at startup, so the composer's document-attach gate works
-hydrateFromCache(); // paint cached agents + conversations first, so offline (or slow) loads aren't empty (ADR 0032)
-refreshConversations();
-refreshGroups(); // the user's custom sidebar groups (ADR 0073)
-loadAgents();
+void loadModels();
+void loadProviders(); // also sets userDefaultEmbeddingModel at startup, so the composer's document-attach gate works
+void hydrateFromCache(); // paint cached agents + conversations first, so offline (or slow) loads aren't empty (ADR 0032)
+void refreshConversations();
+void refreshGroups(); // the user's custom sidebar groups (ADR 0073)
+void loadAgents();
 const profileReady = initTheme(); // loads the profile and reconciles the theme (server wins over the pre-paint cache)
 const toolsReady = loadTools();
 // The initial state is a fresh regular chat, so the per-chat tools button is available (ADR 0021),
@@ -126,14 +126,14 @@ setTopbarShare(null);
 // hand-off (initShare → startNewConversation) or an opened conversation (selectConversation, which
 // sets chatTools from the server) wins the race instead of being clobbered. null default = all.
 const bootChatId = activeId;
-Promise.all([profileReady, toolsReady]).then(() => {
+void Promise.all([profileReady, toolsReady]).then(() => {
   if (activeId === bootChatId && activeAgentId === null) {
     setChatTools(profile.enabledTools ?? allToolKeys());
   }
 });
-initLocation();
-initPush(); // wires the push toggle + the SW open-conversation message handler (ADR 0028)
-initShare(); // opens the destination picker when this load is an Android share hand-off
-initMcpOAuthReturn(); // surfaces the result when this load is an OAuth callback return
-initGitHubSignInReturn(); // likewise for the GitHub sign-in callback (ADR 0108)
+void initLocation();
+void initPush(); // wires the push toggle + the SW open-conversation message handler (ADR 0028)
+void initShare(); // opens the destination picker when this load is an Android share hand-off
+void initMcpOAuthReturn(); // surfaces the result when this load is an OAuth callback return
+void initGitHubSignInReturn(); // likewise for the GitHub sign-in callback (ADR 0108)
 input.focus();

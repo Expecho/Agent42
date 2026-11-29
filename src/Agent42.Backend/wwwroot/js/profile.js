@@ -105,15 +105,15 @@ export async function openProfileDialog() {
   // alone — see the note above the helper pair, and the AC5 guard that pins this function clear of it.
   exitPrefsDetail();
   profileTabs.select(0); // always open on General
-  updateLocationControl(); // refresh the location status/button for the current grant state
-  updatePushControl(); // and the push notifications status/button (ADR 0028)
-  loadProviders(); // refresh the user's providers list alongside the profile
+  void updateLocationControl(); // refresh the location status/button for the current grant state
+  void updatePushControl(); // and the push notifications status/button (ADR 0028)
+  void loadProviders(); // refresh the user's providers list alongside the profile
   clearMcpTabResult(); // a stale connection verdict must not outlive the dialog (ADR 0064)
-  loadMcpServers(); // and their MCP servers (config-driven remote MCP servers)
-  loadSkills(); // and their uploaded skills (ADR 0049)
-  loadChatConnections(); // and their chat-app bots (ADR 0111)
-  loadWebSearch(); // and their web-search order and keys (ADR 0157)
-  loadConfigHealth(); // and the STATIC configuration health (live probes are opt-in, on the button)
+  void loadMcpServers(); // and their MCP servers (config-driven remote MCP servers)
+  void loadSkills(); // and their uploaded skills (ADR 0049)
+  void loadChatConnections(); // and their chat-app bots (ADR 0111)
+  void loadWebSearch(); // and their web-search order and keys (ADR 0157)
+  void loadConfigHealth(); // and the STATIC configuration health (live probes are opt-in, on the button)
   profileDialog.showModal();
   profileLanguage.focus();
 }
@@ -188,6 +188,6 @@ export function wireProfile() {
   });
   profileForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    saveProfile();
+    void saveProfile();
   });
 }

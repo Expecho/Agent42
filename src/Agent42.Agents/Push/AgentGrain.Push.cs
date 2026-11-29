@@ -21,6 +21,6 @@ public sealed partial class AgentGrain
             new PushMessage(
                 _state.State.AgentName ?? "Agent 42",
                 "Replied while you were away.",
-                ConversationIdFromGrainKey(this.GetPrimaryKeyString())));
+                ConversationIdFromGrainKey(this.GetPrimaryKeyString())), cancellationToken: CancellationToken.None);
 
 }

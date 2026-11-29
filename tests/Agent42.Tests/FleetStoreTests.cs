@@ -282,7 +282,7 @@ public class FleetStoreTests
 
     [Fact]
     public async Task DeleteTask_Unknown_IsNoOp()
-        => await _store.DeleteTaskAsync("alice", "missing");
+        => Assert.Null(await Record.ExceptionAsync(() => _store.DeleteTaskAsync("alice", "missing")));
 
     [Fact]
     public async Task Prompts_RoundTrip()

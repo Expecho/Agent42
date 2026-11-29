@@ -57,9 +57,9 @@ public sealed partial class AgentGrain
 
         // Rebuild the agent so the updated document list reaches the model as instructions —
         // same snapshot→rebuild→restore shape as BindAgentAsync and the model-switch path.
-        var snapshot = await _agent.SerializeSessionAsync(_session);
+        var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _agent = BuildAgent(_modelId);
-        _session = await _agent.DeserializeSessionAsync(snapshot);
+        _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
 
         await _state.WriteStateAsync();
 

@@ -193,5 +193,5 @@
     renderTurns(data.turns);
   }
 
-  load();
+  void load();
 })();

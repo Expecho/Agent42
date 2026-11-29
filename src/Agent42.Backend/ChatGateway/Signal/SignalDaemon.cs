@@ -381,7 +381,7 @@ public sealed partial class SignalDaemon : ISignalDaemon, IChatGatewayLeaseParti
     {
         try
         {
-            await process.Exited.WaitAsync(timeout, _time);
+            await process.Exited.WaitAsync(timeout, _time, cancellationToken: CancellationToken.None);
             return true;
         }
         catch (TimeoutException)

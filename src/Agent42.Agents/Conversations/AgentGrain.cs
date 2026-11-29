@@ -421,10 +421,10 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // model-switch path in ChatAsync: snapshot the session, rebuild, restore. Binding
         // runs on a brand-new empty session, but copying that shape keeps the rebuild path
         // uniform and avoids relying on an empty session being portable across instances.
-        var snapshot = await _agent.SerializeSessionAsync(_session);
+        var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _modelId = binding.Model;
         _agent = BuildAgent(binding.Model);
-        _session = await _agent.DeserializeSessionAsync(snapshot);
+        _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
 
         // This is the SECOND path that changes the conversation's model, so it needs the same downgrade
         // strip as the picker path in ChatCoreAsync — an agent's Model is a qualified id since ADR 0013
@@ -463,7 +463,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     {
         try
         {
-            return await _webSearch.HostedClaudeAllowedAsync(_userId);
+            return await _webSearch.HostedClaudeAllowedAsync(_userId, cancellationToken: CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -1213,7 +1213,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             return (true, model);
         }
 
-        _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId);
+        _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId, cancellationToken: CancellationToken.None);
         if (string.IsNullOrEmpty(_chatClientFactory.DefaultModelId))
         {
             return (false, model);
@@ -1240,11 +1240,11 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             return;
         }
 
-        var snapshot = await _agent.SerializeSessionAsync(_session);
+        var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _modelId = model;
         _state.State.DeploymentName = model;
         _agent = BuildAgent(model);
-        _session = await _agent.DeserializeSessionAsync(snapshot);
+        _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
 
         // A DOWNGRADE — tools-capable conversation onto a model that has none — would replay this
         // conversation's FunctionCallContent/FunctionResultContent in a request that declares no
@@ -1427,7 +1427,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // (it registers the retention sweep between the write and the index, and has no prune to reconcile).
     private async Task WriteSessionAndIndexAsync(bool pruned, bool indexTurns = true)
     {
-        var serializedSession = await _agent.SerializeSessionAsync(_session);
+        var serializedSession = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _state.State.SerializedSession = JsonSerializer.Serialize(serializedSession);
         // This write carries any shared-state edit made during the run (ADR 0089), so nothing is left to flush.
         _sharedStateDirty = false;
@@ -1484,7 +1484,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
                     continue;
                 }
 
-                var url = await _attachments.GetReadUrlAsync(attachment);
+                var url = await _attachments.GetReadUrlAsync(attachment, cancellationToken: CancellationToken.None);
                 contents.Add(new UriContent(url, attachment.MediaType));
                 turnRefs.Add(attachment);
             }
@@ -1848,7 +1848,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // client — so it simply doesn't fire until a provider exists (the user sees nothing, which is right).
         if (string.IsNullOrEmpty(_modelId))
         {
-            _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId);
+            _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId, cancellationToken: CancellationToken.None);
             if (string.IsNullOrEmpty(_chatClientFactory.DefaultModelId))
             {
                 _logger.LogInformation(
@@ -1895,7 +1895,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         try
         {
             // Inside RunInAsync so the run's tools and providers see this run's context (ADR 0106).
-            response = await TurnContext.RunInAsync(turn, async () => await _agent.RunAsync([prompt], _session));
+            response = await TurnContext.RunInAsync(turn, async () => await _agent.RunAsync([prompt], _session, cancellationToken: CancellationToken.None));
         }
         finally
         {
@@ -1931,9 +1931,9 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // different inputs to BuildAgent.
     private async Task RebuildAgentPreservingSessionAsync(string modelId)
     {
-        var snapshot = await _agent.SerializeSessionAsync(_session);
+        var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _agent = BuildAgent(modelId);
-        _session = await _agent.DeserializeSessionAsync(snapshot);
+        _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
     }
 
     // Mid-turn MCP recovery (ADR 0081), following the _chatClientFactory re-resolve precedent at the top of
@@ -1948,7 +1948,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             return;
         }
 
-        var set = await _mcpToolProvider.GetForUserAsync(_userId);
+        var set = await _mcpToolProvider.GetForUserAsync(_userId, cancellationToken: CancellationToken.None);
         if (set.Version == _mcpVersion)
         {
             return;

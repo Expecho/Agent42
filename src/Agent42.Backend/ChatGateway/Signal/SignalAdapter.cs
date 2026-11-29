@@ -113,7 +113,7 @@ internal sealed class SignalSession : IChatPlatformSession
             // Whichever ends first: the stream loop, or a send that found the account gone or a captcha demanded.
             var ended = await Task.WhenAny(RunAsync(_stop.Token), _faulted.Task);
             await ended;
-        });
+        }, cancellationToken: CancellationToken.None);
     }
 
     public Task Completion { get; }

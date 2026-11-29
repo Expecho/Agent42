@@ -85,7 +85,7 @@ export async function resumePendingClientTools(convId) {
   try {
     const res = await fetch(`/api/chat/${encodeURIComponent(convId)}/pending-tool-calls`);
     if (!res.ok) return;
-    for (const call of await res.json()) runClientTool(convId, call);
+    for (const call of await res.json()) void runClientTool(convId, call);
   } catch {
     // Still offline; the next recovery attempt asks again.
   }

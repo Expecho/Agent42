@@ -240,7 +240,7 @@ public static partial class AgentApi
         await foreach (var evt in stream)
         {
             await http.Response.WriteAsync(JsonSerializer.Serialize(evt, ChatStreamJson.Options) + "\n");
-            await http.Response.Body.FlushAsync();
+            await http.Response.Body.FlushAsync(cancellationToken: CancellationToken.None);
         }
     }
 

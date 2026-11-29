@@ -108,7 +108,7 @@ internal sealed class TelegramSession : IChatPlatformSession
         {
             await _started.Task.WaitAsync(_stop.Token);
             await PollAsync(_stop.Token);
-        });
+        }, cancellationToken: CancellationToken.None);
     }
 
     public Task Completion { get; }

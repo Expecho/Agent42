@@ -137,7 +137,8 @@ public sealed class OpenRouterModelCardSource(HttpClient http, TimeProvider time
     {
         var name = modelName.Trim().ToLowerInvariant();
         name = name[(name.LastIndexOf('/') + 1)..].Replace('.', '-');
-        name = System.Text.RegularExpressions.Regex.Replace(name, @"-(\d{4}-\d{2}-\d{2}|\d{8})$", "");
+        name = System.Text.RegularExpressions.Regex.Replace(name, @"-(\d{4}-\d{2}-\d{2}|\d{8})$", "",
+            System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromMilliseconds(250));
         return name;
     }
 

@@ -50,12 +50,12 @@ public static partial class AgentApi
         var ownerKey = AgentKey(http.GetUserId(), conversationId);
 
         using var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer);
+        await file.CopyToAsync(buffer, cancellationToken: CancellationToken.None);
         var bytes = buffer.ToArray();
 
         if (contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
-            var reference = await attachments.SaveAsync(ownerKey, file.FileName, contentType, bytes);
+            var reference = await attachments.SaveAsync(ownerKey, file.FileName, contentType, bytes, cancellationToken: CancellationToken.None);
             // Return only what the browser needs (id + display metadata) — the internal blob
             // path stays server-side, addressed by id under the authenticated user's key.
             return Results.Json(new AttachmentMetadata(reference.Id, reference.MediaType, reference.FileName));
@@ -119,7 +119,7 @@ public static partial class AgentApi
     private static async Task<IResult> DownloadAttachmentAsync(
         string conversationId, string attachmentId, IAttachmentStore attachments, HttpContext http)
     {
-        var content = await attachments.OpenReadAsync(AgentKey(http.GetUserId(), conversationId), attachmentId);
+        var content = await attachments.OpenReadAsync(AgentKey(http.GetUserId(), conversationId), attachmentId, cancellationToken: CancellationToken.None);
 
         // nosniff: this route serves ANY id under the owner key with its stored media type. Artifact blobs are
         // octet-stream so they never render here; this keeps a browser from sniffing one into HTML regardless.

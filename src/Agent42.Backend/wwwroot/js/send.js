@@ -62,7 +62,7 @@ function resendAfterReconnect(prompt, attachments, convId, agentMsg) {
       return;
     }
     if (note) note.textContent = "Reconnected. Sending your message again…";
-    send(prompt, { attachments });
+    void send(prompt, { attachments });
   });
   reconnectWatch = watch;
   return watch;
@@ -97,7 +97,7 @@ async function recoverPersistedReply(agentMsg, convId, priorTurns, backgrounded)
 
     // A turn still running may be waiting on THIS page for a client tool (ADR 0089): a confirm the frozen PWA never
     // showed. Answer it, or the turn waits out its timeout and the history below never completes in time.
-    resumePendingClientTools(convId);
+    void resumePendingClientTools(convId);
 
     let turns = null;
     try {
@@ -124,7 +124,7 @@ async function recoverPersistedReply(agentMsg, convId, priorTurns, backgrounded)
       // ...and the artifact cards, de-duped per artifact version like the chips.
       renderArtifactCards(agentMsg, convId, last.artifacts);
       renderMcpAppCards(agentMsg, convId, last.toolCalls);
-      cachePut("messages:" + convId, turns); // keep the offline mirror in step (ADR 0032)
+      void cachePut("messages:" + convId, turns); // keep the offline mirror in step (ADR 0032)
       return true;
     }
   }
@@ -342,7 +342,7 @@ export async function send(prompt, replay = null) {
     modelSelect.disabled = modelSelect.options.length === 0;
     applyModelAvailability(); // keep the composer gated if there's still no model (ADR 0019)
     input.focus();
-    refreshConversations();
+    void refreshConversations();
     // Last, once `streaming` is false: a sign-in that finished mid-turn re-sends now (resendAfterReconnect).
     const next = deferredResend;
     deferredResend = null;
@@ -366,7 +366,7 @@ async function reattachTurn(turn, ctx, convId) {
       // Events up to here were history when this page attached; only newer client-tool calls are this page's to run.
       ctx.runToolsAbove = Number(res.headers.get("X-Turn-Replay-Through")) || 0;
       // A confirm the dead socket never showed, if the turn is still waiting for it.
-      resumePendingClientTools(convId);
+      void resumePendingClientTools(convId);
       await readTurnResponse(res, turn, ctx);
       return turn.done;
     } catch (err) {
@@ -393,7 +393,7 @@ export function wireSend() {
     const prompt = input.value.trim();
     // Allow an image-only turn (no text) as long as something is attached.
     if ((!prompt && pendingAttachments.length === 0) || streaming) return;
-    send(prompt);
+    void send(prompt);
   });
 
   // The button sits inside the composer form, and what keeps a press from submitting it is `type="button"`
@@ -462,6 +462,6 @@ export async function attachToRunningTurn(convId, turnId, onFinished) {
       agentMsg.remove();
       await onFinished?.(finished);
     }
-    refreshConversations();
+    void refreshConversations();
   }
 }

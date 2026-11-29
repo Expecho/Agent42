@@ -104,7 +104,7 @@ function handlePositionError(error) {
     setStoredGrant(false);
     lastFix = null;
     stopBackgroundLocationRefresh();
-    updateLocationControl();
+    void updateLocationControl();
   }
 }
 

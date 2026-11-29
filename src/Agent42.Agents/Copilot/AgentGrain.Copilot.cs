@@ -187,7 +187,7 @@ public sealed partial class AgentGrain
 
         try
         {
-            await factory.DeleteConversationAsync(_userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()));
+            await factory.DeleteConversationAsync(_userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()), cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {

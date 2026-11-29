@@ -159,7 +159,7 @@ internal sealed partial class SlackSession : IChatPlatformSession
         {
             await _started.Task.WaitAsync(_stop.Token);
             await RunAsync(_stop.Token);
-        });
+        }, cancellationToken: CancellationToken.None);
     }
 
     public Task Completion { get; }

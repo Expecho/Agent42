@@ -168,7 +168,7 @@ function openEditor(msg, convId, turns, token) {
     const attachments = token.lastUser.attachments ?? [];
     if ((!text && attachments.length === 0) || streaming || activeId !== convId) return;
     repaint(convId, turns.slice(0, token.lastUserIndex));
-    send(text, replayOf(token));
+    void send(text, replayOf(token));
   };
   cancel.addEventListener("click", close);
   save.addEventListener("click", submit);

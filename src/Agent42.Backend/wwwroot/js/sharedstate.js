@@ -171,7 +171,7 @@ async function save() {
   saveTimer = null;
   if (saving) {
     await saving;
-    if (!saveTimer) save();
+    if (!saveTimer) void save();
     return;
   }
   saving = putState().finally(() => { saving = null; });
@@ -195,7 +195,7 @@ async function putState() {
     // Offline: fall through and show what the server has, once it can be reached.
   }
   // 409 (a newer version, or a chat with no saved state), 400 or a failure: the server's copy wins.
-  if (id === convId) loadSharedState(id);
+  if (id === convId) void loadSharedState(id);
 }
 
 export function wireSharedState() {

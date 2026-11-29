@@ -140,7 +140,7 @@ export async function initPush() {
   // A notificationclick in the SW focuses this client and posts which conversation to open.
   navigator.serviceWorker?.addEventListener("message", (event) => {
     if (event.data && event.data.type === "open-conversation" && event.data.conversationId) {
-      selectConversation(event.data.conversationId);
+      void selectConversation(event.data.conversationId);
     }
   });
 

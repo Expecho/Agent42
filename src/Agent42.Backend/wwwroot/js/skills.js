@@ -70,7 +70,7 @@ async function deleteSkill(skill) {
     setStatus("");
     await loadSkills();
     // The picker's key set changed, so the checkbox list has to be rebuilt.
-    refreshToolCatalog();
+    void refreshToolCatalog();
   } catch {
     setStatus("Could not delete the skill.", true);
   }
@@ -93,7 +93,7 @@ async function uploadSkill(file) {
     setStatus(summarise(data));
     await loadSkills();
     // A new `skill:{name}` key exists now — rebuild the picker so it is tickable without a reload.
-    refreshToolCatalog();
+    void refreshToolCatalog();
   } catch {
     setStatus("Could not upload the skill.", true);
   }
@@ -125,6 +125,6 @@ export function wireSkills() {
     // Reset the input before awaiting, so re-picking the SAME file fires `change` again — otherwise a
     // failed upload cannot be retried without choosing a different file first.
     skillFileInput.value = "";
-    if (file) uploadSkill(file);
+    if (file) void uploadSkill(file);
   });
 }

@@ -102,7 +102,7 @@ public static class LocalBridgeEndpoint
         {
             http.Response.StatusCode = StatusCodes.Status401Unauthorized;
             http.Response.ContentType = "text/plain";
-            await http.Response.WriteAsync(RejectionBody);
+            await http.Response.WriteAsync(RejectionBody, cancellationToken: CancellationToken.None);
             return;
         }
 
@@ -110,7 +110,7 @@ public static class LocalBridgeEndpoint
         {
             http.Response.StatusCode = StatusCodes.Status400BadRequest;
             http.Response.ContentType = "text/plain";
-            await http.Response.WriteAsync("This endpoint only accepts a WebSocket upgrade.");
+            await http.Response.WriteAsync("This endpoint only accepts a WebSocket upgrade.", cancellationToken: CancellationToken.None);
             return;
         }
 

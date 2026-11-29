@@ -50,7 +50,7 @@ public sealed partial class AgentGrain
             };
 
             await foreach (var update in _chatClientFactory.GetClient(_modelId)
-                .GetStreamingResponseAsync(messages, options))
+                .GetStreamingResponseAsync(messages, options, cancellationToken: CancellationToken.None))
             {
                 foreach (var content in update.Contents)
                 {

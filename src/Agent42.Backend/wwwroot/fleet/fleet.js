@@ -224,7 +224,7 @@
       if (t) { t.status = d.status; t.reason = d.reason; t.finishedAt = time; t.result = d.result; t.canFollowUp = d.canFollowUp; }
       for (const team of S.teams.values()) { markStopped(team, d.status === "done" ? "done" : d.status); if (!team.finished) team.finished = time; }
       S.prompt = null; renderPrompt();
-      loadFiles();
+      void loadFiles();
     },
     "team.started"(d, time) {
       const team = { id: d.teamId, parentTeamId: d.parentTeamId, parentCallId: d.parentCallId, depth: d.depth, task: d.task,
@@ -489,7 +489,7 @@
   const toolCapable = m => m.supportsTools && !m.supportsEmbeddings && !m.supportsSpeech && !m.supportsTranscription && !m.supportsImageGeneration;
 
   const composer = (() => {
-    const ta = h("textarea", { "aria-label": "Task", rows: "3", onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submitTask(); } });
+    const ta = h("textarea", { "aria-label": "Task", rows: "3", onkeydown: e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void submitTask(); } });
     const err = h("div", { class: "error-text" });
     const btn = h("button", { class: "btn primary", onclick: () => submitTask() });
     const title = h("span", { class: "composer-switch" });
@@ -1561,7 +1561,7 @@
     };
 
     ta.addEventListener("input", () => { status.textContent = ""; update(); });
-    ta.addEventListener("keydown", e => { if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSave(); } });
+    ta.addEventListener("keydown", e => { if (e.key === "s" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void doSave(); } });
     save.addEventListener("click", doSave);
     discard.addEventListener("click", () => { ta.value = p.text; status.textContent = ""; update(); });
     reset.addEventListener("click", async () => {
@@ -1623,7 +1623,7 @@
     S.lessonsSeenBefore = r.data.settings?.seenAt || null;
     renderLessonsView();
     if ((S.lessons.newCount || 0) > 0) {
-      api("POST", "/api/fleet/lessons/seen").then(() => { if (S.lessons) { S.lessons.newCount = 0; updateLessonsBadge(); } });
+      void api("POST", "/api/fleet/lessons/seen").then(() => { if (S.lessons) { S.lessons.newCount = 0; updateLessonsBadge(); } });
     }
   }
 
@@ -2013,8 +2013,8 @@
     closeCanvasPane();
     resetTaskState();
     connect(S.selectedTask);
-    loadFiles();
-    loadCanvas();
+    void loadFiles();
+    void loadCanvas();
     invalidate();
   }
 
@@ -2102,7 +2102,7 @@
   $("#shareCopyBtn").hidden = canNativeShare;
 
   // An empty answer would pick the default, which differs per question: the buttons are for that.
-  $("#promptForm").addEventListener("submit", e => { e.preventDefault(); const text = $("#promptInput").value.trim(); if (text) answer(text); else $("#promptInput").focus(); });
+  $("#promptForm").addEventListener("submit", e => { e.preventDefault(); const text = $("#promptInput").value.trim(); if (text) void answer(text); else $("#promptInput").focus(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && S.panel && S.view === "tasks") closePanel(); });
   $("#taskSearch").addEventListener("input", e => { S.search = e.target.value; renderTaskList(); });
   // The more-actions menu closes after a pick, and every popover (that menu, the composer's options) on a click outside.
@@ -2176,14 +2176,14 @@
     $("#anLog").replaceChildren();
     anError("");
     if (!An.task) $("#analyzer").hidden = true;
-    else if (An.open) anLoad();
+    else if (An.open) void anLoad();
   }
 
   function anToggle(open) {
     An.open = open;
     $("#analyzer").hidden = !open || !An.task;
     $("#analyzeBtn").classList.toggle("active", open);
-    if (open && An.task) anLoad();
+    if (open && An.task) void anLoad();
   }
 
   async function anSend(message) {
@@ -2252,13 +2252,13 @@
     const message = $("#anInput").value.trim();
     if (!message || An.busy) return;
     $("#anInput").value = "";
-    anSend(message);
+    void anSend(message);
   });
   $("#anInput").addEventListener("keydown", ev => {
     if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("#anForm").requestSubmit(); }
   });
 
-  (async function start() {
+  void (async function start() {
     const [config, models, tools, profile, settings] = await Promise.all([
       api("GET", "/api/fleet/config"), api("GET", "/api/models"), api("GET", "/api/tools"), api("GET", "/api/profile"),
       api("GET", "/api/fleet/settings")]);
@@ -2273,7 +2273,7 @@
     anFillModels();
     toolPicker.target = undefined;
     await loadTasks();
-    loadLessons();
+    void loadLessons();
     // A deep link from a chat (ADR 0115) opens that task; an id that isn't the user's does nothing. Otherwise open the
     // running task, if any: its stream picks up where it is.
     const linked = taskById(new URLSearchParams(location.search).get("task"));

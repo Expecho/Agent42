@@ -50,6 +50,7 @@ public sealed class ChatTurnWriterTests
 
         writer.Enqueue(new string('x', 200));
         await EventuallyAsync(async () => await LengthAsync(store) > 0);
+        Assert.True(await LengthAsync(store) > 0);
 
         writer.Complete(ChatTurnStatus.Completed);
         await run;
@@ -63,6 +64,7 @@ public sealed class ChatTurnWriterTests
         var run = writer.RunAsync();
 
         await EventuallyAsync(async () => (await store.GetMetaAsync(User, Conversation, Turn))!.LastHeartbeatUtc > started);
+        Assert.True((await store.GetMetaAsync(User, Conversation, Turn))!.LastHeartbeatUtc > started);
 
         writer.Complete(ChatTurnStatus.Completed);
         await run;
@@ -163,7 +165,7 @@ public sealed class ChatTurnWriterTests
         }
 
         writer.Complete(ChatTurnStatus.Completed);
-        await run.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(await Record.ExceptionAsync(() => run.WaitAsync(TimeSpan.FromSeconds(10))));
     }
 
     [Fact]

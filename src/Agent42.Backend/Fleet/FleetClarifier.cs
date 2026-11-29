@@ -84,7 +84,7 @@ public sealed class FleetClarifier(FleetRun run, string request, string files, s
         var offered = (choices ?? []).Select(c => (c ?? "").Trim()).Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).Take(MaxChoices)
             .Select(c => new FleetChoice(c, c)).Append(new FleetChoice(StartAnswer, "Enough, start the task")).ToList();
         var answer = await run.Interaction.AskAsync(
-            question, offered, string.IsNullOrWhiteSpace(freeTextHint) ? "Your answer" : (freeTextHint ?? "").Trim(), _cancellation);
+            question, offered, string.IsNullOrWhiteSpace(freeTextHint) ? "Your answer" : freeTextHint.Trim(), _cancellation);
         if (answer == StartAnswer)
         {
             lock (_gate)

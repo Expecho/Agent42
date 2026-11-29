@@ -41,7 +41,7 @@ export async function refreshGroups() {
     if (!res.ok) return;
     groups = await res.json();
     renderSidebar();
-    cachePut("groups", groups); // mirror for offline (ADR 0032)
+    void cachePut("groups", groups); // mirror for offline (ADR 0032)
   } catch {
     // Offline/silo unreachable: fall back to the last cached list rather than losing every group
     // heading. Only when we have nothing yet, so a live list already on screen is never overwritten.
@@ -130,7 +130,7 @@ export function buildChatGroup(group, convs) {
   del.textContent = "×";
   del.addEventListener("click", (e) => {
     e.stopPropagation();
-    deleteGroup(group);
+    void deleteGroup(group);
   });
 
   const body = document.createElement("ul");
@@ -179,7 +179,7 @@ async function saveGroupName() {
   } catch { return; /* silo may be unreachable; leave the dialog as it is */ }
 
   groupNameDialog.close();
-  refreshGroups();
+  void refreshGroups();
 }
 
 async function deleteGroup(group) {
@@ -193,8 +193,8 @@ async function deleteGroup(group) {
   } catch { return; /* silo may be unreachable; leave the group in place */ }
 
   // Both lists move: the group is gone AND its members are now ungrouped.
-  refreshGroups();
-  refreshConversations();
+  void refreshGroups();
+  void refreshConversations();
 }
 
 /* ————— move to group ————— */
@@ -259,7 +259,7 @@ async function setConversationGroup(convId, groupId) {
     if (!res.ok) return;
   } catch { return; /* silo may be unreachable; leave the filing as it is */ }
 
-  refreshConversations();
+  void refreshConversations();
 }
 
 /* ————— drag and drop (mouse only — see the pointerdown rule above) ————— */
@@ -303,8 +303,8 @@ function wireDragAndDrop() {
     e.preventDefault();
 
     const targetId = group.dataset.groupId;
-    if (dragging.kind === "conv") setConversationGroup(dragging.id, targetId);
-    else reorderGroupTo(dragging.id, targetId);
+    if (dragging.kind === "conv") void setConversationGroup(dragging.id, targetId);
+    else void reorderGroupTo(dragging.id, targetId);
     dragging = null;
   });
 
@@ -339,7 +339,7 @@ async function reorderGroupTo(groupId, targetId) {
     if (!res.ok) return;
   } catch { return; /* silo may be unreachable; leave the order as it is */ }
 
-  refreshGroups();
+  void refreshGroups();
 }
 
 export function wireGroups() {

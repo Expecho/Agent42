@@ -154,7 +154,7 @@ public static partial class FleetLessons
     public static Regex TermRegex(IEnumerable<string> terms)
     {
         var parts = terms.Select(t => t.EndsWith(' ') ? $@"\b{Regex.Escape(t.TrimEnd())}\b" : $@"\b{Regex.Escape(t)}");
-        return new Regex(string.Join('|', parts), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return new Regex(string.Join('|', parts), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
     // ---- Merge and expiry ----

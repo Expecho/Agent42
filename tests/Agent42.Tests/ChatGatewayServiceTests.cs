@@ -58,6 +58,7 @@ public sealed class ChatGatewayServiceTests(SharedClusterFixture fixture) : Shar
         adapter.ConnectFailure = null;
 
         await TestWait.WaitUntilAsync(() => gateway.Service.IsLive(connectionId));
+        Assert.True(gateway.Service.IsLive(connectionId));
     }
 
     [Fact]

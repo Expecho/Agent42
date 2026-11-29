@@ -77,7 +77,7 @@ public sealed partial class AgentGrain
             }
         }
 
-        var generated = await generator.GenerateAsync(message, input);
+        var generated = await generator.GenerateAsync(message, input, cancellationToken: CancellationToken.None);
 
         // Store the bytes OUT of the session (ADR 0004) and keep the durable ref by id.
         var reference = await _attachments.SaveAsync(
@@ -110,7 +110,7 @@ public sealed partial class AgentGrain
         {
             foreach (var attachment in attachments)
             {
-                var url = await _attachments.GetReadUrlAsync(attachment);
+                var url = await _attachments.GetReadUrlAsync(attachment, cancellationToken: CancellationToken.None);
                 userContents.Add(new UriContent(url, attachment.MediaType));
                 turnRefs.Add(attachment);
             }
@@ -126,7 +126,7 @@ public sealed partial class AgentGrain
         _state.State.TurnAttachments.Add(turnRefs);
 
         // The ASSISTANT turn: a short UriContent reference to the generated image (a blob SAS), never bytes.
-        var assistantUrl = await _attachments.GetReadUrlAsync(reference);
+        var assistantUrl = await _attachments.GetReadUrlAsync(reference, cancellationToken: CancellationToken.None);
         var assistantContents = new List<AIContent> { new UriContent(assistantUrl, reference.MediaType) };
 
         await RecordImageTurnAsync(new ChatMessage(ChatRole.User, userContents), assistantContents, reference.Id);
@@ -187,7 +187,7 @@ public sealed partial class AgentGrain
     private async Task RecordImageTurnAsync(
         ChatMessage userMessage, IReadOnlyList<AIContent> assistantContents, string attachmentId)
     {
-        var snapshot = await _agent.SerializeSessionAsync(_session);
+        var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
 
         var adapter = new ChatClientAgent(
             new ImageGenerationChatClient(assistantContents),
@@ -206,8 +206,8 @@ public sealed partial class AgentGrain
                 }),
             });
 
-        var adapterSession = await adapter.DeserializeSessionAsync(snapshot);
-        await adapter.RunAsync([userMessage], adapterSession);
+        var adapterSession = await adapter.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
+        await adapter.RunAsync([userMessage], adapterSession, cancellationToken: CancellationToken.None);
 
         // Stamp the just-recorded assistant message with the durable link to its ref. By post-run mutation
         // (not on the returned message) because that is the shape the Step-0 spike proved round-trips.
@@ -220,8 +220,8 @@ public sealed partial class AgentGrain
             }
         }
 
-        var newSnapshot = await adapter.SerializeSessionAsync(adapterSession);
-        _session = await _agent.DeserializeSessionAsync(newSnapshot);
+        var newSnapshot = await adapter.SerializeSessionAsync(adapterSession, cancellationToken: CancellationToken.None);
+        _session = await _agent.DeserializeSessionAsync(newSnapshot, cancellationToken: CancellationToken.None);
     }
 
     // Walks the session in order and returns the LAST image reference in the conversation — a user-uploaded

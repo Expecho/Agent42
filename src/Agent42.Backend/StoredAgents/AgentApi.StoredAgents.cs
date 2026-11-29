@@ -145,7 +145,7 @@ public static partial class AgentApi
                 "text/plain", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var form = await http.Request.ReadFormAsync();
+        var form = await http.Request.ReadFormAsync(cancellationToken: CancellationToken.None);
         var prompt = form["prompt"].ToString();
         var files = form.Files;
 

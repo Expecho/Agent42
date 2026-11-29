@@ -142,7 +142,7 @@ public sealed partial class FleetTaskService(
         // or cancelled with, the request that started it.
         using (ExecutionContext.SuppressFlow())
         {
-            task.Completion = Task.Run(() => RunAsync(task, [.. models, .. copilotOnly], previous, telemetry ?? new UserTelemetryContext(userId, null, null, null, null, null)));
+            task.Completion = Task.Run(() => RunAsync(task, [.. models, .. copilotOnly], previous, telemetry ?? new UserTelemetryContext(userId, null, null, null, null, null)), cancellationToken: CancellationToken.None);
         }
 
         return (record.Id, null);

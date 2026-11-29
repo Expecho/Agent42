@@ -230,7 +230,7 @@ export function renderSuggestions(msg, items) {
     chip.type = "button";
     chip.className = "suggestion-chip";
     chip.textContent = text;
-    chip.addEventListener("click", () => { if (!streaming) send(text); });
+    chip.addEventListener("click", () => { if (!streaming) void send(text); });
     row.appendChild(chip);
   }
   bubble.appendChild(row);

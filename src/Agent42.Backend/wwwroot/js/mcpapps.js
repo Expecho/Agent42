@@ -247,7 +247,7 @@ async function sendMessage(card, params, id) {
   if (!approved) return fail(card, id, -32000, "The user declined.");
   if (host.isStreaming()) return fail(card, id, -32000, "A reply is streaming; try again afterwards.");
   await reply(card, id, {});
-  host.send(text);
+  void host.send(text);
   return undefined;
 }
 
