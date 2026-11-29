@@ -11,8 +11,8 @@ set -euo pipefail
 
 base_url="${1:-}"
 auth_wall=1
-[ "${2:-}" = "--no-auth-wall" ] && auth_wall=0
-if [ -z "$base_url" ]; then
+[[ "${2:-}" = "--no-auth-wall" ]] && auth_wall=0
+if [[ -z "$base_url" ]]; then
   echo "usage: $0 <base-url> [--no-auth-wall]" >&2
   exit 2
 fi
@@ -37,7 +37,7 @@ check_public() {
   local code
   for path in "${PUBLIC_PATHS[@]}"; do
     code=$(status GET "$path")
-    [ "$code" = "200" ] && echo "ok   GET $path -> 200" || fail "GET $path -> $code (want 200)"
+    [[ "$code" = "200" ]] && echo "ok   GET $path -> 200" || fail "GET $path -> $code (want 200)"
   done
 }
 
@@ -62,9 +62,9 @@ deadline=$(( $(date +%s) + timeout ))
 while :; do
   failures=0
   check_public
-  [ "$auth_wall" = "1" ] && check_auth_wall
-  [ "$failures" = "0" ] && { echo "smoke passed: $base_url"; exit 0; }
-  if [ "$(date +%s)" -ge "$deadline" ]; then
+  [[ "$auth_wall" = "1" ]] && check_auth_wall
+  [[ "$failures" = "0" ]] && { echo "smoke passed: $base_url"; exit 0; }
+  if [[ "$(date +%s)" -ge "$deadline" ]]; then
     echo "smoke FAILED after ${timeout}s: $base_url"
     exit 1
   fi

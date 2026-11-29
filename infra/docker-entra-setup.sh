@@ -40,12 +40,12 @@ die() { echo "error: $*" >&2; exit 1; }
 
 require() { command -v "$1" >/dev/null 2>&1 || die "'$1' is required but not installed"; }
 
-need() { [ -n "$2" ] || die "missing $1"; }
+need() { [[ -n "$2" ]] || die "missing $1"; }
 
 ensure_sp() { # app id -> prints the service principal object id, creating it when absent
   local id
   id=$(az ad sp show --id "$1" --query id -o tsv 2>/dev/null || true)
-  [ -n "$id" ] || id=$(az ad sp create --id "$1" --query id -o tsv)
+  [[ -n "$id" ]] || id=$(az ad sp create --id "$1" --query id -o tsv)
   echo "$id"
 }
 
@@ -64,7 +64,7 @@ grant_roles() { # rg cosmos storage principal-object-id
 
 cmd_init() {
   local rg="" cosmos="" storage="" base="http://localhost:8080" app="agent42-docker"
-  while [ $# -gt 0 ]; do
+  while [[ $# -gt 0 ]]; do
     case "$1" in
       --resource-group) rg="$2"; shift 2 ;;
       --cosmos-account) cosmos="$2"; shift 2 ;;
@@ -85,7 +85,7 @@ cmd_init() {
   echo "Sign-in app registration '$app'..." >&2
   local auth_id auth_sp auth_secret
   auth_id=$(az ad app list --display-name "$app" --query "[0].appId" -o tsv)
-  if [ -z "$auth_id" ]; then
+  if [[ -z "$auth_id" ]]; then
     auth_id=$(az ad app create --display-name "$app" --sign-in-audience AzureADMyOrg \
       --web-redirect-uris "$base/signin-oidc" "$base/signout-callback-oidc" --query appId -o tsv)
   fi
@@ -100,7 +100,7 @@ cmd_init() {
   echo "Container service principal '$app-storage'..." >&2
   local sp_app sp_obj sp_secret
   sp_app=$(az ad app list --display-name "$app-storage" --query "[0].appId" -o tsv)
-  [ -n "$sp_app" ] || sp_app=$(az ad app create --display-name "$app-storage" --sign-in-audience AzureADMyOrg --query appId -o tsv)
+  [[ -n "$sp_app" ]] || sp_app=$(az ad app create --display-name "$app-storage" --sign-in-audience AzureADMyOrg --query appId -o tsv)
   sp_secret=$(az ad app credential reset --id "$sp_app" --append --display-name docker --years 1 --query password -o tsv)
   sp_obj=$(ensure_sp "$sp_app")
 
@@ -122,14 +122,14 @@ COSMOS_ACCOUNT_ENDPOINT=$cosmos_endpoint
 BLOB_ENDPOINT=${blob_endpoint%/}
 OWNER_OBJECT_ID=$user_id
 EOF
-  [ "$base" = "http://localhost:8080" ] || echo "AUTH_PUBLIC_BASE_URL=$base"
+  [[ "$base" = "http://localhost:8080" ]] || echo "AUTH_PUBLIC_BASE_URL=$base"
   echo "" >&2
   echo "Next: set SEARXNG_SECRET in .env, then: docker compose -f compose.azure.yaml up -d" >&2
 }
 
 cmd_roles() {
   local rg="" cosmos="" storage="" principal=""
-  while [ $# -gt 0 ]; do
+  while [[ $# -gt 0 ]]; do
     case "$1" in
       --resource-group) rg="$2"; shift 2 ;;
       --cosmos-account) cosmos="$2"; shift 2 ;;
@@ -146,7 +146,7 @@ cmd_roles() {
 
 cmd_redirect() {
   local app_id="" base=""
-  while [ $# -gt 0 ]; do
+  while [[ $# -gt 0 ]]; do
     case "$1" in
       --app-id) app_id="$2"; shift 2 ;;
       --base-url) base="${2%/}"; shift 2 ;;
@@ -164,7 +164,7 @@ cmd_redirect() {
 
 cmd_assign() {
   local app_id="" user=""
-  while [ $# -gt 0 ]; do
+  while [[ $# -gt 0 ]]; do
     case "$1" in
       --app-id) app_id="$2"; shift 2 ;;
       --user) user="$2"; shift 2 ;;
