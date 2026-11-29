@@ -54,7 +54,7 @@ public static partial class AgentApi
         int read;
         while ((read = await request.Body.ReadAsync(chunk, request.HttpContext.RequestAborted)) > 0)
         {
-            buffer.Write(chunk, 0, read);
+            await buffer.WriteAsync(chunk.AsMemory(0, read), request.HttpContext.RequestAborted);
             if (buffer.Length > maxBytes)
             {
                 return null;

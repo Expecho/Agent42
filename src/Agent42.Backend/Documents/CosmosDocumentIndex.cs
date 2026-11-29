@@ -52,11 +52,12 @@ public sealed class CosmosDocumentIndex(
             return [];
         }
 
-        // topK is an application-controlled int (not user input), so interpolating it into TOP is
-        // injection-safe. ORDER BY VectorDistance returns items most-similar-first.
+        // topK is passed as a parameter (Cosmos accepts @param in TOP).
+        // ORDER BY VectorDistance returns items most-similar-first.
         var query = new QueryDefinition(
-                $"SELECT TOP {topK} c.fileName, c.page, c.chunkIndex, c.text " +
+                "SELECT TOP @topK c.fileName, c.page, c.chunkIndex, c.text " +
                 "FROM c ORDER BY VectorDistance(c.embedding, @vector)")
+            .WithParameter("@topK", topK)
             .WithParameter("@vector", queryEmbedding.ToArray());
 
         var options = new QueryRequestOptions { PartitionKey = new PartitionKey(ownerKey) };

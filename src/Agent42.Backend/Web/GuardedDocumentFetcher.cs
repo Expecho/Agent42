@@ -225,7 +225,7 @@ public sealed class GuardedDocumentFetcher(HttpClient httpClient, TimeSpan? down
                     "document, so it was not read. Try a smaller document.");
             }
 
-            captured.Write(buffer, 0, read);
+            await captured.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
         }
 
         return captured.ToArray();
