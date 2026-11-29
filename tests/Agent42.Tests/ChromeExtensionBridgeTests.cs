@@ -50,6 +50,11 @@ public sealed class ChromeExtensionBridgeTests(SharedClusterFixture fixture) : S
 
         public string Output => string.Join("\n", Lines);
 
+        // The harness's stdout is read asynchronously, so a line can land AFTER the call it reports has
+        // returned. Wait for a line that must appear; never assert its presence on a single snapshot.
+        public Task ExpectOutputAsync(string fragment) =>
+            TestWait.WaitUntilAsync(() => Output.Contains(fragment, StringComparison.Ordinal), $"the harness to print \"{fragment}\"");
+
         public async Task<int> ExitCodeWithin(TimeSpan timeout)
         {
             using var cts = new CancellationTokenSource(timeout);
@@ -153,7 +158,7 @@ public sealed class ChromeExtensionBridgeTests(SharedClusterFixture fixture) : S
         var result = await CallAsync(connection, "click", new() { ["tabId"] = 1, ["ref"] = "e0" });
 
         Assert.Contains("The user declined this browser action.", result?.ToString(), StringComparison.Ordinal);
-        Assert.Contains("PROMPT click", harness.Output, StringComparison.Ordinal);
+        await harness.ExpectOutputAsync("PROMPT click");
         Assert.DoesNotContain("CALL click", harness.Output, StringComparison.Ordinal);
     }
 
@@ -170,8 +175,8 @@ public sealed class ChromeExtensionBridgeTests(SharedClusterFixture fixture) : S
         var result = await CallAsync(connection, "evaluate", new() { ["tabId"] = 1, ["expression"] = "6 * 7" });
 
         Assert.Equal("42", result?.ToString());
+        await harness.ExpectOutputAsync("CALL evaluate");
         Assert.DoesNotContain("PROMPT", harness.Output, StringComparison.Ordinal);
-        Assert.Contains("CALL evaluate", harness.Output, StringComparison.Ordinal);
     }
 
     // AC 9: a long page of non-ASCII and markup is paged by the extension, so the backend's cut never fires.
@@ -224,7 +229,7 @@ public sealed class ChromeExtensionBridgeTests(SharedClusterFixture fixture) : S
         await registry.EvictAsync("chrome-ext-revoke", server.Id, "key regenerated");
 
         Assert.Equal(3, await harness.ExitCodeWithin(TimeSpan.FromSeconds(20)));
-        Assert.Contains("STATUS key-rejected", harness.Output, StringComparison.Ordinal);
+        await harness.ExpectOutputAsync("STATUS key-rejected");
         Assert.Equal(2, harness.Lines.Count(l => l.StartsWith("STATUS connecting", StringComparison.Ordinal)));
     }
 
@@ -240,7 +245,7 @@ public sealed class ChromeExtensionBridgeTests(SharedClusterFixture fixture) : S
         await using var second = StartHarness(app, key);
 
         Assert.Equal(4, await first.ExitCodeWithin(TimeSpan.FromSeconds(20)));
-        Assert.Contains("STATUS replaced", first.Output, StringComparison.Ordinal);
+        await first.ExpectOutputAsync("STATUS replaced");
         await TestWait.WaitUntilAsync(
             () => registry.FindByKeyHash(server.BridgeKeyHash!) is { } now && !ReferenceEquals(now, firstSession), "the second bridge");
     }
