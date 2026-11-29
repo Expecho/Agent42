@@ -4395,7 +4395,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 ### AF Workflows 1.23: `AgentResponseUpdateEvent` IS a `WorkflowOutputEvent`, and Declarative never throws on bad YAML
 
 - **Claim:** two measured traps for anything that drives Agent Framework workflows or declarative agents (spike of
-  2026-10-12, AF 1.23.0 / Declarative 1.23.0-rc1; the repo now pins Microsoft.Agents.AI and Workflows 1.28.0, Declarative 1.25.0-rc1; not re-measured). (1) `AgentResponseUpdateEvent` derives from
+  2026-10-12, AF 1.23.0 / Declarative 1.23.0-rc1; the repo now pins Microsoft.Agents.AI and Workflows 1.28.0, Declarative 1.28.0-rc1; not re-measured). (1) `AgentResponseUpdateEvent` derives from
   `WorkflowOutputEvent`: a loop that ends on "the first `WorkflowOutputEvent`" ends on the first streamed token.
   Exclude update events first, and match outputs by their `Data` type. (2) `CreateFromYamlAsync` on malformed
   YAML does NOT throw: it returns an agent with a wrong or empty name. The fleet's "the name in the YAML must
@@ -4442,7 +4442,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   never mutate the messages or options the shim is handed: they are the grain's live session history (ADR 0004). Two
   traps inside the shim: a trailing assistant message that is a **pending tool call** must not get the `"Continue."` turn
   (it would break `tool_use`/`tool_result` pairing), and a message with tool content must never be dropped (an
-  orphaned `tool_result` is a 400). Its drop rule mirrors what SDK 12.58.0 skips (measured; the repo now pins Anthropic 13.12.0, so this re-measure is DUE), so re-measure it
+  orphaned `tool_result` is a 400). Its drop rule mirrors what SDK 12.58.0 skips (measured; the repo now pins Anthropic 13.14.0, so this re-measure is DUE), so re-measure it
   after an SDK bump.
 - **Evidence:** `src/Agent42.Backend/Models/AnthropicCompatibilityChatClient.cs`,
   `src/Agent42.Backend/Fleet/ModeratedGroupChatManager.cs` (`ToolMode = ChatToolMode.RequireAny`),
