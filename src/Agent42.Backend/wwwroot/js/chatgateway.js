@@ -302,7 +302,7 @@ export function wireChatGateway() {
   });
   chatForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    saveChatConnection();
+    void saveChatConnection();
   });
   // Pairing happens in the chat app while this dialog is open: closing it refreshes the list, so "connected" shows.
   chatDialog.addEventListener("close", () => loadChatConnections());

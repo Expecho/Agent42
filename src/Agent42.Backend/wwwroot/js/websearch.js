@@ -101,7 +101,7 @@ function keyControls(p) {
   save.addEventListener("click", () => {
     const apiKey = input.value.trim();
     input.value = "";
-    if (apiKey) change(`/api/web-search/keys/${p.provider}`, "PUT", { apiKey });
+    if (apiKey) void change(`/api/web-search/keys/${p.provider}`, "PUT", { apiKey });
   });
   wrap.append(input, save);
   if (p.hasKey) {

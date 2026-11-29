@@ -22,4 +22,4 @@ document.getElementById("reconnect").addEventListener("click", async () => {
 });
 document.getElementById("options").addEventListener("click", () => chrome.runtime.openOptionsPage());
 chrome.storage.onChanged.addListener(render);
-render();
+void render();

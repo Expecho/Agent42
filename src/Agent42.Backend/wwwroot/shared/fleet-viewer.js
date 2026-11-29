@@ -180,5 +180,5 @@
     renderFiles(files);
   }
 
-  load();
+  void load();
 })();

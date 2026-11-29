@@ -133,7 +133,7 @@ internal sealed class DiscordSession : IChatPlatformSession
         {
             await _started.Task.WaitAsync(_stop.Token);
             await RunAsync(_stop.Token);
-        });
+        }, cancellationToken: CancellationToken.None);
     }
 
     public Task Completion { get; }

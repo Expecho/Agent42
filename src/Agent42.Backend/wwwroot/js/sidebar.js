@@ -22,7 +22,7 @@ export async function refreshConversations() {
     if (!res.ok) return;
     conversations = await res.json();
     renderSidebar();
-    cachePut("conversations", conversations); // mirror for offline (ADR 0032)
+    void cachePut("conversations", conversations); // mirror for offline (ADR 0032)
   } catch {
     // Offline/silo unreachable: fall back to the last cached list instead of an empty sidebar.
     // Only when we have nothing yet, so a live list already on screen is never overwritten.
@@ -132,7 +132,7 @@ export function buildConvRow(conv, hoisted, grouped) {
     + '</svg>';
   pin.addEventListener("click", (e) => {
     e.stopPropagation();
-    setPinned(conv.id, !conv.pinned);
+    void setPinned(conv.id, !conv.pinned);
   });
 
   // Read-only share link (ADR 0035). Present on every row, so both regular and agent chats can be shared.
@@ -150,7 +150,7 @@ export function buildConvRow(conv, hoisted, grouped) {
     + '</svg>';
   share.addEventListener("click", (e) => {
     e.stopPropagation();
-    openShareLink(conv.id, conv.title);
+    void openShareLink(conv.id, conv.title);
   });
 
   const del = document.createElement("button");
@@ -160,7 +160,7 @@ export function buildConvRow(conv, hoisted, grouped) {
   del.textContent = "×";
   del.addEventListener("click", (e) => {
     e.stopPropagation();
-    deleteConversation(conv.id, conv.title);
+    void deleteConversation(conv.id, conv.title);
   });
 
   li.append(btn, move, pin, share, del);
@@ -449,7 +449,7 @@ async function setPinned(id, pinned) {
 
   conversations = conversations.map((c) => (c.id === id ? { ...c, pinned } : c));
   renderSidebar();
-  refreshConversations();
+  void refreshConversations();
 }
 
 // Permanently deletes a conversation (session + reminders) after confirmation, then
@@ -464,10 +464,10 @@ async function deleteConversation(id, title) {
   } catch { return; /* silo may be unreachable; leave the row in place */ }
 
   conversations = conversations.filter((c) => c.id !== id);
-  cacheDelete("messages:" + id); // drop the offline copy; refreshConversations re-caches the list
+  void cacheDelete("messages:" + id); // drop the offline copy; refreshConversations re-caches the list
   if (id === activeId) startNewConversation();
   else renderSidebar();
-  refreshConversations();
+  void refreshConversations();
 }
 
 export function setConversations(value) {

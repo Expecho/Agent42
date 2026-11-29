@@ -94,7 +94,7 @@ public sealed partial class AgentGrain
         }
 
         // A COPY of the session, never _session itself: the source must stay exactly as it is.
-        var copy = await _agent.DeserializeSessionAsync(await _agent.SerializeSessionAsync(_session));
+        var copy = await _agent.DeserializeSessionAsync(await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None), cancellationToken: CancellationToken.None);
         if (!copy.TryGetInMemoryChatHistory(out List<ChatMessage>? messages) || messages is null)
         {
             return new ConversationForkResult(HistoryEditOutcome.Nothing);
@@ -118,7 +118,7 @@ public sealed partial class AgentGrain
             RetentionMinutes: _state.State.RetentionMinutes,
             DeploymentName: string.IsNullOrEmpty(_modelId) ? _state.State.DeploymentName : _modelId,
             EnabledTools: _state.State.EnabledTools is { } tools ? [.. tools] : null,
-            SerializedSession: JsonSerializer.Serialize(await _agent.SerializeSessionAsync(copy)),
+            SerializedSession: JsonSerializer.Serialize(await _agent.SerializeSessionAsync(copy, cancellationToken: CancellationToken.None)),
             TurnAttachments: [.. _state.State.TurnAttachments.Take(keptUserTurns).Select(refs => refs.ToList())],
             GeneratedImages: _forking.KeptGeneratedImages(messages, _state.State.GeneratedImages),
             Artifacts: _forking.ArtifactsWithout(
@@ -177,7 +177,7 @@ public sealed partial class AgentGrain
             RestampSessionNow();
         }
 
-        var serializedSession = await _agent.SerializeSessionAsync(_session);
+        var serializedSession = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _state.State.SerializedSession = JsonSerializer.Serialize(serializedSession);
         await _state.WriteStateAsync();
         await RegisterRetentionSweepAsync();
@@ -218,7 +218,7 @@ public sealed partial class AgentGrain
             return true;
         }
 
-        _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId);
+        _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId, cancellationToken: CancellationToken.None);
         return !string.IsNullOrEmpty(_chatClientFactory.DefaultModelId);
     }
 
@@ -242,7 +242,7 @@ public sealed partial class AgentGrain
             ? ""
             : (_state.State.DeploymentName ?? _chatClientFactory.DefaultModelId);
         _agent = BuildAgent(_modelId);
-        _session = await _agent.DeserializeSessionAsync(JsonSerializer.Deserialize<JsonElement>(serializedSession));
+        _session = await _agent.DeserializeSessionAsync(JsonSerializer.Deserialize<JsonElement>(serializedSession), cancellationToken: CancellationToken.None);
 
         if (!string.IsNullOrEmpty(_modelId) && !_chatClientFactory.GetCapabilities(_modelId).SupportsTools)
         {

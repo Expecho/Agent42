@@ -78,7 +78,7 @@ async function persistDefaultModel() {
     if (!res.ok) return syncDefaultModelSelect();
   } catch { return syncDefaultModelSelect(); /* silo unreachable — don't show an unsaved value */ }
   userDefaultModel = value || null;
-  loadModels({ pin: false }); // refresh the resolved default WITHOUT retargeting the open conversation
+  void loadModels({ pin: false }); // refresh the resolved default WITHOUT retargeting the open conversation
 }
 
 // Repaints the embedding-model select from the models a provider marked as embedding models, plus a leading
@@ -289,7 +289,7 @@ export async function initGitHubSignInReturn() {
   await openProfileDialog();
   profileTabs.select(2); // the Model providers tab
   enterPrefsDetail(2);
-  if (result === "connected") loadModels({ pin: false }); // the plan's models join the Copilot pickers
+  if (result === "connected") void loadModels({ pin: false }); // the plan's models join the Copilot pickers
 }
 
 const ANTHROPIC_ENDPOINT = "https://api.anthropic.com";
@@ -491,7 +491,7 @@ async function saveProvider() {
 
   providerDialog.close();
   await loadProviders();
-  loadModels(); // the picker reflects the change immediately — no restart (ADR 0018)
+  void loadModels(); // the picker reflects the change immediately — no restart (ADR 0018)
 }
 
 async function deleteProvider(key) {
@@ -501,7 +501,7 @@ async function deleteProvider(key) {
   } catch { return; }
   userProviders = userProviders.filter((p) => p.key !== key);
   renderProviders();
-  loadModels();
+  void loadModels();
 }
 
 export function wireProviders() {
@@ -516,6 +516,6 @@ export function wireProviders() {
   providerCancelBtn.addEventListener("click", () => providerDialog.close());
   providerForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    saveProvider();
+    void saveProvider();
   });
 }

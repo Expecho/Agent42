@@ -171,8 +171,8 @@ public sealed class ChatGatewayService(
         try
         {
             var call = Task.Run(
-                () => renewed ? participant.OnLeaseRenewedAsync(timeout.Token) : participant.OnLeaseLostAsync(timeout.Token));
-            await call.WaitAsync(_participantTimeout, timeProvider);
+                () => renewed ? participant.OnLeaseRenewedAsync(timeout.Token) : participant.OnLeaseLostAsync(timeout.Token), cancellationToken: CancellationToken.None);
+            await call.WaitAsync(_participantTimeout, timeProvider, cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -220,7 +220,7 @@ public sealed class ChatGatewayService(
 
         var runner = new ConnectionRunner(entry, CancellationTokenSource.CreateLinkedTokenSource(_stopping));
         _runners[entry.ConnectionId] = runner;
-        runner.Task = Task.Run(() => SuperviseAsync(runner));
+        runner.Task = Task.Run(() => SuperviseAsync(runner), cancellationToken: CancellationToken.None);
     }
 
     private async Task StopRunnerAsync(string connectionId)

@@ -32,7 +32,7 @@ export function wireSearch() {
     if (e.key !== "Escape") return;
     clearTimeout(timer);
     searchInput.value = "";
-    runSearch("");
+    void runSearch("");
   });
 }
 

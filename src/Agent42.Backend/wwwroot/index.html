@@ -258,7 +258,7 @@
             </svg>
           </button>
         </div>
-        <input type="file" id="fileInput" accept="image/*,application/pdf,.pdf,.docx,.pptx,.xlsx,.txt,.md,text/plain,text/markdown" multiple hidden />
+        <input type="file" id="fileInput" aria-label="Attach files" accept="image/*,application/pdf,.pdf,.docx,.pptx,.xlsx,.txt,.md,text/plain,text/markdown" multiple hidden />
         <div class="composer__footer">
           <label class="model" id="modelField" for="modelSelect">
             <span class="model__label">// model</span>
@@ -750,7 +750,7 @@
                 </div>
                 <!-- The real file picker; the button above clicks it, so the control matches every other
                      "Add …" button in this dialog instead of being a stray file input. -->
-                <input type="file" id="skillFile" accept=".md,.zip" hidden>
+                <input type="file" id="skillFile" aria-label="Skill file" accept=".md,.zip" hidden>
                 <ul class="providers__list" id="skillList"></ul>
                 <p class="agent-form__note" id="skillStatus" hidden></p>
                 <p class="agent-form__note">Upload a SKILL.md, or a .zip of skill folders with bundled reference files. Enable a skill in the Tools tab to use it. Changes take effect on your next new chat — no restart, and existing chats and agents keep the tools they were given. A skill named after a built-in one replaces it. Scripts are never stored or run, and an uploaded skill's text becomes instructions the model follows — upload only skills you trust.</p>

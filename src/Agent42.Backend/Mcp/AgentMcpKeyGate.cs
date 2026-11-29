@@ -84,7 +84,7 @@ public static class AgentMcpKeyGate
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             context.Response.ContentType = "text/plain";
-            await context.Response.WriteAsync(RejectionBody);
+            await context.Response.WriteAsync(RejectionBody, cancellationToken: CancellationToken.None);
             return;
         }
 

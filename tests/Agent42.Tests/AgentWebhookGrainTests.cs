@@ -103,9 +103,9 @@ public sealed class AgentWebhookGrainTests(SharedClusterFixture fixture) : Share
         await TestWait.WaitUntilAsync(() => Waiting() == 1);
 
         var within = TimeSpan.FromSeconds(5);
-        await webhook.GetAsync().WaitAsync(within);
-        await webhook.SaveAsync(url, null).WaitAsync(within);
-        await webhook.ClearAsync().WaitAsync(within);
+        Assert.Null(await Record.ExceptionAsync(() => webhook.GetAsync().WaitAsync(within)));
+        Assert.Null(await Record.ExceptionAsync(() => webhook.SaveAsync(url, null).WaitAsync(within)));
+        Assert.Null(await Record.ExceptionAsync(() => webhook.ClearAsync().WaitAsync(within)));
 
         ReleaseAll();
     }

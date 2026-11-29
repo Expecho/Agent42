@@ -78,7 +78,7 @@ public sealed class UpstreamChannel : IAsyncDisposable
         _gate = gate;
         _send = send;
         _log = log;
-        _run = Task.Run(RunAsync);
+        _run = Task.Run(RunAsync, cancellationToken: CancellationToken.None);
     }
 
     /// <summary>Queues one JSON-RPC message from the backend.</summary>
@@ -210,5 +210,7 @@ public sealed class UpstreamChannel : IAsyncDisposable
         {
             await _transport.DisposeAsync();
         }
+
+        _stop.Dispose();
     }
 }

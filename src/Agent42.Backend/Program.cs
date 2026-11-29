@@ -236,7 +236,7 @@ foreach (var skipped in models.SkippedProviders)
 {
     app.Logger.LogWarning(
         "Model provider '{Provider}' has no ApiKey and was skipped; its models will not appear in the "
-        + "picker. Set Models__Providers__{Provider}__ApiKey to enable it.", skipped, skipped);
+        + "picker. Set Models__Providers__{ProviderKey}__ApiKey to enable it.", skipped, skipped);
 }
 
 // Say so once, loudly enough to find, when the location tool is running without reverse geocoding —

@@ -25,7 +25,7 @@ export async function loadAgents() {
     if (!res.ok) return;
     agents = await res.json();
     renderAgents();
-    cachePut("agents", agents); // mirror for offline (ADR 0032)
+    void cachePut("agents", agents); // mirror for offline (ADR 0032)
   } catch {
     // Offline/silo unreachable: fall back to the last cached agents instead of an empty list.
     const cached = await cacheGet("agents");
@@ -90,7 +90,7 @@ export function renderAgents() {
     del.textContent = "🗑";
     del.addEventListener("click", (e) => {
       e.stopPropagation();
-      deleteAgent(agent.id, agent.name);
+      void deleteAgent(agent.id, agent.name);
     });
 
     li.append(btn, edit, del);
@@ -112,7 +112,7 @@ export function startAgentChat(agent) {
   // grain that already has history — delegate to selectConversation, which loads the
   // messages/model/binding and locks the picker.
   if (agent.continuous && conversations.some((c) => c.id === convId)) {
-    selectConversation(convId);
+    void selectConversation(convId);
     return;
   }
   setActiveId(convId);
@@ -187,7 +187,7 @@ function openAgentDialog(agent) {
   pendingRegenerate = false;
   pendingEmailRegenerate = false;
   emailPlainWhenOpened = agent?.emailPlain === true;
-  renderEmailAddress(agent);
+  void renderEmailAddress(agent);
   // Null enabledTools (a new agent, or one saved before ADR 0021) means "all selectable tools".
   renderToolChecks(agentToolChecks, agent?.enabledTools ?? allToolKeys());
   // A copilot agent may also run on the user's GitHub Copilot models (ADR 0108); every other kind may not.
@@ -377,7 +377,7 @@ async function saveAgent() {
   // The save succeeded, so this IS the state now — without adopting it, a dialog that stays open (the
   // key-reveal path below) would re-prompt for a rotation on every subsequent Save.
   mcpExposedWhenOpened = payload.mcpExposed;
-  loadAgents();
+  void loadAgents();
 
   // The response is { agent, apiKey }. A non-null apiKey means one was just minted (create, or a
   // regenerate) — reveal it ONCE and keep the dialog open (now in edit mode) so the user can copy it;
@@ -392,12 +392,12 @@ async function saveAgent() {
     agentKeyCopyBtn.textContent = "Copy";
     // A new agent has its id now, so its webhook tab can open up.
     openWebhookPanel(body.agent.id);
-    renderEmailAddress(body.agent);
+    void renderEmailAddress(body.agent);
   } else if (body && (payload.regenerateEmail || payload.plainEmail !== undefined)) {
     emailPlainWhenOpened = body.agent.emailPlain === true;
     // Stay open on the API tab so the new address can be copied; the old one is already dead.
     agentTabs.select(2);
-    renderEmailAddress(body.agent);
+    void renderEmailAddress(body.agent);
   } else {
     agentDialog.close();
   }
@@ -412,7 +412,7 @@ async function deleteAgent(id, name) {
 
   agents = agents.filter((a) => a.id !== id);
   renderAgents();
-  loadAgents();
+  void loadAgents();
 }
 
 // In an agent chat the model is fixed to the agent's, so the picker is replaced by a
@@ -463,7 +463,7 @@ export function wireAgents() {
   agentCancelBtn.addEventListener("click", () => agentDialog.close());
   agentForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    saveAgent();
+    void saveAgent();
   });
 
   // Regenerate the agent's API key (ADR 0022): confirm (the current key stops working), then save with
@@ -472,7 +472,7 @@ export function wireAgents() {
     if (!editingAgentId) return;
     if (!confirm("Regenerate this agent's API key? The current key stops working immediately.")) return;
     pendingRegenerate = true;
-    saveAgent();
+    void saveAgent();
   });
 
   // Regenerate the inbound email address (ADR 0096): the current address stops working, including in any
@@ -481,7 +481,7 @@ export function wireAgents() {
     if (!editingAgentId) return;
     if (!confirm("Regenerate this agent's email address? The current address stops working immediately, including in any forwarding rule.")) return;
     pendingEmailRegenerate = true;
-    saveAgent();
+    void saveAgent();
   });
 
   // The readable address previews live as the box or the name changes (ADR 0141); the server stays the authority.

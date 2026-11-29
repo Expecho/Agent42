@@ -288,7 +288,7 @@ public sealed partial class AgentGrain
             return null;
         }
 
-        var todos = (await _researchTodos.GetAllTodosAsync(_session))
+        var todos = (await _researchTodos.GetAllTodosAsync(_session, cancellationToken: CancellationToken.None))
             .Select(t => new ResearchTodo(t.Id, t.Title, t.IsComplete))
             .ToList();
         var signature = string.Join('\n', todos.Select(t => $"{t.Id}:{t.Done}:{t.Title}"));

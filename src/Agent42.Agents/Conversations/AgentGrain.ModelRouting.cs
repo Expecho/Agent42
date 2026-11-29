@@ -34,7 +34,7 @@ public sealed partial class AgentGrain
 
         try
         {
-            return await _modelRouterProvider.GetForUserAsync(_userId);
+            return await _modelRouterProvider.GetForUserAsync(_userId, cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -109,7 +109,7 @@ public sealed partial class AgentGrain
             // conversation off it, exactly as before, and the sticky rule never keeps a picture endpoint for a text turn.
             var current = IsImageModel(_modelId) ? null : _modelId;
             return await router.RouteAsync(
-                new RouterTurn(message, HasImages(attachments), ToolsEnabledForRouting(), current, PreviousReplyWasImage()));
+                new RouterTurn(message, HasImages(attachments), ToolsEnabledForRouting(), current, PreviousReplyWasImage()), cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -173,7 +173,7 @@ public sealed partial class AgentGrain
     {
         try
         {
-            _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId);
+            _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId, cancellationToken: CancellationToken.None);
         }
         catch (Exception ex)
         {

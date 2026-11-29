@@ -99,12 +99,12 @@ function dispatch(chunk, turn, ctx, mayRunTools) {
     addToolCall(agentMsg, chunk);
     // A tool this page runs (ADR 0089). Not awaited: the reader must keep reading while a dialog is open. Never for a replayed
     // event (the page that sent the turn answers through resumePendingClientTools) or on a passive attach (ADR 0153).
-    if (chunk.clientTool && mayRunTools) runClientTool(convId, chunk);
+    if (chunk.clientTool && mayRunTools) void runClientTool(convId, chunk);
   } else if (chunk.type === "mcpElicitation") {
     // An MCP server asks the user for input mid-tool (ADR 0095): run as the `mcp_elicitation` client tool under the request's
     // own id. Not awaited, for the same reason as a client tool call, and gated the same way.
     if (mayRunTools) {
-      runClientTool(convId, { toolCallId: elicitationId(chunk.elicitation), toolName: "mcp_elicitation", toolInput: chunk.elicitation });
+      void runClientTool(convId, { toolCallId: elicitationId(chunk.elicitation), toolName: "mcp_elicitation", toolInput: chunk.elicitation });
     }
   } else if (chunk.type === "toolCallEnd") {
     completeToolCall(agentMsg, chunk);

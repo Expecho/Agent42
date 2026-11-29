@@ -421,9 +421,9 @@ public sealed partial class AgentGrain
         // Rebuild the agent so the new selection reaches the model from the next turn — same
         // snapshot→rebuild→restore→write shape as RegisterDocumentAsync and BindAgentAsync. Do NOT invent a
         // new rebuild path. A no-op on an empty session; the write is what makes it survive deactivation.
-        var snapshot = await _agent.SerializeSessionAsync(_session);
+        var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _agent = BuildAgent(_modelId);
-        _session = await _agent.DeserializeSessionAsync(snapshot);
+        _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
 
         await _state.WriteStateAsync();
 

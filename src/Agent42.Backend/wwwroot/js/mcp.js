@@ -53,14 +53,14 @@ export function watchMcpReconnect(onReconnected) {
     stop();
     onReconnected();
   };
-  const onVisible = () => { if (!document.hidden) check(); };
+  const onVisible = () => { if (!document.hidden) void check(); };
   return {
     add(serverId) { pending.add(serverId); },
     arm() {
       if (done || channel) return;
       if ("BroadcastChannel" in window) {
         channel = new BroadcastChannel(MCP_OAUTH_CHANNEL);
-        channel.onmessage = (e) => { if (e.data?.result === "connected" && pending.has(e.data.serverId)) check(); };
+        channel.onmessage = (e) => { if (e.data?.result === "connected" && pending.has(e.data.serverId)) void check(); };
       } else {
         channel = { close() {} }; // marks the watch armed on a browser without BroadcastChannel
       }
@@ -457,7 +457,7 @@ export function wireMcp() {
   mcpAuthSelect.addEventListener("change", syncMcpAuthUi);
   mcpCancelBtn.addEventListener("click", () => mcpDialog.close());
   mcpTestBtn.addEventListener("click", () => {
-    if (editingMcpId) testMcpServer(editingMcpId, mcpTestResult);
+    if (editingMcpId) void testMcpServer(editingMcpId, mcpTestResult);
   });
   mcpConnectBtn.addEventListener("click", () => {
     if (editingMcpId) startMcpOAuth(editingMcpId);
@@ -473,6 +473,6 @@ export function wireMcp() {
   });
   mcpForm.addEventListener("submit", (e) => {
     e.preventDefault();
-    saveMcpServer();
+    void saveMcpServer();
   });
 }

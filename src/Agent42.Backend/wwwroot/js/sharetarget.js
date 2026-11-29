@@ -63,7 +63,7 @@ function applyShare(record) {
   input.value = sharePrefillText(record);
   autosize();
   const files = filesFromShare(record);
-  if (files.length) handleFiles(files);
+  if (files.length) void handleFiles(files);
   input.focus();
 }
 

@@ -264,7 +264,7 @@ export function wireVoice() {
       if (audioBusy) return;
       audioBusy = true;
       const gen = speechGen;
-      (async () => {
+      void (async () => {
         while (audioQueue.length && gen === speechGen && active) {
           const item = await audioQueue.shift();
           if (gen !== speechGen || !active || !item) continue;
@@ -348,7 +348,7 @@ export function wireVoice() {
       // would keep reading buffered text over the user. The server stop (ADR 0078) is what makes the stored
       // turn honest: without it the run continues and the conversation keeps a reply nobody ever heard.
       // Fire-and-forget — nothing below waits on the network.
-      stopGeneration({ abortLocally: true });
+      void stopGeneration({ abortLocally: true });
       state = "listening";
       resetTurn();
       finalText = heard;
@@ -373,7 +373,7 @@ export function wireVoice() {
     // this one is reached from controls that mean "never mind", so both halves end.
     function interrupt() {
       if (!silenceAndRearm()) return false;
-      stopGeneration({ abortLocally: true });
+      void stopGeneration({ abortLocally: true });
       return true;
     }
 
@@ -398,9 +398,9 @@ export function wireVoice() {
       // trailing final of the utterance just sent lands during "thinking" and is the other half of the
       // loop talking to itself. On a headset it stays open and barge-in works as it always did.
       if (!outputIsHeadset) muteMic();
-      refreshOutputKind(); // for the NEXT turn; this one already decided
+      void refreshOutputKind(); // for the NEXT turn; this one already decided
       setUi();
-      send(t); // fire-and-forget: onDelta speaks it, onStreamEnd flushes the tail
+      void send(t); // fire-and-forget: onDelta speaks it, onStreamEnd flushes the tail
     }
 
     vr.addEventListener("result", (event) => {
@@ -447,7 +447,7 @@ export function wireVoice() {
       active = true;
       muted = false;
       cancelSpeech(); // initialize speechAbort and clear any stale audio state
-      refreshOutputKind(); // the first turn decides on whatever this resolves to, default speakers
+      void refreshOutputKind(); // the first turn decides on whatever this resolves to, default speakers
       vr.lang = profile.preferredLanguage || navigator.language;
       armListening();
       try { vr.start(); } catch { /* start() throws if already started */ }

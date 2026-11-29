@@ -73,19 +73,16 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const fromApprovePage = sender.id === chrome.runtime.id && typeof sender.url === "string" && sender.url.startsWith(`${APPROVE_PAGE}?`);
   if (message?.type === "approval-request" && fromApprovePage) {
     reply(pending.get(message.id)?.request ?? null);
-    return false;
   }
   if (message?.type === "approval-answer" && fromApprovePage) {
     const entry = pending.get(message.id);
     if (entry) {
       entry.resolve(message.answer);
     }
-    return false;
-  }
-  if (message?.type === "reconnect" && sender.id === chrome.runtime.id && !sender.tab) {
+  } else if (message?.type === "reconnect" && sender.id === chrome.runtime.id && !sender.tab) {
     restart();
-    return false;
   }
+  // Every reply here is synchronous, so the channel is never kept open.
   return false;
 });
 
@@ -131,7 +128,7 @@ async function start() {
     onStatus: (status, detail) => void showStatus(status, detail),
   });
   current = bridge;
-  bridge.start().then(() => {
+  void bridge.start().then(() => {
     if (current === bridge) current = null;
   });
 }
@@ -140,7 +137,7 @@ function restart() {
   const old = current;
   current = null;
   old?.stop();
-  start();
+  void start();
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -152,4 +149,4 @@ chrome.alarms.create("bridge-keepalive", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener(() => start());
 chrome.runtime.onStartup.addListener(() => start());
 chrome.runtime.onInstalled.addListener(() => start());
-start();
+void start();

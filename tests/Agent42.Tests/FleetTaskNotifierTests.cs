@@ -101,8 +101,8 @@ public sealed class FleetTaskNotifierTests
     {
         var notifier = new FleetTaskNotifier(new Throwing(), NullLogger.Instance);
 
-        await notifier.NotifyStuckAsync("alice", "t1");
-        await notifier.NotifyFinishedAsync(Final(FleetTaskStatus.Failed), 0);
+        Assert.Null(await Record.ExceptionAsync(() => notifier.NotifyStuckAsync("alice", "t1")));
+        Assert.Null(await Record.ExceptionAsync(() => notifier.NotifyFinishedAsync(Final(FleetTaskStatus.Failed), 0)));
     }
 
     [Fact]

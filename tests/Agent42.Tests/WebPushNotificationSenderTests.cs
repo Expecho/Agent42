@@ -104,8 +104,7 @@ public sealed class WebPushNotificationSenderTests(SharedClusterFixture fixture)
         await SeedAsync(user, "https://push/boom");
         var client = new FakeWebPushClient { ThrowGenericFor = _ => true };
 
-        // No assertion needed beyond "this await completes without throwing".
-        await Sender(client).SendAsync(user, Message());
+        Assert.Null(await Record.ExceptionAsync(() => Sender(client).SendAsync(user, Message())));
     }
 
     [Fact]
@@ -120,6 +119,6 @@ public sealed class WebPushNotificationSenderTests(SharedClusterFixture fixture)
     [Fact]
     public async Task NullSender_IsASilentNoOp()
     {
-        await new NullPushNotificationSender().SendAsync("any-user", Message());
+        Assert.Null(await Record.ExceptionAsync(() => new NullPushNotificationSender().SendAsync("any-user", Message())));
     }
 }

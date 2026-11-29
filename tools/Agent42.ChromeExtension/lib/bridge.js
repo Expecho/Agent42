@@ -185,7 +185,7 @@ export function createBridge({ server, key, connect, fetch, openChannel, onStatu
   return {
     /** Starts the loop. Resolves when it stops for good: key rejected, replaced, or stop(). */
     start() {
-      attempt();
+      void attempt();
       return done;
     },
     stop() {

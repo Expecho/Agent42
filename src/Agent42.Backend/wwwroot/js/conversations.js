@@ -61,11 +61,11 @@ export async function selectConversation(id) {
     if (!msgRes.ok) return;
     const turns = await msgRes.json();
     renderTurns(id, turns);
-    cachePut("messages:" + id, turns); // mirror this history for offline viewing (ADR 0032)
+    void cachePut("messages:" + id, turns); // mirror this history for offline viewing (ADR 0032)
     // The Artifacts button reads state, not history: a card can vanish with its tool messages (ADR 0084).
-    syncArtifactsButton(id);
+    void syncArtifactsButton(id);
     // Shared state (ADR 0089) is state too, not history: read it on every open.
-    loadSharedState(id);
+    void loadSharedState(id);
     // Restore the model picker only after the history is on screen, so a failure
     // here can never prevent the conversation itself from rendering.
     if (modelRes.ok) setModel(await modelRes.json());
@@ -115,8 +115,8 @@ async function repaintOpenConversation(id) {
     const turns = await res.json();
     clearThread();
     renderTurns(id, turns);
-    cachePut("messages:" + id, turns);
-    syncArtifactsButton(id);
+    void cachePut("messages:" + id, turns);
+    void syncArtifactsButton(id);
   } catch {
     // Offline: what is on screen stays.
   }

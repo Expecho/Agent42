@@ -107,7 +107,7 @@ public sealed partial class AgentGrain
         var uriParts = message.Contents.OfType<UriContent>().ToList();
         for (var i = 0; i < refs.Count; i++)
         {
-            var url = await _attachments.GetReadUrlAsync(refs[i]);
+            var url = await _attachments.GetReadUrlAsync(refs[i], cancellationToken: CancellationToken.None);
 
             if (i < uriParts.Count)
             {
@@ -194,7 +194,7 @@ public sealed partial class AgentGrain
             return;
         }
 
-        var url = await _attachments.GetReadUrlAsync(generated);
+        var url = await _attachments.GetReadUrlAsync(generated, cancellationToken: CancellationToken.None);
         var existing = message.Contents.OfType<UriContent>().FirstOrDefault();
         if (existing is not null)
         {

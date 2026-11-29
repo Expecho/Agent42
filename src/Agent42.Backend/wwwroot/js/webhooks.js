@@ -84,7 +84,7 @@ export function openWebhookPanel(id) {
   hideSecret();
   syncButtons();
   renderLog([]);
-  refresh();
+  void refresh();
 }
 
 async function save(rotateSecret) {
@@ -110,7 +110,7 @@ async function save(rotateSecret) {
       agentWebhookSecretReveal.hidden = false;
       agentWebhookSecretCopyBtn.textContent = "Copy";
     }
-    refresh();
+    void refresh();
   } catch {
     setStatus("Couldn't save the webhook.");
   }
@@ -132,7 +132,7 @@ async function sendTest() {
     setStatus(r.statusCode >= 200 && r.statusCode < 300
       ? `Delivered: ${r.statusCode} in ${r.durationMs} ms.`
       : `Not delivered: ${r.statusCode ?? r.error} after ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}.`);
-    refresh();
+    void refresh();
   } catch {
     setStatus("The test timed out.");
   } finally {
@@ -148,7 +148,7 @@ async function remove() {
     if (!res.ok) return;
     hideSecret();
     setStatus("Webhook removed.");
-    refresh();
+    void refresh();
   } catch {
     /* silo unreachable — leave the panel as it was */
   }
@@ -157,7 +157,7 @@ async function remove() {
 export function wireWebhooks() {
   agentWebhookSaveBtn.addEventListener("click", () => save(false));
   agentWebhookRotateBtn.addEventListener("click", () => {
-    if (confirm("Rotate the signing secret? Requests signed with the old one stop verifying.")) save(true);
+    if (confirm("Rotate the signing secret? Requests signed with the old one stop verifying.")) void save(true);
   });
   agentWebhookTestBtn.addEventListener("click", sendTest);
   agentWebhookRemoveBtn.addEventListener("click", remove);
@@ -165,7 +165,7 @@ export function wireWebhooks() {
   agentWebhookUrl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      save(false);
+      void save(false);
     }
   });
   agentWebhookSecretCopyBtn.addEventListener("click", async () => {

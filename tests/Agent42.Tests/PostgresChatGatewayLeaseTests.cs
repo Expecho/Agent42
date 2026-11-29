@@ -81,7 +81,7 @@ public sealed class PostgresChatGatewayLeaseTests(PostgresFixture postgres)
 
         // Every pooled connection must be free of the lock: a fresh contender on the same pool gets it at once.
         var second = Lease(source);
-        await second.AcquireAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Null(await Record.ExceptionAsync(() => second.AcquireAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5))));
         await second.ReleaseAsync(CancellationToken.None);
     }
 
