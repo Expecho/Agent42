@@ -5,9 +5,6 @@
 (function () {
   "use strict";
 
-  // Punctuation a link must not swallow at its end. Trimmed with a loop, not /[...]+$/, which backtracks quadratically.
-  const TRAILING_PUNCTUATION = ".,;:!?)]}'\"";
-
   const thread = document.getElementById("thread");
   const stateEl = document.getElementById("viewerState");
   const head = document.getElementById("viewerHead");
@@ -31,27 +28,9 @@
     text.replace(/[&<>"']/g, (c) =>
       ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  // Bare http(s) URLs in an otherwise-PLAIN user message made clickable (same rule as app.js: user text is
-  // not markdown, so escape the whole string then wrap only matched URLs). rel guards tab-nabbing.
-  const linkifyPlainText = (text) => {
-    const urlPattern = /\bhttps?:\/\/[^\s<]+/g;
-    let html = "";
-    let lastIndex = 0;
-    for (let match; (match = urlPattern.exec(text)) !== null; ) {
-      html += escapeHtml(text.slice(lastIndex, match.index));
-      let url = match[0];
-      let cut = url.length;
-      while (cut > 0 && TRAILING_PUNCTUATION.includes(url[cut - 1])) cut--;
-      const tail = url.slice(cut);
-      url = url.slice(0, cut);
-      const safeUrl = escapeHtml(url);
-      html += `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer nofollow">${safeUrl}</a>`;
-      html += escapeHtml(tail);
-      lastIndex = match.index + match[0].length;
-    }
-    html += escapeHtml(text.slice(lastIndex));
-    return html;
-  };
+  // Bare http(s) URLs in an otherwise-PLAIN user message made clickable: the shared implementation in richtext.js
+  // (same rule as the chat app); without it the text is shown escaped, never as markup.
+  const linkifyPlainText = (text) => (rich ? rich.linkifyPlainText(text) : escapeHtml(text));
 
   // Artifact cards + pane, shared with the chat app; guarded like the rich renderer. Every route is the token-scoped
   // /api/share/{token}/artifacts twin, which sends the same CSP sandbox headers as the owner routes.

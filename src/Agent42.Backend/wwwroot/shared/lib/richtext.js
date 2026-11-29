@@ -365,9 +365,40 @@
     renderMath(math).catch((err) => console.warn("[rich] math", err)); // fallback: the TeX stays as text
   }
 
+  // ————— plain-text linkify (shared by the chat app and the public viewer) —————
+
+  // Punctuation a link must not swallow at its end. Trimmed with a loop, not /[...]+$/, which backtracks quadratically.
+  const TRAILING_PUNCTUATION = ".,;:!?)]}'\"";
+
+  // Turns bare http(s) URLs in an otherwise-PLAIN user message into clickable links. The user's text is not
+  // markdown (that would render their `# foo`/`*bar*` unexpectedly and open an XSS surface), so the whole string is
+  // escaped first and only matched http(s) URLs are wrapped in an anchor: the only HTML introduced is our own <a>
+  // over a validated http(s) href. Trailing sentence punctuation stays outside the link ("see https://example.com."
+  // keeps its full stop). rel guards tab-nabbing.
+  function linkifyPlainText(text) {
+    const urlPattern = /\bhttps?:\/\/[^\s<]+/g;
+    let html = "";
+    let lastIndex = 0;
+    for (let match; (match = urlPattern.exec(text)) !== null; ) {
+      html += escapeHtml(text.slice(lastIndex, match.index));
+      let url = match[0];
+      let cut = url.length;
+      while (cut > 0 && TRAILING_PUNCTUATION.includes(url[cut - 1])) cut--;
+      const tail = url.slice(cut);
+      url = url.slice(0, cut);
+      const safeUrl = escapeHtml(url);
+      html += `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer nofollow">${safeUrl}</a>`;
+      html += escapeHtml(tail);
+      lastIndex = match.index + match[0].length;
+    }
+    html += escapeHtml(text.slice(lastIndex));
+    return html;
+  }
+
   window.Agent42Rich = {
     mathExtensions: [mathBlock, mathInline],
     enhance,
+    linkifyPlainText,
     loadScript,
     loadStyle,
   };

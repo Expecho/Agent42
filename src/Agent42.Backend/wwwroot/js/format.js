@@ -35,33 +35,10 @@ const escapeHtml = (text) =>
   text.replace(/[&<>"']/g, (c) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// Turns bare http(s) URLs in an otherwise-PLAIN user message into clickable links. The user's own
-// text is not markdown (that would render their `# foo`/`*bar*` unexpectedly and open an XSS surface),
-// so we escape the whole string first and then wrap only matched http(s) URLs in an anchor — the only
-// HTML introduced is our own <a> over a validated http(s) href. Trailing sentence punctuation is left
-// outside the link so "see https://example.com." doesn't swallow the full stop. rel guards tab-nabbing.
-// Punctuation a link must not swallow at its end. Trimmed with a loop, not /[...]+$/, which backtracks quadratically.
-const TRAILING_PUNCTUATION = ".,;:!?)]}'\"";
-
-export const linkifyPlainText = (text) => {
-  const urlPattern = /\bhttps?:\/\/[^\s<]+/g;
-  let html = "";
-  let lastIndex = 0;
-  for (let match; (match = urlPattern.exec(text)) !== null; ) {
-    html += escapeHtml(text.slice(lastIndex, match.index));
-    let url = match[0];
-    let cut = url.length;
-    while (cut > 0 && TRAILING_PUNCTUATION.includes(url[cut - 1])) cut--;
-    const tail = url.slice(cut);
-    url = url.slice(0, cut);
-    const safeUrl = escapeHtml(url);
-    html += `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer nofollow">${safeUrl}</a>`;
-    html += escapeHtml(tail);
-    lastIndex = match.index + match[0].length;
-  }
-  html += escapeHtml(text.slice(lastIndex));
-  return html;
-};
+// Turns bare http(s) URLs in an otherwise-PLAIN user message into clickable links. The one implementation
+// lives in the shared rich renderer (/shared/lib/richtext.js, also loaded by the public viewer, ADR 0083);
+// a missing richtext.js degrades to escaped plain text, never to a ReferenceError.
+export const linkifyPlainText = (text) => globalThis.Agent42Rich?.linkifyPlainText(text) ?? escapeHtml(text);
 
 export const timeLabel = (iso) => {
   const d = new Date(iso);

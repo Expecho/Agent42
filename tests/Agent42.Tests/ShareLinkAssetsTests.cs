@@ -121,6 +121,24 @@ public sealed class ShareLinkAssetsTests
         Assert.Contains("marked.use({ extensions: rich.mathExtensions })", viewer);
     }
 
+    // ONE plain-text linkify lives in richtext.js (ADR 0083), loaded by both the app and the public viewer; the
+    // two callers only delegate. A second copy would drift (and Sonar counts it as duplication).
+    [Fact]
+    public async Task Linkify_LivesInTheSharedRenderer_AndBothCallersDelegate()
+    {
+        var rich = await _client.GetStringAsync("/shared/lib/richtext.js");
+        Assert.Contains("linkifyPlainText,", rich);
+        Assert.Contains("TRAILING_PUNCTUATION.includes(", rich);
+
+        var viewer = await _client.GetStringAsync("/shared/viewer.js");
+        Assert.Contains("rich.linkifyPlainText(text)", viewer);
+        Assert.DoesNotContain("TRAILING_PUNCTUATION", viewer);
+
+        var format = await _client.GetStringAsync("/js/format.js");
+        Assert.Contains("Agent42Rich?.linkifyPlainText(text)", format);
+        Assert.DoesNotContain("TRAILING_PUNCTUATION", format);
+    }
+
     // The gate is a PURE capability check (ADR 0047) — not a touch test and not a UA sniff. Without this the
     // other four guards all pass against a hardcoded true or a userAgent match, so the decision would be
     // unfalsifiable. The negatives are paired with the positive anchor from the same document, per the
