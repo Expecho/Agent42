@@ -33,7 +33,7 @@ require() { command -v "$1" >/dev/null 2>&1 || die "'$1' is required but not ins
 
 cmd_init() {
   local rg="" location="" app="agent42"
-  while [ $# -gt 0 ]; do
+  while [[ $# -gt 0 ]]; do
     case "$1" in
       --resource-group) rg="$2"; shift 2 ;;
       --location) location="$2"; shift 2 ;;
@@ -41,8 +41,8 @@ cmd_init() {
       *) die "unknown argument: $1" ;;
     esac
   done
-  [ -n "$rg" ] || die "--resource-group is required"
-  [ -n "$location" ] || die "--location is required"
+  [[ -n "$rg" ]] || die "--resource-group is required"
+  [[ -n "$location" ]] || die "--location is required"
 
   require az
   local subscription tenant
@@ -66,7 +66,7 @@ cmd_init() {
   # Single tenant, web platform, ID-token issuance on (without it the first sign-in fails), assignment required.
   local auth_app_id
   auth_app_id=$(az ad app list --display-name "$app-easyauth" --query "[0].appId" -o tsv)
-  if [ -z "$auth_app_id" ]; then
+  if [[ -z "$auth_app_id" ]]; then
     echo "Creating the Easy Auth app registration $app-easyauth ..." >&2
     auth_app_id=$(az ad app create --display-name "$app-easyauth" --sign-in-audience AzureADMyOrg \
       --enable-id-token-issuance true --query appId -o tsv)
@@ -74,7 +74,7 @@ cmd_init() {
     echo "Reusing the Easy Auth app registration $app-easyauth ($auth_app_id)" >&2
     az ad app update --id "$auth_app_id" --enable-id-token-issuance true
   fi
-  if [ -z "$(az ad sp list --filter "appId eq '$auth_app_id'" --query "[0].id" -o tsv)" ]; then
+  if [[ -z "$(az ad sp list --filter "appId eq '$auth_app_id'" --query "[0].id" -o tsv)" ]]; then
     az ad sp create --id "$auth_app_id" --output none
   fi
   az ad sp update --id "$auth_app_id" --set appRoleAssignmentRequired=true
@@ -86,11 +86,11 @@ cmd_init() {
   # A client secret, not OIDC: azure/login in deploy.yml takes the full credentials JSON (see gotchas).
   local deploy_app_id deploy_secret
   deploy_app_id=$(az ad app list --display-name "$app-deploy" --query "[0].appId" -o tsv)
-  if [ -z "$deploy_app_id" ]; then
+  if [[ -z "$deploy_app_id" ]]; then
     echo "Creating the deploy service principal $app-deploy ..." >&2
     deploy_app_id=$(az ad app create --display-name "$app-deploy" --query appId -o tsv)
   fi
-  if [ -z "$(az ad sp list --filter "appId eq '$deploy_app_id'" --query "[0].id" -o tsv)" ]; then
+  if [[ -z "$(az ad sp list --filter "appId eq '$deploy_app_id'" --query "[0].id" -o tsv)" ]]; then
     az ad sp create --id "$deploy_app_id" --output none
   fi
   deploy_secret=$(az ad app credential reset --id "$deploy_app_id" --append \
@@ -138,15 +138,15 @@ EOF
 
 cmd_redirect() {
   local app_id="" host=""
-  while [ $# -gt 0 ]; do
+  while [[ $# -gt 0 ]]; do
     case "$1" in
       --app-id) app_id="$2"; shift 2 ;;
       --host) host="$2"; shift 2 ;;
       *) die "unknown argument: $1" ;;
     esac
   done
-  [ -n "$app_id" ] || die "--app-id is required"
-  [ -n "$host" ] || die "--host is required"
+  [[ -n "$app_id" ]] || die "--app-id is required"
+  [[ -n "$host" ]] || die "--host is required"
   require az
 
   local uri="https://$host/.auth/login/aad/callback" existing
@@ -158,14 +158,14 @@ cmd_redirect() {
   # Existing URIs are kept: the update replaces the whole list, so pass them back with the new one.
   local uris=()
   while IFS= read -r line; do
-    [ -z "$line" ] || uris+=("$line")
+    [[ -z "$line" ]] || uris+=("$line")
   done <<<"$existing"
   uris+=("$uri")
   az ad app update --id "$app_id" --web-redirect-uris "${uris[@]}"
   echo "Added redirect URI: $uri"
 }
 
-[ $# -ge 1 ] || usage 1
+[[ $# -ge 1 ]] || usage 1
 sub="$1"
 shift
 case "$sub" in

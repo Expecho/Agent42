@@ -42,7 +42,7 @@ usage() {
   exit "${1:-0}"
 }
 
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
     --base-url)  BASE_URL="${2:?--base-url needs a value}"; shift 2 ;;
     --cookie)    COOKIE="${2:?--cookie needs a value}"; shift 2 ;;
@@ -59,7 +59,7 @@ BASE_URL="${BASE_URL%/}"
 
 case "$SKIP" in ''|*[!0-9]*) echo "--skip must be a non-negative integer" >&2; exit 2 ;; esac
 
-if [ -z "$COOKIE" ]; then
+if [[ -z "$COOKIE" ]]; then
   echo "No auth cookie. Set AGENT42_AUTH_COOKIE or pass --cookie." >&2
   echo "DevTools -> Application -> Cookies -> AppServiceAuthSession (copy the value)." >&2
   exit 2
@@ -124,7 +124,7 @@ if ! request GET "$BASE_URL/api/search?q=preflight"; then
   exit 1
 fi
 
-if [ "$HTTP_CODE" != "200" ]; then
+if [[ "$HTTP_CODE" != "200" ]]; then
   echo "Preflight failed with HTTP $HTTP_CODE" >&2
   explain_failure
   exit 1
@@ -132,7 +132,7 @@ fi
 
 echo "           OK (HTTP 200, authenticated, search index reachable)"
 
-if [ "$DRY_RUN" -eq 1 ]; then
+if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "Dry run — stopping before any write. Re-run without --dry-run to backfill."
   exit 0
 fi
@@ -152,14 +152,14 @@ while :; do
   # Retry in place, never skipping ahead: the operation is idempotent, so repeating a batch costs
   # duplicate upserts, while advancing past a failed one leaves a silent hole in the corpus —
   # precisely the invisible gap the backfill exists to close.
-  while [ "$attempt" -le "$MAX_RETRIES" ]; do
-    if request POST "$BASE_URL/api/search/reindex?skip=$SKIP" && [ "$HTTP_CODE" = "200" ]; then
+  while [[ "$attempt" -le "$MAX_RETRIES" ]]; do
+    if request POST "$BASE_URL/api/search/reindex?skip=$SKIP" && [[ "$HTTP_CODE" = "200" ]]; then
       ok=1
       break
     fi
 
-    if [ "$HTTP_CODE" = "302" ] || [ "$HTTP_CODE" = "401" ] || [ "$HTTP_CODE" = "403" ] ||
-       [ "$HTTP_CODE" = "409" ] || [ "$HTTP_CODE" = "404" ]; then
+    if [[ "$HTTP_CODE" = "302" ]] || [[ "$HTTP_CODE" = "401" ]] || [[ "$HTTP_CODE" = "403" ]] ||
+       [[ "$HTTP_CODE" = "409" ]] || [[ "$HTTP_CODE" = "404" ]]; then
       break  # not transient — retrying cannot help
     fi
 
@@ -168,7 +168,7 @@ while :; do
     attempt=$((attempt + 1))
   done
 
-  if [ "$ok" -ne 1 ]; then
+  if [[ "$ok" -ne 1 ]]; then
     echo "Batch $batch_number failed at skip=$SKIP (HTTP ${HTTP_CODE:-error})." >&2
     explain_failure
     echo "Resume once fixed with: --skip $SKIP" >&2
@@ -195,11 +195,11 @@ while :; do
   # and assuming 25 would step past conversations that were never indexed.
   SKIP=$((SKIP + conversations))
 
-  [ "$more" = "true" ] || break
+  [[ "$more" = "true" ]] || break
 
   # `more` is computed from the batch length, so a zero-length batch with more=true cannot happen —
   # but it would loop forever if it ever did, and a backfill is not the place to find out.
-  if [ "$conversations" -eq 0 ]; then
+  if [[ "$conversations" -eq 0 ]]; then
     echo "Server reported more work but returned no conversations; stopping at skip=$SKIP." >&2
     exit 1
   fi
