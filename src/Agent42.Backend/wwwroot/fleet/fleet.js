@@ -1069,7 +1069,7 @@
   function yamlTools(yaml) {
     const i = (yaml || "").search(/^tools:/m);
     if (i < 0) return [];
-    return [...yaml.slice(i).matchAll(/^\s+(?:-\s+)?name:\s*(\S+)/gm)].map(m => m[1]);
+    return [...yaml.slice(i).matchAll(/^[ 	]+(?:-[ 	]+)?name:[ 	]*(\S+)/gm)].map(m => m[1]);
   }
 
   function renderPlan(team, a, plan) {

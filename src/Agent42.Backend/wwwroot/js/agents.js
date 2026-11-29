@@ -266,8 +266,17 @@ async function renderEmailAddress(agent) {
 // Mirrors PlainEmailName.Slugify on the server, which stays the authority: lowercase, no diacritics, runs of anything
 // else become one "-", trimmed, 40 characters.
 export function plainSlug(name) {
-  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/g, "");
+  const dashed = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return trimDashes(trimDashes(dashed).slice(0, 40));
+}
+
+// Plain loops, not /^-+|-+$/: a regex with an unanchored run backtracks quadratically on a long string of dashes.
+function trimDashes(s) {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === "-") start++;
+  while (end > start && s[end - 1] === "-") end--;
+  return s.slice(start, end);
 }
 
 function updatePlainHint(config, perChatOnly) {

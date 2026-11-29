@@ -5,6 +5,9 @@
 (function () {
   "use strict";
 
+  // Punctuation a link must not swallow at its end. Trimmed with a loop, not /[...]+$/, which backtracks quadratically.
+  const TRAILING_PUNCTUATION = ".,;:!?)]}'\"";
+
   const thread = document.getElementById("thread");
   const stateEl = document.getElementById("viewerState");
   const head = document.getElementById("viewerHead");
@@ -37,9 +40,10 @@
     for (let match; (match = urlPattern.exec(text)) !== null; ) {
       html += escapeHtml(text.slice(lastIndex, match.index));
       let url = match[0];
-      const trailing = url.match(/[.,;:!?)\]}'"]+$/);
-      const tail = trailing ? trailing[0] : "";
-      if (tail) url = url.slice(0, -tail.length);
+      let cut = url.length;
+      while (cut > 0 && TRAILING_PUNCTUATION.includes(url[cut - 1])) cut--;
+      const tail = url.slice(cut);
+      url = url.slice(0, cut);
       const safeUrl = escapeHtml(url);
       html += `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer nofollow">${safeUrl}</a>`;
       html += escapeHtml(tail);

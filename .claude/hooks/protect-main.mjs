@@ -13,7 +13,7 @@ const FALLBACK = ["main", "master", "develop"];
 function protectedBranches() {
   try {
     const yaml = readFileSync(join(ROOT, ".agentic", "quality-gates.yaml"), "utf8");
-    const m = yaml.match(/^\s*protected:\s*\[([^\]]*)\]/m);
+    const m = yaml.match(/^[ 	]*protected:[ 	]*\[([^\]]*)\]/m);
     if (m) {
       const list = m[1]
         .split(",")

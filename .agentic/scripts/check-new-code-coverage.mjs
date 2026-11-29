@@ -21,7 +21,7 @@ const base = process.argv[2] || process.env.BASE_BRANCH || "origin/main";
 
 // ---- threshold: read from the gate file, never hardcoded (hard rule 3) ----
 const gates = readFileSync(join(root, ".agentic/quality-gates.yaml"), "utf8");
-const thresholdMatch = gates.match(/^\s*coverage_new_code_pct_min:\s*(\d+(?:\.\d+)?)/m);
+const thresholdMatch = gates.match(/^[ 	]*coverage_new_code_pct_min:[ 	]*(\d+(?:\.\d+)?)/m);
 if (!thresholdMatch) {
   console.error("coverage_new_code_pct_min is not defined in .agentic/quality-gates.yaml — nothing to enforce.");
   process.exit(1);
