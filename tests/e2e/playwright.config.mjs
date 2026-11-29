@@ -12,7 +12,7 @@ const only = process.env.E2E_PROJECT; // "devhost" | "selfhost": start just that
 
 export default defineConfig({
   testDir: ".",
-  testMatch: /.*\.spec\.mjs/,
+  testMatch: /\.spec\.mjs$/,
   fullyParallel: false,
   workers: 1,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
