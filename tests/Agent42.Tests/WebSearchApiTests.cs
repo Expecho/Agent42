@@ -44,7 +44,7 @@ public sealed class WebSearchApiTests(SharedApiFixture fixture) : SharedClusterT
 
         Assert.False(view.GetProperty("saved").GetBoolean());
         Assert.True(view.GetProperty("hostedClaude").GetBoolean());
-        Assert.Equal(["tavily", "firecrawl", "searxng"], view.GetProperty("order").EnumerateArray().Select(p => p.GetProperty("provider").GetString()));
+        Assert.Equal(["tavily", "firecrawl", "exa", "searxng"], view.GetProperty("order").EnumerateArray().Select(p => p.GetProperty("provider").GetString()));
         Assert.False(Provider(view, "tavily").GetProperty("active").GetBoolean()); // no key
         Assert.True(Provider(view, "searxng").GetProperty("active").GetBoolean());
     }
@@ -64,6 +64,24 @@ public sealed class WebSearchApiTests(SharedApiFixture fixture) : SharedClusterT
         Assert.True(tavily.GetProperty("hasKey").GetBoolean());
         Assert.True(tavily.GetProperty("active").GetBoolean());
         Assert.False(tavily.TryGetProperty("apiKey", out _));
+    }
+
+    [Fact]
+    public async Task AnExaKey_IsStoredAsCiphertext_AndTheViewOnlyReportsHasKey()
+    {
+        const string user = "ws-exa-user";
+        var put = await Client.SendAsync(Request(HttpMethod.Put, "/api/web-search/keys/exa", user, new { apiKey = "exa-plain" }));
+        put.EnsureSuccessStatusCode();
+
+        var stored = await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user).GetAsync();
+        Assert.NotNull(stored.ExaKeyCiphertext);
+        Assert.DoesNotContain("exa-plain", stored.ExaKeyCiphertext);
+        Assert.Null(stored.TavilyKeyCiphertext);
+
+        var view = await GetAsync(user);
+        Assert.True(Provider(view, "exa").GetProperty("hasKey").GetBoolean());
+        Assert.True(Provider(view, "exa").GetProperty("active").GetBoolean());
+        Assert.DoesNotContain("exa-plain", view.ToString());
     }
 
     [Fact]
@@ -131,7 +149,7 @@ public sealed class WebSearchApiTests(SharedApiFixture fixture) : SharedClusterT
         var view = await GetAsync(user);
         Assert.True(view.GetProperty("saved").GetBoolean());
         Assert.False(view.GetProperty("hostedClaude").GetBoolean());
-        Assert.Equal(["searxng", "firecrawl", "tavily"], view.GetProperty("order").EnumerateArray().Select(p => p.GetProperty("provider").GetString()));
+        Assert.Equal(["searxng", "firecrawl", "tavily", "exa"], view.GetProperty("order").EnumerateArray().Select(p => p.GetProperty("provider").GetString()));
     }
 
     [Fact]

@@ -45,13 +45,25 @@ internal static class WebSearchProviderSupport
     internal static string KeyIdentity(string name, string apiKey) =>
         $"{name}|{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(apiKey)))[..12]}";
 
-    public static HttpRequestMessage Post(string path, string apiKey, string json)
+    /// <summary>The header a vendor that does not use a bearer token takes its key in (Exa).</summary>
+    public const string ApiKeyHeader = "x-api-key";
+
+    /// <summary>A JSON POST carrying the key as a bearer token, or in <paramref name="keyHeader"/> when the vendor wants that.</summary>
+    public static HttpRequestMessage Post(string path, string apiKey, string json, string? keyHeader = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        if (keyHeader is null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
+        else
+        {
+            request.Headers.Add(keyHeader, apiKey);
+        }
+
         return request;
     }
 

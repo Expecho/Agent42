@@ -58,7 +58,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
             Config(order: [("firecrawl", true), ("bing", true), ("FIRECRAWL", false), ("searxng", true)], tavily: "t", firecrawl: "f"),
             Operator());
 
-        Assert.Equal(["firecrawl", "searxng", "tavily"], plan.Entries.Select(e => e.Provider));
+        Assert.Equal(["firecrawl", "searxng", "tavily", "exa"], plan.Entries.Select(e => e.Provider));
         Assert.Equal(["firecrawl", "searxng", "tavily"], plan.ActiveOrder);
     }
 

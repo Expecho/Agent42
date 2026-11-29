@@ -14,7 +14,7 @@ namespace Agent42.Backend;
 public static class WebSearchChainRegistration
 {
     /// <summary>The chain order when <c>WebSearch:Providers</c> is blank.</summary>
-    public const string DefaultOrder = "tavily,firecrawl,searxng";
+    public const string DefaultOrder = "tavily,firecrawl,exa,searxng";
 
     // A client allows slightly longer than the chain's per-attempt cap, so the chain's own timer decides.
     private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(6);
@@ -26,7 +26,7 @@ public static class WebSearchChainRegistration
     /// </summary>
     public static IReadOnlyList<string> ParseOrder(string? raw, out IReadOnlyList<string> unknown)
     {
-        var known = new[] { TavilyWebSearch.Provider, FirecrawlWebSearch.Provider };
+        var known = new[] { TavilyWebSearch.Provider, FirecrawlWebSearch.Provider, ExaWebSearch.Provider };
         var order = new List<string>();
         var bad = new List<string>();
         var names = (string.IsNullOrWhiteSpace(raw) ? DefaultOrder : raw)
@@ -107,14 +107,19 @@ public static class WebSearchChainRegistration
             }
             else if (keyFor(name) is { Key: { } key, PerUser: var perUser })
             {
-                providers.Add(name == TavilyWebSearch.Provider
-                    ? new TavilyWebSearch(factory.CreateClient(TavilyWebSearch.HttpClientName), key, perUser)
-                    : new FirecrawlWebSearch(factory.CreateClient(FirecrawlWebSearch.HttpClientName), key, perUser));
+                providers.Add(Create(name, key, perUser, factory));
             }
         }
 
         return providers;
     }
+
+    private static IWebSearchProvider Create(string name, string key, bool perUser, IHttpClientFactory factory) => name switch
+    {
+        TavilyWebSearch.Provider => new TavilyWebSearch(factory.CreateClient(TavilyWebSearch.HttpClientName), key, perUser),
+        ExaWebSearch.Provider => new ExaWebSearch(factory.CreateClient(ExaWebSearch.HttpClientName), key, perUser),
+        _ => new FirecrawlWebSearch(factory.CreateClient(FirecrawlWebSearch.HttpClientName), key, perUser),
+    };
 
     // Both vendor clients are registered unconditionally now (a user can bring a key the operator never set), each with the
     // resilience pipeline AddServiceDefaults applies to every other client removed: retries would multiply the stall on the
@@ -127,6 +132,7 @@ public static class WebSearchChainRegistration
         {
             (TavilyWebSearch.HttpClientName, "https://api.tavily.com/"),
             (FirecrawlWebSearch.HttpClientName, "https://api.firecrawl.dev/"),
+            (ExaWebSearch.HttpClientName, "https://api.exa.ai/"),
         })
         {
             services.AddHttpClient(clientName, http =>

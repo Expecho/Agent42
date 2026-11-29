@@ -80,6 +80,10 @@ public static partial class ConfigHealth
             present: "configured — Firecrawl is in the chain (queries go to Firecrawl)",
             missing: "not set — Firecrawl is not used",
             missingStatus: Warning));
+        checks.Add(PresenceCheck(GroupWebSearch, "WebSearch:Exa:ApiKey", config["WebSearch:Exa:ApiKey"],
+            present: "configured — Exa is in the chain (queries go to Exa)",
+            missing: "not set — Exa is not used",
+            missingStatus: Warning));
         // Free: reads the in-memory cooldown snapshot and calls no vendor, because a live probe would burn credits.
         checks.Add(NotProbed(GroupWebSearch, ProbeWebSearchChain, "Web search chain state", billable: false));
 
