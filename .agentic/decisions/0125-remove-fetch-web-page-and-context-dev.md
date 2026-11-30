@@ -6,9 +6,13 @@ tags: [web-search, tools, egress, security, context-dev, ssrf, no-migration]
 supersedes: [0027]
 extends: []
 amends: [0011, 0066, 0067, 0097, 0029, 0077]
+amended_by: [0160]
 ---
 
 # Remove `fetch_web_page` and the context.dev dependency, with no replacement
+
+> **Amended by [ADR 0160](0160-read-web-page-via-search-vendors.md) (2026-11-30).** Page reading is back as `read_web_page`, but through the keyed search vendors (Tavily/Firecrawl/Exa), not context.dev and not an in-container fetch. `read_web_document` still rejects HTML and there is still no HTML→text pass.
+
 
 ## Context
 `fetch_web_page` (ADR 0027) read ordinary web pages through the paid context.dev scrape API. ADR 0066 already

@@ -21,8 +21,18 @@ Ask something that needs fresh information, such as "what's the weather forecast
 ## Limits
 
 - It returns a handful of results (up to five), as snippets only.
-- It does **not** open ordinary web pages. If a snippet isn't enough, the assistant says so and asks you to paste the text.
-- Documents are the exception. With **Read web documents** switched on, the assistant can read a PDF, Office or text file, but only from a link that came back in a search result or that you pasted yourself. See [Document Q&A](document-qa.md).
+- Ordinary web pages are read only through `read_web_page` (below), and only when you have a Tavily, Firecrawl or Exa key (yours or the operator's). Without one, if a snippet isn't enough, the assistant says so and asks you to paste the text.
+- Documents are a separate path. With **Read web documents** switched on, the assistant can read a PDF, Office or text file, but only from a link that came back in a search result or that you pasted yourself. See [Document Q&A](document-qa.md).
+
+## Reading a page (`read_web_page`)
+
+With a Tavily, Firecrawl or Exa key active (ADR 0160), the assistant can read one ordinary web page in full. The vendor fetches and cleans the page, so Agent 42's own server never opens the address. It follows the **web_search** tool: no separate switch, and it is hidden when only the built-in service is available. It tries your providers in your order, skips one that is out of credits (the same skip list as search) and tries the next. Each read costs about one credit at Firecrawl, one credit per five pages at Tavily, and roughly $1 per 1,000 pages at Exa.
+
+- Only an **exact URL** from a search result in this conversation, one you typed, or one an opted-in MCP server handed over as a link. Links found inside page text are never followed.
+- The text is cut at 8 KB and is treated as untrusted data.
+- **The vendor receives the address of every page read**, in addition to your search queries.
+- Fleet tasks get it too, limited to that task's own search results and the URLs in its request. Copilot chats do not (they have their own URL tools).
+- Incognito chats may use it; nothing is stored beyond the chat.
 
 ## When results look empty
 

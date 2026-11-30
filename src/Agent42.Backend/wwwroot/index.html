@@ -770,12 +770,12 @@
             </div>
             <div class="agent-form__panel" role="tabpanel" id="panelWebSearch" aria-labelledby="tabWebSearch" hidden>
               <h3 class="prefs__panel-title">Web search</h3>
-              <p class="prefs__panel-desc">Choose which search services your agents use for <code>web_search</code>, in what order, and with your own API keys. The first one that answers wins; the next is tried when one fails.</p>
+              <p class="prefs__panel-desc">Choose which search services your agents use for <code>web_search</code> and <code>read_web_page</code>, in what order, and with your own API keys. The first one that answers wins; the next is tried when one fails.</p>
               <section class="agent-form__section">
                 <span class="agent-form__label">// providers, first to last</span>
                 <ul class="providers__list" id="webSearchList"></ul>
                 <p class="agent-form__note" id="webSearchStatus" hidden></p>
-                <p class="agent-form__note">Changes save as you make them. A provider with no key is skipped. SearXNG needs no key and can only be switched off while another enabled provider has one. Until you change something, the server's own configuration applies. Your queries go to the provider that answers, under your account with it.</p>
+                <p class="agent-form__note">Changes save as you make them. A provider with no key is skipped. SearXNG needs no key and can only be switched off while another enabled provider has one. Until you change something, the server's own configuration applies. Your queries, and the addresses of pages your agents read with <code>read_web_page</code>, go to the provider that answers, under your account with it.</p>
               </section>
               <section class="agent-form__section">
                 <label class="agent-form__field agent-form__field--check">

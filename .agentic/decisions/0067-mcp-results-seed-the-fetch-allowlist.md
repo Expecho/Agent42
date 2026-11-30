@@ -6,10 +6,12 @@ tags: [mcp, web, tools, security, prompt-injection, allowlist, no-migration]
 supersedes: []
 extends: [0024, 0026]
 amends: [0011, 0066]
-amended_by: [0125, 0150]
+amended_by: [0125, 0150, 0160]
 ---
 
 # MCP tool results may seed the conversation's fetchable-URL allowlist (per-server opt-in)
+
+> **Amended by [ADR 0160](0160-read-web-page-via-search-vendors.md) (2026-11-30).** The seeded allowlist now also feeds `read_web_page`.
 
 > **Amended by [ADR 0125](0125-remove-fetch-web-page-and-context-dev.md) (2026-11-14).** The seeded allowlist now feeds `read_web_document` only, because `fetch_web_page` no longer exists.
 

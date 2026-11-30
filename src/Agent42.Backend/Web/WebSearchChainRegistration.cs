@@ -19,6 +19,9 @@ public static class WebSearchChainRegistration
     // A client allows slightly longer than the chain's per-attempt cap, so the chain's own timer decides.
     private static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(6);
 
+    // Page reading (ADR 0160): a vendor scrape can render JS, so it is given far longer than a search.
+    private static readonly TimeSpan PageClientTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// The effective order from <c>WebSearch:Providers</c> (comma-separated, so it works as an env var). Blank means the
     /// default. An unknown name is dropped and returned in <paramref name="unknown"/> (a typo must not take the app
@@ -86,6 +89,19 @@ public static class WebSearchChainRegistration
             return new FallbackWebSearch(providers, sp.GetRequiredService<WebSearchCooldowns>(), logger);
         });
 
+        // The operator's page reader (ADR 0160): registered only with an operator key, so no key means no reader (null).
+        if (operatorConfig.Keys.Count > 0)
+        {
+            services.AddSingleton<IWebPageReader>(sp =>
+            {
+                var readers = CreatePageReaders(
+                    operatorConfig.Order, name => (operatorConfig.Keys.GetValueOrDefault(name), false),
+                    sp.GetRequiredService<IHttpClientFactory>());
+                return new FallbackWebPageReader(
+                    readers, sp.GetRequiredService<WebSearchCooldowns>(), sp.GetRequiredService<ILogger<FallbackWebPageReader>>());
+            });
+        }
+
         // The per-user resolver (ADR 0157). Registered before AddAgent42Silo(), whose default would hand out the singleton.
         services.AddSingleton<IUserWebSearchResolver, UserWebSearchResolver>();
     }
@@ -114,6 +130,32 @@ public static class WebSearchChainRegistration
         return providers;
     }
 
+    /// <summary>
+    /// The page readers of one chain (ADR 0160), in <paramref name="order"/>: only keyed providers that have a key (SearXNG has no
+    /// page reader). Same key and bench identity rules as <see cref="CreateProviders"/>.
+    /// </summary>
+    internal static List<KeyedWebPageReader> CreatePageReaders(
+        IEnumerable<string> order, Func<string, (string? Key, bool PerUser)> keyFor, IHttpClientFactory factory)
+    {
+        var readers = new List<KeyedWebPageReader>();
+        foreach (var name in order)
+        {
+            if (name != SearxngSearchProvider.Provider && keyFor(name) is { Key: { } key, PerUser: var perUser })
+            {
+                readers.Add(CreateReader(name, key, perUser, factory));
+            }
+        }
+
+        return readers;
+    }
+
+    private static KeyedWebPageReader CreateReader(string name, string key, bool perUser, IHttpClientFactory factory) => name switch
+    {
+        TavilyWebSearch.Provider => new TavilyWebPageReader(factory.CreateClient(TavilyWebPageReader.HttpClientName), key, perUser),
+        ExaWebSearch.Provider => new ExaWebPageReader(factory.CreateClient(ExaWebPageReader.HttpClientName), key, perUser),
+        _ => new FirecrawlWebPageReader(factory.CreateClient(FirecrawlWebPageReader.HttpClientName), key, perUser),
+    };
+
     private static IWebSearchProvider Create(string name, string key, bool perUser, IHttpClientFactory factory) => name switch
     {
         TavilyWebSearch.Provider => new TavilyWebSearch(factory.CreateClient(TavilyWebSearch.HttpClientName), key, perUser),
@@ -139,6 +181,23 @@ public static class WebSearchChainRegistration
             {
                 http.BaseAddress = new Uri(baseAddress);
                 http.Timeout = ClientTimeout;
+            })
+                .RemoveAllResilienceHandlers();
+        }
+
+        // Page reading (ADR 0160) gets its own clients: a scrape is slower than a search, so a longer timeout, and the same
+        // base addresses with the resilience pipeline removed (the chain is the retry).
+        foreach (var (clientName, baseAddress) in new[]
+        {
+            (TavilyWebPageReader.HttpClientName, "https://api.tavily.com/"),
+            (FirecrawlWebPageReader.HttpClientName, "https://api.firecrawl.dev/"),
+            (ExaWebPageReader.HttpClientName, "https://api.exa.ai/"),
+        })
+        {
+            services.AddHttpClient(clientName, http =>
+            {
+                http.BaseAddress = new Uri(baseAddress);
+                http.Timeout = PageClientTimeout;
             })
                 .RemoveAllResilienceHandlers();
         }

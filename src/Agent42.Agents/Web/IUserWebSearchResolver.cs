@@ -13,14 +13,20 @@ public interface IUserWebSearchResolver
 
     /// <summary>Whether the user allows Claude's hosted web search (ADR 0156/0157). Default true.</summary>
     Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>The user's page reader (ADR 0160), or null when none is configured. Resolved per call, like the search.</summary>
+    Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
 /// The default resolver, registered with <c>TryAdd</c> by <c>AddAgent42Silo()</c> (ADR 0105): everyone gets the singleton
 /// <see cref="IWebSearch"/>, so DevHost and test silos need no change. The Backend registers the real one first.
 /// </summary>
-public sealed class SingletonUserWebSearchResolver(IWebSearch webSearch) : IUserWebSearchResolver
+public sealed class SingletonUserWebSearchResolver(IWebSearch webSearch, IWebPageReader? pageReader = null) : IUserWebSearchResolver
 {
+    public Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(pageReader);
+
     public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult(webSearch);
 

@@ -345,6 +345,27 @@ public class ToolCatalogTests
     private static IEnumerable<string> BrowserToolNames
         => ClientToolLimits.ToolNames.Where(t => t != ClientToolLimits.GetCurrentLocation);
 
+    // ADR 0160 AC1: read_web_page has no key of its own; it follows web_search, so it is off when web_search is deselected.
+    [Fact]
+    public void ReadWebPage_MapsToWebSearchKey()
+    {
+        Assert.Equal(ToolCatalog.WebSearch, ToolCatalog.KeyFor(ToolCatalog.ReadWebPage));
+        Assert.True(ToolCatalog.IsToolEnabled(ToolCatalog.ReadWebPage, new HashSet<string> { ToolCatalog.WebSearch }));
+        Assert.False(ToolCatalog.IsToolEnabled(ToolCatalog.ReadWebPage, new HashSet<string> { ToolCatalog.Location }));
+        Assert.False(ToolCatalog.IsToolEnabled(ToolCatalog.ReadWebPage, new HashSet<string> { ToolCatalog.ReadWebDocument }));
+    }
+
+    [Fact]
+    public void AllSelectableToolKeys_Unchanged()
+    {
+        Assert.Equal(
+            [
+                "web_search", "location", "scheduling", "skills", "code_interpreter", "mcp", "memory", "read_web_document",
+                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet",
+            ],
+            ToolCatalog.AllSelectableToolKeys);
+    }
+
     // AC8 (ADR 0093) — get_current_location became a client tool but did NOT move to browser_tools: that would
     // turn location OFF for everyone who ever pressed Save (ADR 0021). It stays on its own key, ON for an older
     // saved selection that includes that key.
