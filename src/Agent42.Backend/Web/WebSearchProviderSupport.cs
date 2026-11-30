@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Agent42.Agents;
 
 namespace Agent42.Backend;
@@ -41,17 +42,70 @@ internal static class WebSearchProviderSupport
         return delta is { } wait && wait > TimeSpan.Zero ? wait : null;
     }
 
+    /// <summary>
+    /// The flow every keyed provider shares: send, classify a failure, parse, and map at most <paramref name="take"/> results.
+    /// <paramref name="items"/> picks the result array out of the response (null is schema drift, so the chain moves on; an
+    /// empty list is a real empty answer) and <paramref name="snippet"/> reads one item's snippet. A result without a url is skipped.
+    /// </summary>
+    public static async Task<IReadOnlyList<WebSearchResult>> SearchAsync(
+        HttpClient httpClient, HttpRequestMessage request, int[] exhaustedStatuses, int take,
+        Func<JsonElement, IReadOnlyList<JsonElement>?> items, Func<JsonElement, string?> snippet, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        ThrowIfFailed(response, exhaustedStatuses);
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        var results = items(json.RootElement) ?? throw new WebSearchProviderException(WebSearchFailureKind.Transient);
+
+        var mapped = new List<WebSearchResult>(take);
+        foreach (var result in results)
+        {
+            if (mapped.Count == take)
+            {
+                break;
+            }
+
+            if (Str(result, "url") is { } url && !string.IsNullOrWhiteSpace(url))
+            {
+                mapped.Add(new WebSearchResult(Str(result, "title") ?? url, url, Snippet(snippet(result))));
+            }
+        }
+
+        return mapped;
+    }
+
+    /// <summary>A string property, or null when it is absent or not a string.</summary>
+    public static string? Str(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>The elements of an array property, or null when it is absent or not an array.</summary>
+    public static IReadOnlyList<JsonElement>? ArrayProperty(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray()] : null;
+
     /// <summary>The per-key bench identity (ADR 0157): <c>name|</c> plus 12 hex of the key's SHA-256. The hash never leaves the process.</summary>
     internal static string KeyIdentity(string name, string apiKey) =>
         $"{name}|{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(apiKey)))[..12]}";
 
-    public static HttpRequestMessage Post(string path, string apiKey, string json)
+    /// <summary>The header a vendor that does not use a bearer token takes its key in (Exa).</summary>
+    public const string ApiKeyHeader = "x-api-key";
+
+    /// <summary>A JSON POST carrying the key as a bearer token, or in <paramref name="keyHeader"/> when the vendor wants that.</summary>
+    public static HttpRequestMessage Post(string path, string apiKey, string json, string? keyHeader = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        if (keyHeader is null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
+        else
+        {
+            request.Headers.Add(keyHeader, apiKey);
+        }
+
         return request;
     }
 

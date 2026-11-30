@@ -1,5 +1,5 @@
-/* Agent 42 — web search settings (ADR 0157). A per-user list in Preferences: the order and enable toggle of Tavily, Firecrawl
-   and SearXNG, each keyed provider's own write-only API key, and the Claude hosted-search switch.
+/* Agent 42 — web search settings (ADR 0157). A per-user list in Preferences: the order and enable toggle of Tavily, Firecrawl,
+   Exa and SearXNG, each keyed provider's own write-only API key, and the Claude hosted-search switch.
 
    Every change saves at once (a PUT of the whole order, or a key PUT/DELETE) and the response is the new view, so the screen
    always shows what the server holds. The key field is write-only: the server only says whether a key is set (and whether
@@ -7,7 +7,7 @@
 
 import { webSearchHostedInput, webSearchList, webSearchStatus } from "./dom.js";
 
-const labels = { tavily: "Tavily", firecrawl: "Firecrawl", searxng: "SearXNG" };
+const labels = { tavily: "Tavily", firecrawl: "Firecrawl", exa: "Exa", searxng: "SearXNG" };
 let view = null;
 
 export async function loadWebSearch() {

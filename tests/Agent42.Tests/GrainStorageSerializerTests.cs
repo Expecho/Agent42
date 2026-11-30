@@ -1101,7 +1101,7 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         {
             Config = new UserWebSearchConfig(
                 new List<WebSearchOrderEntry> { new("firecrawl", true), new("searxng", false) },
-                Version: 3, TavilyKeyCiphertext: "t-cipher", FirecrawlKeyCiphertext: null, HostedClaudeDisabled: true),
+                Version: 3, TavilyKeyCiphertext: "t-cipher", FirecrawlKeyCiphertext: null, HostedClaudeDisabled: true, ExaKeyCiphertext: "e-cipher"),
         };
 
         var restored = Serializer().Deserialize<UserWebSearchConfigState>(Serializer().Serialize(written));
