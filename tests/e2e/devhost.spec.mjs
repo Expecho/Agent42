@@ -175,5 +175,5 @@ test("Settings > Web search: reorder and a saved key persist across a reload", a
   await page.locator("#tabWebSearch").click();
   await expect(page.locator("#webSearchList .websearch-row").first()).toHaveAttribute("data-provider", "firecrawl");
   await expect(page.locator('#webSearchList [data-provider="tavily"]')).toContainText("using your key");
-  expect(await page.locator('#webSearchList input[type="password"]').evaluateAll((els) => els.map((e) => e.value))).toEqual(["", ""]);
+  expect(await page.locator('#webSearchList input[type="password"]').evaluateAll((els) => els.map((e) => e.value))).toEqual(["", "", ""]);
 });
