@@ -19,9 +19,10 @@ public sealed class UserWebSearchResolver(
     SearxngWebSearch searxng,
     IHttpClientFactory httpClients,
     IWebSearch operatorSearch,
-    ILogger<FallbackWebSearch> logger) : IUserWebSearchResolver
+    ILogger<FallbackWebSearch> logger,
+    IWebPageReader? operatorPageReader = null) : IUserWebSearchResolver
 {
-    private sealed record Resolved(int Version, IWebSearch Search, bool HostedClaude);
+    private sealed record Resolved(int Version, IWebSearch Search, bool HostedClaude, IWebPageReader? PageReader);
 
     private readonly ConcurrentDictionary<string, Resolved> _cache = new(StringComparer.Ordinal);
 
@@ -30,6 +31,9 @@ public sealed class UserWebSearchResolver(
 
     public async Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) =>
         (await GetAsync(userId)).HostedClaude;
+
+    public async Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default) =>
+        (await GetAsync(userId)).PageReader;
 
     private async Task<Resolved> GetAsync(string userId)
     {
@@ -49,7 +53,7 @@ public sealed class UserWebSearchResolver(
     {
         if (config.Version == 0)
         {
-            return new Resolved(0, operatorSearch, true);
+            return new Resolved(0, operatorSearch, true, operatorPageReader);
         }
 
         var plan = WebSearchPlan.Compute(config, operatorConfig, protector.Unprotect);
@@ -59,6 +63,9 @@ public sealed class UserWebSearchResolver(
         IWebSearch search = providers is [SearxngSearchProvider]
             ? searxng
             : new FallbackWebSearch(providers, cooldowns, logger);
-        return new Resolved(config.Version, search, plan.HostedClaude);
+        var readers = WebSearchChainRegistration.CreatePageReaders(
+            plan.ActiveOrder, name => (entries[name].Key, entries[name].KeyIsUsers), httpClients);
+        IWebPageReader? pageReader = readers.Count == 0 ? null : new FallbackWebPageReader(readers, cooldowns, logger);
+        return new Resolved(config.Version, search, plan.HostedClaude, pageReader);
     }
 }

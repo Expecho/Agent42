@@ -140,6 +140,7 @@ public sealed partial class FleetTaskService
                     PushCounter = task.Pushes,
                     DocumentTools = documentTools,
                     Workspace = workspace,
+                    RequestFromUser = record.OriginConversationId is null,
                     Models = factory,
                     ImageModels = await ImageModelsAsync(record.UserId, task.Budget.Token),
                 },

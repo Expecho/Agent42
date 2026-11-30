@@ -599,9 +599,11 @@ public sealed partial class FakeChatClient : IChatClient
             .ToList();
         var types = swapped is { Count: > 0 } ? $"[toolTypes:{string.Join(",", swapped)}] " : "";
         // ADR 0156: the hosted-web-search flag, echoed only when set so no other persisted echo grows.
-        return options?.AdditionalProperties?.ContainsKey(HostedWebSearchFlag.PropertyName) is true
+        types = options?.AdditionalProperties?.ContainsKey(HostedWebSearchFlag.PropertyName) is true
             ? types + "[hostedws] "
             : types;
+        // ADR 0160: the run's page-reader decision as the model call sees it, echoed only when true so no other echo grows.
+        return TurnContext.CurrentOrClosed.WebPageReaderAvailable ? types + "[pagereader] " : types;
     }
 
     // Surfaces how many messages in the request carry NO content parts at all, as an [emptymsg:N] marker.

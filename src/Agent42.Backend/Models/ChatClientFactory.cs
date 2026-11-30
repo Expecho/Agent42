@@ -289,6 +289,9 @@ public sealed partial class MultiProviderChatClientFactory : IChatClientFactory,
                     HostedWebSearchAvailability.IdentityOf(provider.Options.Kind, provider.Options.Endpoint, provider.Options.ApiKey),
                     _logger, _hostedWebSearch)
                 : inner)
+            // read_web_page hidden from the model for a run whose user has no page reader (ADR 0160), below the function layer.
+            // Always strips its flag; a request without the flag (the fleet) is untouched.
+            .Use(inner => new WebPageReaderGateChatClient(inner))
             // A model that refuses the summary request above (HTTP 400 on reasoning.summary) is retried once without it and
             // remembered. Inside OTel, so a span records the call that was finally made, not the refused one.
             .Use(inner => Provider.RequestsReasoning(provider.Options, model)

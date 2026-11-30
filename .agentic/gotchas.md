@@ -311,16 +311,18 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `.agentic/decisions/0140-per-agent-message-retention.md`
 - **Verified:** 2026-11-24
 
-### There is ONE web fetch path, `read_web_document`, and its SSRF guard is load-bearing
+### There is ONE in-container web fetch, `read_web_document`, and its SSRF guard is load-bearing
 
 - **Claim:** `fetch_web_page` and context.dev are gone (ADR 0125), so `read_web_document` (ADR 0066) is the only
-  model-invoked web fetch, and it dials the model-chosen URL **from our own container** — which holds the managed
+  model-invoked fetch **from our container**. `read_web_page` (ADR 0160) reads HTML pages again, but the Tavily/Firecrawl/Exa
+  vendor fetches them, so there is **no SSRF guard on that path because we never dial the URL** (the allowlist still applies).
+  `read_web_document` dials the model-chosen URL **from our own container** — which holds the managed
   identity Azure IMDS mints Cosmos/Storage/OpenAI tokens for. `PrivateAddressGuard` is therefore installed at
   **connect** time on that client's primary handler, so it sees the address actually dialled and covers every
   redirect hop. **A guard that is built, tested and never wired is how this ships green**, so `WebDocumentToolTests`
   asserts the wiring over `Program.cs` source text; class-level tests cannot see the composition root. It still
-  rejects `text/html`: web pages can't be read in full, and **do not "fix" that by adding an HTML→text pass** (the
-  user rejected it, ADR 0125).
+  rejects `text/html`: **do not "fix" that by adding an HTML→text pass** (the user rejected it, ADR 0125); HTML goes to
+  `read_web_page`.
   - The **whole-URL allowlist** (`AgentGrainState.FetchableUrls`, below) is a *different* control — exfiltration,
     not SSRF — and guards `read_web_document`. **Do not read it as "the bytes always come from the allowlisted
     URL"**: `AllowAutoRedirect` is on (5 hops, each one address-guarded), so they may come from a host the
@@ -338,8 +340,8 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   registration), `tests/Agent42.Tests/WebRegistrationTests.cs`
   (`TheDocumentClient_RefusesALoopbackAddress_AtConnectTime`),
   `.agentic/decisions/0066-in-container-document-fetch-for-rag.md`,
-  `.agentic/decisions/0125-remove-fetch-web-page-and-context-dev.md`
-- **Verified:** 2026-11-24
+  `.agentic/decisions/0125-remove-fetch-web-page-and-context-dev.md`, `.agentic/decisions/0160-read-web-page-via-search-vendors.md`
+- **Verified:** 2026-11-30
 
 ### Seeding URLs from an MCP result: harvest in the GRAIN, and the model is told not to on four surfaces
 
@@ -5252,3 +5254,22 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Evidence:** `src/Agent42.Backend/Fleet/FleetTaskNotifier.cs`, `src/Agent42.Backend/Fleet/FleetBudget.cs` (`UserStopReason`),
   `tests/Agent42.Tests/FleetTaskNotifierTests.cs`, `tests/Agent42.Tests/FleetTaskServiceTests.cs` (`Stopped_ByPlanDecline_DoesNotPush`)
 - **Verified:** 2026-11-28
+
+### `read_web_page` (ADR 0160): hidden per request below FICC, shared bench, unreadable is not a failure, Copilot drops it, fleet gates at build
+
+- **Claim:** (a) The tool is registered on every grain agent; `WebPageReaderGateChatClient` (below function invocation in `ChatClientFactory`,
+  next to the hosted-search client) removes it per request when `ChatOptions.AdditionalProperties[WebPageReaderFlag]` is set and
+  `TurnContext.WebPageReaderAvailable` is false. The grain sets availability at **three** run-start sites (`ChatAsync`,
+  `RunBackgroundTurnAsync`, `ReceiveReminder`), failing closed. A new `TurnContext.For*` site that skips
+  `ApplyWebPageReaderAvailabilityAsync` hides the tool. Test silos bypass the pipeline, so only the gate unit tests prove removal.
+  (b) A reader's `BenchKey` must equal the search provider's for the same key (shared `WebSearchCooldowns`);
+  `FallbackWebPageReaderTests` pins it. (c) Two exception types: `WebSearchProviderException` (key/credits/rate/5xx) benches;
+  `WebPageReadException(Unreadable)` (vendor answered 2xx but could not read this page, also HTTP 400/408) moves on **without**
+  benching. (d) `CopilotFunctions` drops `read_web_page` by name, like `read_web_document`. (e) Fleet decides at
+  `FleetToolCatalog.BuildAsync` (one resolver read, per-task snapshot); the fleet web tools sit **outside** `Usable`, because
+  reserving a name inside `Usable` also skips our own tool. The request-text URL matcher is `UserTextUrls.Extract`; do not copy it.
+  (f) The operator `IWebPageReader` is only registered when an operator key exists, so no key means a null reader and a hidden tool.
+- **Evidence:** `src/Agent42.Backend/Models/WebPageReaderGateChatClient.cs`, `src/Agent42.Agents/Web/AgentGrain.WebPageReader.cs`,
+  `src/Agent42.Backend/Web/FallbackWebPageReader.cs`, `src/Agent42.Backend/Fleet/FleetToolCatalog.cs`,
+  `tests/Agent42.Tests/WebPageReaderGateTests.cs`, `tests/Agent42.Tests/FallbackWebPageReaderTests.cs`
+- **Verified:** 2026-11-30

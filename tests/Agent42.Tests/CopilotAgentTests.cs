@@ -169,6 +169,17 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         Assert.DoesNotContain("get_current_location", narrow);
     }
 
+    // ADR 0160 AC3e: read_web_page is dropped by name for a Copilot chat (it has its own URL tools), even with every key on.
+    [Fact]
+    public async Task CopilotTools_ExcludeReadWebPage()
+    {
+        await CopilotChatAsync("copilot-no-read-page", tools: ToolCatalog.AllSelectableToolKeys);
+
+        var names = LastRequest("copilot-no-read-page").Tools.Select(t => t.Name).ToList();
+        Assert.Contains("web_search", names);
+        Assert.DoesNotContain(ToolCatalog.ReadWebPage, names);
+    }
+
     // ADR 0089 AC9: a Copilot chat never gets the client tools or update_shared_state, even with every key selected:
     // they route through the grain's own run, which Copilot's RPC thread is not part of.
     [Fact]

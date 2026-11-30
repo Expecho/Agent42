@@ -490,6 +490,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         turn.SetAppsSupported(broker?.Supports(ClientToolLimits.McpApp) == true);
         turn.SetAppContext(appContext);
         turn.SetHostedWebSearchAllowed(interactive && await HostedWebSearchAllowedAsync());
+        await ApplyWebPageReaderAvailabilityAsync(turn);
 
         try
         {
@@ -561,6 +562,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // drained chat core, then the away push, then the chat-app delivery. One body, so the two can't drift apart.
     private async Task RunBackgroundTurnAsync(string message, IReadOnlyList<AttachmentRef>? attachments, TurnContext turn)
     {
+        await ApplyWebPageReaderAvailabilityAsync(turn);
         try
         {
             // Reuse the full chat turn core by DRAINING it. ChatCoreAsync already does the no-model guard,
@@ -1752,6 +1754,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // A fired reminder always persists and nobody watches it, so its run is background (ADR 0106). A fresh
         // grain call starts with no current context, so it never inherits a chat turn's.
         var turn = TurnContext.ForBackground();
+        await ApplyWebPageReaderAvailabilityAsync(turn);
 
         // The second run site of the shared-state run count (ADR 0089); ChatCoreAsync is the first.
         _runsInFlight++;

@@ -153,8 +153,8 @@ public sealed class GuardedDocumentFetcher(HttpClient httpClient, TimeSpan? down
     // path uses, and the same reason: servers routinely send a generic type for .docx/.pptx/.xlsx/.md.
     //
     // text/html gets its OWN message rather than falling into the generic rejection below, because it is
-    // the common failure and not an edge case: a sign-in wall served for a .pdf URL. Telling the model to
-    // saying plainly that web pages can't be read in full here (ADR 0125) is the honest answer.
+    // the common failure and not an edge case: a sign-in wall served for a .pdf URL. Pointing the model at
+    // read_web_page when it has it (ADR 0160), else saying plainly that the page can't be read here, is the honest answer.
     private static string ResolveMediaType(Uri uri, HttpResponseMessage response)
     {
         var declared = response.Content.Headers.ContentType?.MediaType;
@@ -165,7 +165,7 @@ public sealed class GuardedDocumentFetcher(HttpClient httpClient, TimeSpan? down
         {
             throw new InvalidOperationException(
                 $"'{uri}' returned an HTML page, not a document. This tool reads PDF, Office and text " +
-                "documents; web pages can't be read in full here, so answer from the search snippets.");
+                "documents; use read_web_page for an ordinary page, when you have it, otherwise answer from the search snippets.");
         }
 
         if (!AllowedMediaTypes.Contains(resolved, StringComparer.OrdinalIgnoreCase))
