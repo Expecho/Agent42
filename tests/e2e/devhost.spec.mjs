@@ -159,7 +159,7 @@ test("Settings > Web search: reorder and a saved key persist across a reload", a
   await page.locator("#tabWebSearch").click();
 
   const rows = page.locator("#webSearchList .websearch-row");
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
   await expect(rows.first()).toHaveAttribute("data-provider", "tavily");
 
   await rows.first().getByRole("button", { name: "Move Tavily down" }).click();
