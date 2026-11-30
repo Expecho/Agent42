@@ -35,35 +35,8 @@ public sealed class ExaWebSearch(HttpClient httpClient, string apiKey, bool perU
         });
 
         using var request = WebSearchProviderSupport.Post("search", apiKey, body, WebSearchProviderSupport.ApiKeyHeader);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        WebSearchProviderSupport.ThrowIfFailed(response, 402);
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-        if (!json.RootElement.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
-        {
-            // A 2xx without the results container is schema drift, not an empty answer: fail so the chain moves on.
-            throw new WebSearchProviderException(WebSearchFailureKind.Transient);
-        }
-
-        var mapped = new List<WebSearchResult>(take);
-        foreach (var result in results.EnumerateArray())
-        {
-            if (mapped.Count == take)
-            {
-                break;
-            }
-
-            var url = Str(result, "url");
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                continue;
-            }
-
-            mapped.Add(new WebSearchResult(Str(result, "title") ?? url, url, WebSearchProviderSupport.Snippet(FirstHighlight(result))));
-        }
-
-        return mapped;
+        return await WebSearchProviderSupport.SearchAsync(
+            httpClient, request, [402], take, root => WebSearchProviderSupport.ArrayProperty(root, "results"), FirstHighlight, cancellationToken);
     }
 
     // Exa calls the snippet a "highlight": an array of passages from the page that match the query.
@@ -84,7 +57,4 @@ public sealed class ExaWebSearch(HttpClient httpClient, string apiKey, bool perU
 
         return null;
     }
-
-    private static string? Str(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }
