@@ -5273,3 +5273,27 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `src/Agent42.Backend/Web/FallbackWebPageReader.cs`, `src/Agent42.Backend/Fleet/FleetToolCatalog.cs`,
   `tests/Agent42.Tests/WebPageReaderGateTests.cs`, `tests/Agent42.Tests/FallbackWebPageReaderTests.cs`
 - **Verified:** 2026-11-30
+
+### Clock-time reminders (ADR 0161): re-register before the run, merge-only post-run write, heartbeat is free, zone frozen, 120-minute grace
+
+- **Claim:** (a) Orleans never replays a missed tick and always recurs, so a clock-time reminder is registered with `dueTime` = time to the
+  next occurrence and a 60-minute heartbeat `period`; the tick (`ClockOccurrenceShouldRunAsync`) is state-driven on `ReminderInfo.NextDueUtc`
+  and `_timeProvider` (never `TickStatus`) and runs **before** `PublishUsageApplication`. The heartbeat only ticks after an outage or a failed
+  handler (the handler re-registers with a new `StartAt` at every due tick). (b) A recurring reminder advances and persists **before** the run;
+  a one-shot stays registered until its turn succeeds. (c) The post-run write is `RecordReminderFiredAsync`, which re-reads the entry and merges
+  `TimesFired` only: writing `info with {...}` from the entry captured at the top of `RunReminderAsync` would overwrite the advanced
+  `NextDueUtc` and resurrect a removed one-shot. (d) The zone is frozen into `ReminderSchedule` at schedule time; read from the profile grain
+  **fresh** (the activation snapshot is stale). (e) An occurrence more than `SchedulingLimits.GraceMinutes` late, or with no model, is skipped:
+  recurring advances, a one-shot is dropped. (f) Tests make a reminder due with `Fixture.AdvanceClock` and a direct `ReceiveReminder` call, since
+  Orleans timers do not follow the shifted clock.
+- **Evidence:** `src/Agent42.Agents/Scheduling/AgentGrain.Scheduling.cs`, `src/Agent42.Agents/Scheduling/ReminderSchedule.cs`,
+  `src/Agent42.Agents/Scheduling/SchedulingLimits.cs`, `tests/Agent42.Tests/ClockTimeReminderTests.cs`, `tests/Agent42.Tests/ReminderScheduleTests.cs`
+- **Verified:** 2026-12-01
+
+### A file-based spike (`dotnet run app.cs`) defaults to native AOT, which breaks an Orleans silo
+
+- **Claim:** Add `#:property PublishAot=false` to a spike that hosts an Orleans silo. Without it the silo either hangs at "Joining" (Host) or throws
+  "Unable to create a generic service ... ValueType ... native AOT" (TestingHost).
+- **Evidence:** `.claude/skills/spike-dotnet/SKILL.md`, `.agentic/decisions/0161-clock-time-reminders.md`
+- **Verified:** 2026-12-01
+

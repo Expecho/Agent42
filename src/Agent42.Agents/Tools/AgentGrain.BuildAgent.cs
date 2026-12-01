@@ -237,17 +237,19 @@ public sealed partial class AgentGrain
         // The agent's tools. Each is bound to this grain instance, so a tool can reach
         // Orleans (grain factory, reminders, state) directly through `this`.
         var getDateTime = AIFunctionFactory.Create(
-            GetDate,
+            GetUserDateAsync,
             name: "get_date",
-            description: "Get the current date and time. Returns a string in the local timezone.");
+            description: "Get the current date and time. Returns a string in the user's own timezone when they have set one in Preferences, otherwise in the server's local timezone.");
 
         var schedulePrompt = AIFunctionFactory.Create(
             SchedulePromptAsync,
             name: "schedule_prompt",
             description: "Schedule a durable reminder for this conversation. When it fires, " +
-                "its 'prompt' is sent to you as a user message so you can act on it. It first " +
-                "fires after 'dueInMinutes' and then repeats every 'repeatEveryMinutes'. Orleans " +
-                "reminders fire at most once per minute, so both values must be at least 1.");
+                "its 'prompt' is sent to you as a user message so you can act on it. Two modes, never both. " +
+                "Relative: 'dueInMinutes' until the first firing, then every 'repeatEveryMinutes' (both at least 1). " +
+                "Clock time: 'at' is a local date and time (yyyy-MM-ddTHH:mm) in the user's own timezone, with an " +
+                "optional 'repeat' (once = a true one-shot, the default; daily; weekdays; weekly + 'daysOfWeek'; " +
+                "monthly) and 'every' N. Use get_date to resolve words like 'tomorrow'.");
 
         var cancelScheduledPrompt = AIFunctionFactory.Create(
             CancelScheduledPromptAsync,

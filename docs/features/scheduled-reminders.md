@@ -7,22 +7,33 @@ The assistant can schedule a prompt to run later, even when you're not watching.
 Switch on the **Scheduling** tool (see [Tool selection](tool-selection.md)), then ask in plain language:
 
 - "Remind me to stand up every 30 minutes."
-- "Check in on me every morning."
-- "Summarize this conversation in an hour."
+- "Every weekday at 07:30, summarize my calendar."
+- "Remind me tomorrow at 15:00 to call the dentist."
+- "On the 1st of every month, ask me for my timesheet."
 
 The assistant confirms when the reminder first fires and how often it repeats. Check that before you rely on it.
+
+## Clock times and your timezone
+
+A reminder can be due at a **clock time** in your own timezone, once or on a calendar: every day, every weekday (Mon-Fri), weekly on the days you name, or monthly, and "every 2 days / weeks / months". Daylight saving is handled, so 07:30 stays 07:30 where you are.
+
+Your timezone is a setting: **Settings > Preferences > Timezone**. Your browser fills it in the first time it is empty, and you can change it there or press "Use this device's timezone". If it isn't set, the assistant tells you and offers a relative reminder ("in 20 minutes") instead.
+
+- A reminder keeps the timezone it was created in. Changing your timezone later affects new reminders only.
+- A reminder without "repeat" is a true **one-time** reminder: it fires once and is removed.
+- The assistant's `get_date` answers in your timezone once it is set, so "tomorrow" means your tomorrow.
 
 ## When it fires
 
 The stored instruction is sent to the assistant as if you had written it, and the answer is added to the conversation. If you're away and have push notifications set up, you can get a notification. See [Push notifications](push-notifications.md).
 
-Reminders survive restarts, and each belongs to the conversation it was set in.
+Reminders survive restarts, and each belongs to the conversation it was set in. If the app was down when a clock-time reminder was due, it still runs when it is at most **two hours** late (it checks in about once an hour after coming back). A later occurrence is skipped: a repeating reminder moves on to its next time, a one-time reminder is dropped (only the server log records it).
 
 ## Limits
 
-- The shortest delay and the shortest repeat interval are **one minute**.
-- Reminders **always repeat**. There is no true one-time reminder. For a single reminder, the assistant picks a long interval and tells you it keeps repeating until cancelled, so ask it to cancel afterward.
+- A relative reminder's shortest delay and repeat interval are **one minute**, and it always repeats on that interval. For a single reminder, use a clock time.
 - A reminder runs without you, so it can't ask you questions or use your device location.
+- A repeating reminder can lose a single occurrence if the app crashes at the moment it fires.
 
 ## Change or cancel
 
