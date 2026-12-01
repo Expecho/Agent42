@@ -688,6 +688,22 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Null(serializer.Deserialize<UserProfileState>(legacy).Profile.Palette);
     }
 
+    // TimeZone is a trailing [Id(5)] on the positional UserProfile record (the clock-time scheduling ADR). A
+    // populated zone must survive the Cosmos JSON path, and a document written before it restores null.
+    [Fact]
+    public void Profile_TimeZone_RoundTripsOnTheCosmosJsonPath()
+    {
+        var serializer = Serializer();
+        var state = new UserProfileState { Profile = new UserProfile("nl-NL", "dark", null, null, "ocean", "Europe/Amsterdam") };
+
+        var restored = serializer.Deserialize<UserProfileState>(serializer.Serialize(state));
+        Assert.Equal("Europe/Amsterdam", restored.Profile.TimeZone);
+        Assert.Equal("ocean", restored.Profile.Palette);
+
+        var legacy = new BinaryData("""{"$type":"Agent42.Agents.UserProfileState","Profile":{"PreferredLanguage":"nl-NL","Theme":"dark","Palette":"ocean"}}""");
+        Assert.Null(serializer.Deserialize<UserProfileState>(legacy).Profile.TimeZone);
+    }
+
     // The pin flag (ADR 0045) appended a trailing [Id(5)] member to the POSITIONAL record ConversationInfo,
     // and every conversation-index document already in Cosmos was written without it. The mechanism at risk
     // is Newtonsoft constructor-binding a MISSING property onto a positional record — which only this path

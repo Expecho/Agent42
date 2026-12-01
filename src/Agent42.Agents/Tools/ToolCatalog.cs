@@ -295,7 +295,7 @@ public static class ToolCatalog
         new(Location, "Location", RequiresHostedTools: false,
             Description: "Shares your device location and street address with the model."),
         new(Scheduling, "Scheduling", RequiresHostedTools: false,
-            Description: "Lets a chat schedule a prompt to run later, on its own."),
+            Description: "Lets a chat schedule a prompt to run later, on its own: in N minutes, or at a clock time in your timezone, once or repeating."),
         new(CodeInterpreter, "Code interpreter", RequiresHostedTools: true,
             Description: "Runs Python in a hosted sandbox. Needs a Responses-API model."),
         // Skills is NOT here — skills surface as per-skill descriptors appended by GET /api/tools (ADR 0048),

@@ -37,7 +37,10 @@ public sealed record UserProfile(
     [property: Id(3)] bool? SuggestFollowUps = null,
     // Colour palette id (ThemePalettes, ADR 0129): an independent axis beside Theme. null = never chosen /
     // legacy profile = amber; the grain clamps unknown ids to amber on save.
-    [property: Id(4)] string? Palette = null)
+    [property: Id(4)] string? Palette = null,
+    // IANA timezone id ("Europe/Amsterdam"): the zone clock-time reminders are scheduled in. null = never set
+    // (legacy profile); the grain keeps the stored zone when an unknown id comes in.
+    [property: Id(5)] string? TimeZone = null)
 {
     /// <summary>
     /// The canonical default profile: no preferences set yet. Returns a fresh instance on
@@ -46,5 +49,5 @@ public sealed record UserProfile(
     /// mutation across every grain that started from it. <see cref="EnabledTools"/> defaults to
     /// null (all selectable tools) and <see cref="SuggestFollowUps"/> to null (suggestions ON).
     /// </summary>
-    public static UserProfile Empty => new("", "system", null, null, null);
+    public static UserProfile Empty => new("", "system", null, null, null, null);
 }

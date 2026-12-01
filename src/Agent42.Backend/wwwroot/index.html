@@ -559,6 +559,16 @@
 
               <section class="agent-form__section">
                 <label class="agent-form__field">
+                  <span class="agent-form__label">// timezone</span>
+                  <input class="agent-form__input" id="profileTimeZone" type="text" list="profileTimeZoneList" autocomplete="off" spellcheck="false" placeholder="Europe/Amsterdam" />
+                  <datalist id="profileTimeZoneList"></datalist>
+                </label>
+                <button type="button" class="agent-form__btn" id="profileTimeZoneDeviceBtn">Use this device's timezone</button>
+                <p class="agent-form__note">Reminders you schedule for a clock time ("every weekday at 07:30") use this zone. A reminder keeps the zone it was created in.</p>
+              </section>
+
+              <section class="agent-form__section">
+                <label class="agent-form__field">
                   <span class="agent-form__label">// theme</span>
                   <select class="agent-form__input agent-form__select" id="profileTheme">
                     <option value="system">System</option>

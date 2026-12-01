@@ -265,6 +265,14 @@ public sealed partial class FakeChatClient : IChatClient
         // fired reminder in flight while a test acts (ADR 0092's edit refusals).
         await AwaitStreamGateAsync(0, cancellationToken);
 
+        // The same marker as the streaming path, so a fired reminder's turn can be made to fail (a clock-time one-shot
+        // stays registered and is retried by the next heartbeat).
+        if (messages.LastOrDefault(m => m.Role == ChatRole.User)?.Text is { } lastText
+            && lastText.Contains(FaultingStreamMarker, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Scripted model failure.");
+        }
+
         var call = SelectToolCall(messages, options);
         var contents = call is not null
             ? new List<AIContent> { call }

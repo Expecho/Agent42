@@ -1733,6 +1733,29 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
 
     private static DateTime GetDate() => DateTime.Now;
 
+    // The model-facing get_date: the user's own local time and zone when a profile timezone is stored (read fresh, one
+    // cheap grain call), otherwise today's server DateTime.Now unchanged. Without it the model resolves "tomorrow"
+    // against server time and is wrong near midnight when it schedules a clock-time reminder.
+    private async Task<object> GetUserDateAsync()
+    {
+        var zoneId = (await GrainFactory.GetGrain<IUserProfileGrain>(_userId).GetAsync()).TimeZone;
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return GetDate();
+        }
+
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+            var local = TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow(), zone);
+            return $"{local:yyyy-MM-dd HH:mm:ss} {local:dddd} ({zoneId}, UTC{local:zzz})";
+        }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return GetDate();
+        }
+    }
+
     /// <summary>
     /// Called by the Orleans runtime when a scheduled reminder ticks. The reminder's
     /// prompt is sent to the agent as a user message; the resulting turn is persisted
@@ -1746,6 +1769,15 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         if (reminderName == RetentionLimits.SweepReminderName)
         {
             await SweepRetentionAsync();
+            return;
+        }
+
+        // A clock-time reminder's tick is state-driven: a heartbeat or duplicate tick before its due time must run
+        // nothing and publish no usage, so it is decided before PublishUsageApplication (like the retention dispatch).
+        if (_state.State.ScheduledPrompts.TryGetValue(reminderName, out var clock)
+            && clock.Schedule is not null
+            && !await ClockOccurrenceShouldRunAsync(reminderName, clock))
+        {
             return;
         }
 
@@ -1791,7 +1823,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         CompactToolPayloads();
         var pruned = ApplyRetention();
 
-        _state.State.ScheduledPrompts[reminderName] = info with { TimesFired = info.TimesFired + 1 };
+        // Merge-only: re-reads the entry (a clock-time tick already advanced NextDueUtc, and a one-shot is removed here).
+        await RecordReminderFiredAsync(reminderName);
 
         await WriteSessionAndIndexAsync(pruned);
 
