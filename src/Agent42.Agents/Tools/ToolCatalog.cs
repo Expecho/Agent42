@@ -291,7 +291,7 @@ public static class ToolCatalog
     public static IReadOnlyList<ToolDescriptor> Descriptors { get; } =
     [
         new(WebSearch, "Web search", RequiresHostedTools: false,
-            Description: "Searches the web through the SearXNG sidecar. With a Tavily, Firecrawl or Exa key it can also read a result page in full."),
+            Description: "Searches the web through the built-in SearXNG sidecar, or through your own Tavily, Firecrawl or Exa keys (Settings > Web search), which also let it read a result page in full. With a key set, queries go to that vendor."),
         new(Location, "Location", RequiresHostedTools: false,
             Description: "Shares your device location and street address with the model."),
         new(Scheduling, "Scheduling", RequiresHostedTools: false,
