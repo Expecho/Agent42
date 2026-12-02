@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Agent42.Agents;
@@ -46,7 +45,11 @@ public sealed class FoundryDecisionClient(
         timeout.CancelAfter(Timeout);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(BuildBody(settings.Deployment, state, options)) };
+            // A string body carries a Content-Length; JsonContent streams (chunked) and Foundry answers 400 no_content_length_header.
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(BuildBody(settings.Deployment, state, options)), System.Text.Encoding.UTF8, "application/json"),
+            };
             request.Headers.Add("api-key", settings.ApiKey);
             using var response = await http.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
