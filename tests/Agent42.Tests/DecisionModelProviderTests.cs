@@ -4,6 +4,7 @@ using Agent42.Backend;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agent42.Tests;
@@ -224,6 +225,33 @@ public class DecisionModelProviderTests
     {
         var handler = new StubHandler(_ => new HttpResponseMessage(status) { Content = new StringContent("""{"error":{"code":"x"}}""") });
         Assert.Null(await Client(handler).ChooseAsync("hello", Options));
+    }
+
+    [Fact]
+    public async Task Choose_NonSuccess_LogsTheResponseBody()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":{"message":"unknown model Decision-1.1"}}"""),
+        });
+        var logger = new CapturingLogger();
+        var client = new FoundryDecisionClient(
+            new HttpClient(handler), new DecisionProviderSettings("https://res.services.ai.azure.com", "k", "Decision-1.1"), logger);
+
+        Assert.Null(await client.ChooseAsync("hello", Options));
+        Assert.Contains("unknown model Decision-1.1", Assert.Single(logger.Messages));
+    }
+
+    private sealed class CapturingLogger : ILogger<FoundryDecisionClient>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Messages.Add(formatter(state, exception));
     }
 
     [Fact]
