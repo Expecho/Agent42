@@ -5297,3 +5297,8 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Evidence:** `.claude/skills/spike-dotnet/SKILL.md`, `.agentic/decisions/0161-clock-time-reminders.md`
 - **Verified:** 2026-12-01
 
+### The Copilot model directory's failure cache must carry the auth flag
+
+- **Claim:** `CopilotModelDirectory` caches a failed listing for `FailureTtl` as "no models". The "GitHub rejected the token" flag (`CopilotListing.AuthRejected`, which becomes `ModelCatalogResult.GitHubReconnect`) lives in that cached tuple; a cache that stores only the empty list makes the reconnect hint show on the first picker load and vanish on every one inside the next minute. Reuse `GitHubAuthFailureAgent.IsGitHubAuthFailure`, never a second matcher.
+- **Evidence:** `src/Agent42.Backend/Copilot/CopilotModelDirectory.cs`, `tests/Agent42.Tests/CopilotModelDiscoveryTests.cs` (`Directory_AuthFailure_FlagSurvivesFailureCache`), `.agentic/decisions/0108-github-copilot-provider.md`
+- **Verified:** 2026-12-03

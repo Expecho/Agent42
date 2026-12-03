@@ -1,7 +1,7 @@
 /* Agent 42 — model picker (ADR 0013/0018). Split out of app.js (ADR 0041). */
 
 import { input, modelSelect, noModelHint } from "./dom.js";
-import { syncDefaultModelSelect, syncEmbeddingModelSelect, syncSpeechModelSelect, syncTranscriptionModelSelect } from "./providers.js";
+import { syncDefaultModelSelect, syncEmbeddingModelSelect, syncGitHubReconnect, syncSpeechModelSelect, syncTranscriptionModelSelect } from "./providers.js";
 import { streaming } from "./send.js";
 
 // The reserved picker value for the Auto router (ADR 0137). It exists only on the wire and in the composer picker; the server
@@ -36,6 +36,7 @@ export async function loadModels({ pin = true } = {}) {
     syncEmbeddingModelSelect();
     syncSpeechModelSelect();
     syncTranscriptionModelSelect();
+    syncGitHubReconnect(); // GitHub rejected the Copilot token (`gitHubReconnect`): the provider row says to sign in again
   } catch { /* leave the picker disabled; chat still uses the server's default model */ }
 }
 
