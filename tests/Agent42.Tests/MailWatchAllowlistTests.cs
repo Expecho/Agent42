@@ -123,6 +123,23 @@ public class MailWatchAllowlistTests
     }
 
     [Fact]
+    public void MailWatchAllowlist_ChatClientDropsACallToAToolThatWasNotOffered()
+    {
+        var options = new ChatOptions { Tools = [new DraftOnlyTool(AIFunctionFactory.Create(() => "x", "draft_email"), allowed: true)] };
+        IList<AIContent> contents =
+        [
+            new TextContent("hi"),
+            new FunctionCallContent("1", "load_skill"),
+            new FunctionCallContent("2", "draft_email"),
+            new FunctionCallContent("3", "send_email"),
+        ];
+
+        DraftOnlyChatClient.DropUnofferedCalls(contents, options);
+
+        Assert.Equal(["hi", "draft_email"], contents.Select(c => c is FunctionCallContent f ? f.Name : ((TextContent)c).Text));
+    }
+
+    [Fact]
     public void MailWatchAllowlist_ChatClientPassesANormalRunThroughUntouched()
     {
         var options = new ChatOptions { Tools = [new HostedWebSearchTool()] };

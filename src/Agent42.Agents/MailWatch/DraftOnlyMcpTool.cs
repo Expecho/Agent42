@@ -35,13 +35,54 @@ public sealed class DraftOnlyTool(AIFunction inner, bool allowed) : DelegatingAI
 /// </summary>
 public sealed class DraftOnlyChatClient(IChatClient inner) : DelegatingChatClient(inner)
 {
-    public override Task<ChatResponse> GetResponseAsync(
+    public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        => base.GetResponseAsync(messages, Restrict(options, TurnContext.CurrentOrClosed), cancellationToken);
+    {
+        var turn = TurnContext.CurrentOrClosed;
+        var response = await base.GetResponseAsync(messages, Restrict(options, turn), cancellationToken);
+        if (turn.DraftOnly)
+        {
+            foreach (var message in response.Messages)
+            {
+                DropUnofferedCalls(message.Contents, options);
+            }
+        }
 
-    public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        => base.GetStreamingResponseAsync(messages, Restrict(options, TurnContext.CurrentOrClosed), cancellationToken);
+        return response;
+    }
+
+    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var turn = TurnContext.CurrentOrClosed;
+        await foreach (var update in base.GetStreamingResponseAsync(messages, Restrict(options, turn), cancellationToken))
+        {
+            if (turn.DraftOnly)
+            {
+                DropUnofferedCalls(update.Contents, options);
+            }
+
+            yield return update;
+        }
+    }
+
+    /// <summary>
+    /// Removes from a model reply every function call whose tool was not offered this run. The function-invoking client
+    /// above holds the FULL tool list (a context provider's tools such as load_skill are in it, unwrapped), so a model
+    /// steered by mail text could still name one; the call never reaches that client.
+    /// </summary>
+    public static void DropUnofferedCalls(IList<AIContent> contents, ChatOptions? options)
+    {
+        var offered = (options?.Tools ?? []).Where(t => t is DraftOnlyTool { Allowed: true }).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+        for (var i = contents.Count - 1; i >= 0; i--)
+        {
+            if (contents[i] is FunctionCallContent call && !offered.Contains(call.Name))
+            {
+                contents.RemoveAt(i);
+            }
+        }
+    }
 
     /// <summary>The options a run may send: <paramref name="options"/> itself unless the run is draft-only.</summary>
     public static ChatOptions? Restrict(ChatOptions? options, TurnContext turn)

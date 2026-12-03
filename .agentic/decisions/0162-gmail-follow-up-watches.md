@@ -5,7 +5,7 @@ status: accepted
 tags: [scheduling, reminders, mcp, gmail, tools, security, egress, no-migration]
 supersedes: []
 amends: []
-extends: [0021, 0024, 0081, 0106, 0161]
+extends: [0013, 0021, 0024, 0081, 0096, 0106, 0161]
 amended_by: []
 ---
 
@@ -28,7 +28,8 @@ only way to notice news is to diff message ids. ADR 0161 just gave the grain a s
 - **Draft and notify only (D2), enforced as an allowlist in code.** In a mail-watch turn only the watched server's `read_email`,
   `read_thread`, `search_email`, `list_labels`, `draft_email` and `get_date` run. `DraftOnlyTool` wraps every function outermost and returns a
   fixed notice otherwise; `DraftOnlyChatClient` strips every other tool (hosted and provider-added ones included) and the hosted-search flag from
-  the request. The memory provider neither recalls nor retains, and the synthetic prompt does not feed the fetch allowlist (`UserAuthored=false`).
+  the request, and drops any function call in the reply whose tool was not offered (a context provider's tool such as `load_skill` sits unwrapped
+  in the function-invoking client's list). The memory provider neither recalls nor retains, and the synthetic prompt does not feed the fetch allowlist (`UserAuthored=false`).
 - **Both kinds in v1 (D4).**
 - **Limits** (`MailWatchLimits`): check every 240-1440 min, expire in 7 days (max 30), 5 watches per chat, 20 turns per watch, 30 turns per
   chat (the oldest-created watch ends first, with a push), 45 s and 3 watches per tick, 100 seen ids, an 8000-char prompt, one failure push after
@@ -57,5 +58,6 @@ only way to notice news is to diff message ids. ADR 0161 just gave the grain a s
   deselected mid-activation ends its watch at the next tick (with a push).
 - Limits of the source: 10 query results per poll (a full all-new page says "more may exist"), `read_thread` keeps only the newest 8 messages, and
   with no `Auto-Submitted` header an autoresponder can burn a watch's turn cap.
+- `schedule_prompt` now refuses every name starting with `__` (it refused only the retention sweep name, ADR 0140).
 - A Copilot chat refuses watches and its tick skips: its built-in shell and file tools cannot be restricted to drafting.
 - Spec: `.agentic/specs/completed/plan-gmail-follow-up-watches.md`.
