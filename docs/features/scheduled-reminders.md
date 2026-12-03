@@ -23,6 +23,15 @@ Your timezone is a setting: **Settings > Preferences > Timezone**. Your browser 
 - A reminder without "repeat" is a true **one-time** reminder: it fires once and is removed.
 - The assistant's `get_date` answers in your timezone once it is set, so "tomorrow" means your tomorrow.
 
+## Email watches
+
+With a Gmail MCP server enabled for the chat (it needs `read_thread` and `search_email`), the assistant can keep an eye on your mailbox after the conversation ends: `watch_email_thread` follows one thread, `watch_email` follows a Gmail search ("from:bob"), `list_email_watches` and `cancel_email_watch` manage them. It uses the Scheduling switch; there is no separate one.
+
+- The app checks Gmail itself about every **4 hours** (not sooner) and wakes the assistant **only when new mail arrived**. A check with nothing new costs no model call and sends no notification. Your own sent mail and drafts never count.
+- The wake-up runs in the same conversation. The assistant may **draft** a reply in the thread, **never send** one: in that turn it can only read the mailbox, draft, and tell you the date. You get the usual "replied while you were away" push or chat-app message.
+- A watch lasts 7 days by default (30 at most), stops after 20 wake-ups, and a chat allows 5 watches and 30 wake-ups in total. If Gmail can't be reached twice in a row you get one notification; reconnect the mail server in Settings.
+- Not available in incognito or GitHub Copilot chats. Mail text reaches your model provider, and a summary can reach your chat app if that chat delivers there. See [Long-term memory](long-term-memory.md): a watch turn neither recalls nor stores memory.
+
 ## When it fires
 
 The stored instruction is sent to the assistant as if you had written it, and the answer is added to the conversation. If you're away and have push notifications set up, you can get a notification. See [Push notifications](push-notifications.md).

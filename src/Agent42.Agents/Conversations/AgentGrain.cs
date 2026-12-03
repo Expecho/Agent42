@@ -843,7 +843,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         await RehydrateAttachmentUrlsAsync(canSeeImages);
 
         // Build the user turn (images, withholding, the TurnAttachments 1:1 join — see the method).
-        return await BuildUserTurnAsync(message, attachments, canSeeImages);
+        return await BuildUserTurnAsync(message, attachments, canSeeImages, turn.UserAuthored);
     }
 
     // The persist phase of a chat turn: write (unless incognito), tell the webhook what the write reported, then pick up
@@ -1452,7 +1452,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // serialized session stays small (ADR 0004). Returns the message and how many images were withheld;
     // the caller streams the user-facing notice, because this method cannot yield.
     private async Task<(ChatMessage Message, int SkippedImages)> BuildUserTurnAsync(
-        string message, IReadOnlyList<AttachmentRef>? attachments, bool canSeeImages)
+        string message, IReadOnlyList<AttachmentRef>? attachments, bool canSeeImages, bool userAuthored = true)
     {
         // Build the user turn. Images ride alongside the text as UriContent parts pointing at
         // a store-provided URL (a blob SAS in prod, a placeholder offline) — never raw bytes,
@@ -1466,7 +1466,11 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // A URL the user wrote themselves is fetchable (ADR 0011) — "summarize this link" must
             // work without searching first. This is the ONLY place user-authored text feeds the
             // allowlist; text the model read off a web page never does.
-            _webTools.RememberFromUserText(message);
+            // A mail-watch turn's prompt is third-party mail (ADR 0162), not the user's text: nothing is harvested.
+            if (userAuthored)
+            {
+                _webTools.RememberFromUserText(message);
+            }
         }
 
         // The attachment still lands in TurnAttachments even when withheld, so history renders it and
@@ -1721,6 +1725,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // The metadata goes; the blobs stay, the same gap attachments have (no blob delete on purge).
         _state.State.Artifacts.Clear();
         _state.State.McpApps.Clear();
+        _state.State.MailWatches.Clear();
         _state.State.SerializedSession = null;
         _state.State.DeploymentName = null;
         await _state.ClearStateAsync();
@@ -1769,6 +1774,14 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         if (reminderName == RetentionLimits.SweepReminderName)
         {
             await SweepRetentionAsync();
+            return;
+        }
+
+        // The Gmail watches' tick (ADR 0162) is a reserved reminder too: it polls in code, runs a model only on news and
+        // publishes usage itself, so it is dispatched before PublishUsageApplication.
+        if (reminderName == MailWatchLimits.ReminderName)
+        {
+            await MailWatchTickAsync();
             return;
         }
 

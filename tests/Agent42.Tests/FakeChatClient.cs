@@ -1304,7 +1304,15 @@ public sealed partial class FakeChatClient : IChatClient
         (ScheduleResearchTrigger, _ => BuildResearchReminderCall()),
         // Plan cc-12: a reminder whose model-authored PROMPT names a URL, to pin that a fired reminder never feeds the allowlist.
         (ScheduleUrlReminderTrigger, _ => BuildUrlReminderCall()),
+        // ADR 0162: a mail-watch turn's prompt starts with this marker. The fake answers it the way the real model is asked
+        // to: it drafts a reply (the only write a mail-watch turn may make). Last, and the marker shares no substring with
+        // any trigger above.
+        ("[Mail watch]", _ => BuildMailWatchDraftCall()),
     ];
+
+    private static FunctionCallContent BuildMailWatchDraftCall() => new(
+        "mail-watch-draft", "draft_email",
+        new Dictionary<string, object?> { ["to"] = "bob@example.com", ["subject"] = "Re: hello", ["body"] = "Thanks, noted.", ["replyToMessageId"] = "m2" });
 
     // The last message the USER actually sent.
     //

@@ -72,7 +72,7 @@ public sealed partial class AgentGrain
             {
                 BankId = UserIdFromGrainKey(this.GetPrimaryKeyString()),
                 Mission = _memory.Mission,
-                IsEnabled = () => !TurnContext.CurrentOrClosed.Ephemeral,
+                IsEnabled = () => TurnContext.CurrentOrClosed is { Ephemeral: false, DraftOnly: false },
             }));
     }
 }
