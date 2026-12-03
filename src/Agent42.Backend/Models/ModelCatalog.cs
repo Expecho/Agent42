@@ -47,7 +47,10 @@ public record ModelInfo(
 // Auto (ADR 0137): true only when the signed-in user has an enabled DecisionModel provider, so the picker offers an Auto entry.
 // Set by /api/models, never by a catalog; a trailing default so every existing construction stays valid.
 // AutoDefault (ADR 0139): the user chose Auto as their default AND still has a router, so new chats start on Auto. `Default` stays a real model.
-public record ModelCatalogResult(string Default, IReadOnlyList<ModelInfo> Models, bool Auto = false, bool AutoDefault = false);
+// GitHubReconnect: GitHub rejected the connected Copilot token while its models were listed, so the picker shows a "sign in again"
+// hint instead of an unexplained empty section. Set by the Copilot catalog and OR-ed in by the composite; a trailing default.
+public record ModelCatalogResult(
+    string Default, IReadOnlyList<ModelInfo> Models, bool Auto = false, bool AutoDefault = false, bool GitHubReconnect = false);
 
 /// <summary>Lists the models available to the agent.</summary>
 public interface IModelCatalog
@@ -171,6 +174,7 @@ public sealed class CompositeModelCatalog(
     public async Task<ModelCatalogResult> GetAsync(CancellationToken cancellationToken = default)
     {
         var models = new List<ModelInfo>(declared);
+        var reconnect = false;
 
         foreach (var catalog in discovering)
         {
@@ -178,6 +182,7 @@ public sealed class CompositeModelCatalog(
             {
                 var result = await catalog.GetAsync(cancellationToken);
                 models.AddRange(result.Models);
+                reconnect |= result.GitHubReconnect;
             }
             catch (Exception ex)
             {
@@ -203,7 +208,7 @@ public sealed class CompositeModelCatalog(
             .ThenBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return new ModelCatalogResult(defaultModelId, ordered);
+        return new ModelCatalogResult(defaultModelId, ordered, GitHubReconnect: reconnect);
     }
 }
 

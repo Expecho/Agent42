@@ -242,7 +242,7 @@ function renderProviders() {
     // Endpoint plus a lock glyph when a key is stored — never the key itself (it is never returned).
     const github = provider.kind === GITHUB_COPILOT_KIND;
     sub.textContent = github
-      ? "your GitHub account · Copilot agents only"
+      ? `your GitHub account · Copilot agents only${modelsData.gitHubReconnect ? " · GitHub rejected your sign-in, reconnect" : ""}`
       : provider.kind === DECISION_MODEL_KIND
         ? `Auto router · ${provider.models?.[0]?.id ?? ""} · ${provider.endpoint ?? ""}${provider.hasKey ? " · 🔑" : ""}`
         : `${provider.key} · ${provider.endpoint ?? ""}${provider.hasKey ? " · 🔑" : ""}`;
@@ -263,11 +263,26 @@ function renderProviders() {
     del.textContent = "🗑";
     del.addEventListener("click", () => deleteProvider(provider.key));
 
-    if (github) li.append(meta, del);
+    if (github) {
+      // GitHub rejected the stored token (revoked, or SSO): offer the same flow as the sign-in button, no disconnect needed.
+      if (modelsData.gitHubReconnect) {
+        const reconnect = document.createElement("button");
+        reconnect.type = "button";
+        reconnect.className = "provider-row__action";
+        reconnect.textContent = "Reconnect";
+        reconnect.addEventListener("click", () => { location.href = "/api/providers/github/start"; });
+        li.append(meta, reconnect, del);
+      } else li.append(meta, del);
+    }
     else li.append(meta, edit, del);
     providerList.appendChild(li);
   }
 }
+// Re-draws the GitHub row once /api/models has answered, because the reconnect hint comes from the catalog, not from the provider list.
+export function syncGitHubReconnect() {
+  if (userProviders.some((p) => p.kind === GITHUB_COPILOT_KIND)) renderProviders();
+}
+
 // The sign-in button shows only when the server can run the flow and the account isn't connected yet; the note
 // explains the add-on (an ordinary provider is still needed, ADR 0108) whenever either is the case.
 function syncGitHubSignIn() {

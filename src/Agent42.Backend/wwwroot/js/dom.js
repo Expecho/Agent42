@@ -55,6 +55,7 @@ export const agentFormTitle = document.getElementById("agentFormTitle");
 export const agentNameInput = document.getElementById("agentName");
 export const agentDescriptionInput = document.getElementById("agentDescription");
 export const agentModelSelect = document.getElementById("agentModelSelect");
+export const agentGitHubReconnectNote = document.getElementById("agentGitHubReconnectNote");
 export const agentSystemPromptInput = document.getElementById("agentSystemPrompt");
 export const agentContinuousInput = document.getElementById("agentContinuous");
 export const agentContinuousNote = document.getElementById("agentContinuousNote");

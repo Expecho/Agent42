@@ -124,3 +124,5 @@ provider and AF `GitHubCopilotAgent`, with a `gho_` token (output in
 - **Out of scope:** revoking the grant at GitHub on disconnect, Copilot quota display, GitHub Enterprise hosts, Copilot's
   native GitHub MCP tools, and the usage dashboard (copilot turns already produce no `chat` spans, ADR 0085).
 - No migration: a new enum member read by name, a new grain state, and no new fields on existing state.
+
+- **Amendment (2026-12-03): a rejected token at model listing is flagged.** `models.list` on a revoked token fails with `401 Unauthorized: {"message":"Bad credentials"}`; `CopilotModelDirectory` still never throws, but now returns a `CopilotListing` whose `AuthRejected` (via `GitHubAuthFailureAgent.IsGitHubAuthFailure`) rides `ModelCatalogResult.GitHubReconnect` to `/api/models`, and the provider row and the Copilot agent dialog show a reconnect hint. No refresh or auto-disconnect (OAuth App tokens do not expire, so a 401 means revoked or SSO).
