@@ -494,7 +494,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
 
         try
         {
-            await foreach (var evt in ChatCoreAsync(message, model, attachments, turn, replacesLastTurn))
+            await foreach (var evt in ChatCoreAsync(message, model, attachments, turn, replacesLastTurn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 yield return evt;
             }
@@ -572,7 +572,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // listener here (this is OneWay/202), so they are simply discarded; the side effects — the
             // persisted turn — are the point. model: null keeps the bound/current model.
             var reply = new AwayReplyText();
-            await foreach (var evt in ChatCoreAsync(message, model: null, attachments, turn))
+            await foreach (var evt in ChatCoreAsync(message, model: null, attachments, turn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 reply.Observe(evt);
             }
@@ -633,7 +633,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _runsInFlight++;
         try
         {
-            await foreach (var evt in ChatTurnAsync(message, model, attachments, turn, replacesLastTurn))
+            await foreach (var evt in ChatTurnAsync(message, model, attachments, turn, replacesLastTurn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 yield return evt;
             }
@@ -695,7 +695,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         {
             var webhookTurn = new WebhookTurn(
                 ChatTrigger(interactive), message, "", ImageCount: 1, ReplacesLastTurn: replacesLastTurn);
-            await foreach (var evt in GenerateImageTurnAsync(message, attachments, webhookTurn, turn, imageModel, routing.ImageModel is not null))
+            await foreach (var evt in GenerateImageTurnAsync(message, attachments, webhookTurn, turn, imageModel, routing.ImageModel is not null)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 yield return evt;
             }
