@@ -330,4 +330,4 @@ app.MapAgentApi();
 app.MapOrleansDashboardUi();
 app.MapAgentMcpServer();
 
-app.Run();
+await app.RunAsync();

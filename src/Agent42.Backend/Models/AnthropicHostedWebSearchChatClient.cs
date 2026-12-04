@@ -115,19 +115,9 @@ public sealed class AnthropicHostedWebSearchChatClient(
         // transparent. C# forbids `yield` inside a `try` that has a `catch`, hence the manual enumerator.
         await using var enumerator = base.GetStreamingResponseAsync(list, swapped, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
-        var hasFirst = false;
-        var rejected = false;
-        try
-        {
-            hasFirst = await enumerator.MoveNextAsync();
-        }
-        catch (Exception ex) when (IsRejection(ex))
-        {
-            OnRejected();
-            rejected = true;
-        }
+        var first = await TryReadFirstAsync(enumerator);
 
-        if (rejected)
+        if (first is null)
         {
             await foreach (var update in base.GetStreamingResponseAsync(list, plain, cancellationToken))
             {
@@ -137,10 +127,25 @@ public sealed class AnthropicHostedWebSearchChatClient(
             yield break;
         }
 
-        while (hasFirst)
+        var hasNext = first.Value;
+        while (hasNext)
         {
             yield return enumerator.Current;
-            hasFirst = await enumerator.MoveNextAsync();
+            hasNext = await enumerator.MoveNextAsync();
+        }
+    }
+
+    /// <summary>The first read of the swapped stream: null when the hosted tool was rejected (already reported), else whether an update exists.</summary>
+    private async Task<bool?> TryReadFirstAsync(IAsyncEnumerator<ChatResponseUpdate> enumerator)
+    {
+        try
+        {
+            return await enumerator.MoveNextAsync();
+        }
+        catch (Exception ex) when (IsRejection(ex))
+        {
+            OnRejected();
+            return null;
         }
     }
 

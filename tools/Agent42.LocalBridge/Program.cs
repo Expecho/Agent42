@@ -27,9 +27,9 @@ public static class Program
         var (options, error) = BridgeOptions.Parse(args, Environment.GetEnvironmentVariable);
         if (options is null)
         {
-            Console.Error.WriteLine(error);
-            Console.Error.WriteLine();
-            Console.Error.WriteLine(BridgeOptions.Usage);
+            await Console.Error.WriteLineAsync(error);
+            await Console.Error.WriteLineAsync();
+            await Console.Error.WriteLineAsync(BridgeOptions.Usage);
             return 2;
         }
 

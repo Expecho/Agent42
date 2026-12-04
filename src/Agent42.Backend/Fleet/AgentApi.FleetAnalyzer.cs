@@ -67,7 +67,7 @@ public static partial class AgentApi
 
         http.Response.ContentType = "application/x-ndjson";
         await foreach (var evt in agent.ChatAsync(
-            FleetAnalyzerDefaults.OpenTaskPrefix(id) + request.Message, request.Model, clientTools: []))
+            FleetAnalyzerDefaults.OpenTaskPrefix(id) + request.Message, request.Model, clientTools: []).WithCancellation(http.RequestAborted))
         {
             await http.Response.WriteAsync(JsonSerializer.Serialize(evt, ChatStreamJson.Options) + "\n", cancellationToken: CancellationToken.None);
             await http.Response.Body.FlushAsync(cancellationToken: CancellationToken.None);

@@ -486,7 +486,7 @@ function measureSection(root, dirName) {
   const base = join(root, dirName);
   const files = [];
   if (existsSync(base)) walk(base, files);
-  files.sort();
+  files.sort((a, b) => a.localeCompare(b));
   const methods = [];
   const classes = new Map();
   const seen = new Map();

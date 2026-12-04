@@ -165,7 +165,7 @@ public static class AgentMcpRunner
                 IsError: true);
         }
 
-        timer.Cancel();
+        await timer.CancelAsync();
 
         try
         {
