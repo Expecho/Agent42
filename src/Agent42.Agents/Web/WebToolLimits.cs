@@ -29,4 +29,7 @@ public static class WebToolLimits
     /// guarantees a misbehaving implementation cannot push an unbounded value into a persisted session.
     /// </summary>
     public const int MaxSearchPayloadLength = 24 * 1024;
+
+    /// <summary>Maximum length of one read page's text handed to the model, in characters (ADR 0160).</summary>
+    public const int MaxPageTextLength = 8 * 1024;
 }

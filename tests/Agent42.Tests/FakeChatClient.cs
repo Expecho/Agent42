@@ -265,6 +265,14 @@ public sealed partial class FakeChatClient : IChatClient
         // fired reminder in flight while a test acts (ADR 0092's edit refusals).
         await AwaitStreamGateAsync(0, cancellationToken);
 
+        // The same marker as the streaming path, so a fired reminder's turn can be made to fail (a clock-time one-shot
+        // stays registered and is retried by the next heartbeat).
+        if (messages.LastOrDefault(m => m.Role == ChatRole.User)?.Text is { } lastText
+            && lastText.Contains(FaultingStreamMarker, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Scripted model failure.");
+        }
+
         var call = SelectToolCall(messages, options);
         var contents = call is not null
             ? new List<AIContent> { call }
@@ -599,9 +607,11 @@ public sealed partial class FakeChatClient : IChatClient
             .ToList();
         var types = swapped is { Count: > 0 } ? $"[toolTypes:{string.Join(",", swapped)}] " : "";
         // ADR 0156: the hosted-web-search flag, echoed only when set so no other persisted echo grows.
-        return options?.AdditionalProperties?.ContainsKey(HostedWebSearchFlag.PropertyName) is true
+        types = options?.AdditionalProperties?.ContainsKey(HostedWebSearchFlag.PropertyName) is true
             ? types + "[hostedws] "
             : types;
+        // ADR 0160: the run's page-reader decision as the model call sees it, echoed only when true so no other echo grows.
+        return TurnContext.CurrentOrClosed.WebPageReaderAvailable ? types + "[pagereader] " : types;
     }
 
     // Surfaces how many messages in the request carry NO content parts at all, as an [emptymsg:N] marker.

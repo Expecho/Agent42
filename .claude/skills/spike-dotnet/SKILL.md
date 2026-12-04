@@ -23,6 +23,8 @@ https://learn.microsoft.com/en-us/dotnet/core/sdk/file-based-apps
   - `#:package <Name>@<Version>` — NuGet reference
   - `#:sdk Microsoft.NET.Sdk.Web` — when the default SDK isn't enough
   - `#:property <Name>=<Value>` — e.g. `LangVersion=preview`
+  - A spike that hosts an **Orleans silo** needs `#:property PublishAot=false`: a file-based app defaults to native-AOT
+    settings, so the silo hangs at "Joining" (Host) or throws "Unable to create a generic service ... native AOT" (TestingHost).
 - Run with `dotnet run spike.cs`. If a spike graduates into real code:
   `dotnet project convert spike.cs`, then the normal `/plan` flow — never grow
   production code inside a spike file.

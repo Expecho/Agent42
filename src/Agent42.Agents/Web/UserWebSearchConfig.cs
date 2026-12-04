@@ -23,7 +23,8 @@ public sealed record UserWebSearchConfig(
     [property: Id(3)] string? FirecrawlKeyCiphertext = null,
     // Stored INVERTED: a default-true bool does not survive the serializer (a saved false reads back true), so the
     // field defaults false and "on" is the absence of the switch.
-    [property: Id(4)] bool HostedClaudeDisabled = false)
+    [property: Id(4)] bool HostedClaudeDisabled = false,
+    [property: Id(5)] string? ExaKeyCiphertext = null)
 {
     /// <summary>Whether Claude's hosted web search may be used for this user (ADR 0156/0157). On unless switched off.</summary>
     public bool HostedClaude => !HostedClaudeDisabled;
@@ -36,6 +37,7 @@ public sealed record UserWebSearchConfig(
     {
         WebSearchProviders.Tavily => TavilyKeyCiphertext,
         WebSearchProviders.Firecrawl => FirecrawlKeyCiphertext,
+        WebSearchProviders.Exa => ExaKeyCiphertext,
         _ => null,
     };
 }
@@ -45,13 +47,14 @@ public static class WebSearchProviders
 {
     public const string Tavily = "tavily";
     public const string Firecrawl = "firecrawl";
+    public const string Exa = "exa";
     public const string Searxng = "searxng";
 
     /// <summary>Every orderable provider, in the default order.</summary>
-    public static readonly IReadOnlyList<string> All = [Tavily, Firecrawl, Searxng];
+    public static readonly IReadOnlyList<string> All = [Tavily, Firecrawl, Exa, Searxng];
 
     /// <summary>True for a provider that needs an API key (everything but SearXNG).</summary>
-    public static bool IsKeyed(string provider) => provider is Tavily or Firecrawl;
+    public static bool IsKeyed(string provider) => provider is Tavily or Firecrawl or Exa;
 
     public static bool IsKnown(string provider) => All.Contains(provider);
 }

@@ -52,6 +52,9 @@ public sealed class NoModelSiloConfigurator : ISiloConfigurator
         siloBuilder.ConfigureServices(services =>
         {
             services.AddSingleton<IChatClient, FakeChatClient>();
+            // A controllable clock, so a clock-time reminder can be made due on a grain that has no model.
+            services.AddSingleton<TestTimeProvider>();
+            services.AddSingleton<TimeProvider>(sp => sp.GetRequiredService<TestTimeProvider>());
             services.AddSingleton<SwitchableChatClientFactoryProvider>(sp =>
                 new SwitchableChatClientFactoryProvider(sp.GetRequiredService<IChatClient>()));
             services.AddSingleton<IUserChatClientFactoryProvider>(sp =>

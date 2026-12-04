@@ -331,6 +331,20 @@ public sealed class SerializationCompatibilityTests
         Assert.False(actual.SuggestFollowUps);
         // The blob predates Palette ([Id(4)], ADR 0129): a legacy profile restores it as null (= amber).
         Assert.Null(actual.Palette);
+        // ...and predates TimeZone ([Id(5)]): a legacy profile restores it as null (no zone stored).
+        Assert.Null(actual.TimeZone);
+    }
+
+    // TimeZone is a trailing [Id(5)]: a populated value must survive Orleans' binary serializer too.
+    [Fact]
+    public void UserProfileState_TimeZone_RoundTripsBinary()
+    {
+        var serializer = Services.GetRequiredService<Serializer<UserProfileState>>();
+        var state = new UserProfileState { Profile = new UserProfile("nl-NL", "dark", TimeZone: "Europe/Amsterdam") };
+
+        var restored = serializer.Deserialize(serializer.SerializeToArray(state));
+
+        Assert.Equal("Europe/Amsterdam", restored.Profile.TimeZone);
     }
 
     // AC2: the per-user provider overlay (ADR 0018/0030/0038) — the encrypted API key plus the three

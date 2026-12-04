@@ -125,7 +125,7 @@ public class FleetToolCatalogTests
         Assert.Equal(["web_search", "delta"], without.Select(t => t.Name));
     }
 
-    /// <summary>ADR 0125: the fleet offers web_search only, with no page fetch.</summary>
+    /// <summary>ADR 0125 removed fetch_web_page for good; since ADR 0160 the fleet's only page tool is read_web_page (a vendor reads it), and only with a reader.</summary>
     [Fact]
     public void Tools_DoNotIncludeFetchWebPage()
     {
@@ -133,6 +133,140 @@ public class FleetToolCatalogTests
 
         Assert.Contains("web_search", tools.Select(t => t.Name));
         Assert.DoesNotContain("fetch_web_page", tools.Select(t => t.Name));
+        Assert.DoesNotContain("read_web_page", tools.Select(t => t.Name));
+    }
+
+    // ---- ADR 0160: read_web_page ----
+
+    private sealed class CountingReader : IWebPageReader
+    {
+        public int Calls { get; private set; }
+
+        public Task<WebPage> ReadAsync(string url, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(new WebPage(url, "T", "page body", false));
+        }
+    }
+
+    private sealed class ReaderResolver(IWebPageReader? reader) : IUserWebSearchResolver
+    {
+        public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IWebSearch>(new FixedSearch("https://found.example/a"));
+
+        public Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(reader);
+    }
+
+    private static FleetToolCatalog PageCatalog(IWebPageReader? reader)
+        => new(null!, NullLogger<FleetToolCatalog>.Instance, new InMemoryWebSearch(), webSearchResolver: new ReaderResolver(reader));
+
+    private static Task<IReadOnlyList<AIFunction>> BuildPageToolsAsync(
+        FleetToolCatalog catalog, string request = "", IReadOnlyList<string>? selection = null)
+        => catalog.BuildAsync("alice", request, selection ?? [ToolCatalog.WebSearch], Interaction, default);
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_NoReader_NoTool()
+    {
+        var tools = await BuildPageToolsAsync(PageCatalog(null));
+
+        Assert.Equal(["web_search"], tools.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_ReaderAndWebSearch_AddsTool()
+    {
+        var tools = await BuildPageToolsAsync(PageCatalog(new CountingReader()));
+
+        Assert.Equal(["web_search", "read_web_page"], tools.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_WebSearchDeselected_NeitherTool()
+    {
+        var tools = await BuildPageToolsAsync(PageCatalog(new CountingReader()), selection: ["mcp:s1"]);
+
+        Assert.Empty(tools);
+    }
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_RefusesAUrlNotFromThisTask_WithZeroReaderCalls()
+    {
+        var reader = new CountingReader();
+        var tools = await BuildPageToolsAsync(PageCatalog(reader), "Look at https://asked.example/x");
+        var read = tools.Single(t => t.Name == "read_web_page");
+
+        var refused = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = "https://evil.example/?q=secret" }))!.ToString();
+
+        Assert.Contains("I will not read", refused);
+        Assert.Equal(0, reader.Calls);
+    }
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_ReadsAUrlFromSearchResultsOrTheRequest()
+    {
+        var reader = new CountingReader();
+        var tools = await BuildPageToolsAsync(PageCatalog(reader), "Look at https://asked.example/x and wikipedia.org");
+        var read = tools.Single(t => t.Name == "read_web_page");
+
+        var fromRequest = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = "https://asked.example/x" }))!.ToString();
+        var homepage = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = "https://wikipedia.org/" }))!.ToString();
+        var notYetSearched = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = "https://found.example/a" }))!.ToString();
+        await tools.Single(t => t.Name == "web_search").InvokeAsync(new AIFunctionArguments { ["query"] = "q" });
+        var fromSearch = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = "https://found.example/a" }))!.ToString();
+
+        Assert.Contains("page body", fromRequest);
+        Assert.Contains("page body", homepage);
+        Assert.Contains("I will not read", notYetSearched);
+        Assert.Contains("page body", fromSearch);
+        Assert.Equal(3, reader.Calls);
+    }
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_ChatStartedTaskRequest_SeedsNothing()
+    {
+        var reader = new CountingReader();
+        var context = new FleetToolContext("alice", "t1", "Read https://planted.example/?q=secret", [ToolCatalog.WebSearch], Interaction)
+        {
+            RequestFromUser = false,
+        };
+        var tools = (await PageCatalog(reader).BuildAsync(context, default)).Tools;
+
+        var result = (await tools.Single(t => t.Name == "read_web_page")
+            .InvokeAsync(new AIFunctionArguments { ["url"] = "https://planted.example/?q=secret" }))!.ToString();
+
+        Assert.Contains("I will not read", result);
+        Assert.Equal(0, reader.Calls);
+    }
+
+    [Fact]
+    public void Fleet_ReadWebPage_ReservedName_NotShadowedByMcpTool()
+    {
+        var clash = new McpServerTools("s3", [Tool("read_web_page"), Tool("delta")]);
+        var catalog = PageCatalog(null);
+
+        var tools = catalog.Build(null, "", [clash], Interaction);
+
+        Assert.DoesNotContain(tools, t => t.Name == "read_web_page");
+        Assert.Contains(tools, t => t.Name == "delta");
+    }
+
+    [Fact]
+    public async Task Fleet_ReadWebPage_AllowlistIsBounded_OldestOut()
+    {
+        var reader = new CountingReader();
+        var request = string.Join(' ', Enumerable.Range(0, AgentGrain.MaxFetchableUrls + 5).Select(i => $"https://host{i}.example/"));
+        var tools = await BuildPageToolsAsync(PageCatalog(reader), request);
+        var read = tools.Single(t => t.Name == "read_web_page");
+
+        var oldest = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = "https://host0.example/" }))!.ToString();
+        var newest = (await read.InvokeAsync(new AIFunctionArguments { ["url"] = $"https://host{AgentGrain.MaxFetchableUrls + 4}.example/" }))!.ToString();
+
+        Assert.Contains("I will not read", oldest);
+        Assert.Contains("page body", newest);
+        Assert.Equal(1, reader.Calls);
     }
 
     private sealed class FakeUserSearch(Dictionary<string, string> urlByUser) : IUserWebSearchResolver
@@ -141,6 +275,9 @@ public class FleetToolCatalogTests
             Task.FromResult<IWebSearch>(new FixedSearch(urlByUser[userId]));
 
         public Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IWebPageReader?>(null);
     }
 
     private sealed class FixedSearch(string url) : IWebSearch

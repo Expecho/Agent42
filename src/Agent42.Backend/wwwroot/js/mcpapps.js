@@ -116,7 +116,7 @@ export function teardownAppCards() {
 function ensureListening() {
   if (listening) return;
   listening = true;
-  window.addEventListener("message", onMessage);
+  window.addEventListener("message", onMessage); // NOSONAR S2819: authenticated by event.source, never origin (ADR 0133)
   // A theme or palette flip repaints the page; the views follow.
   new MutationObserver(() => {
     for (const card of cards) notify(card, "ui/notifications/host-context-changed", hostContext(card));
@@ -342,15 +342,15 @@ function styleVariables() {
 // Host to view. Nothing goes before `initialized`, and a removed frame has no window to send to.
 function notify(card, method, params) {
   if (!card.initialized) return;
-  card.iframe.contentWindow?.postMessage({ jsonrpc: "2.0", method, params }, "*");
+  card.iframe.contentWindow?.postMessage({ jsonrpc: "2.0", method, params }, "*"); // NOSONAR S2819: opaque-origin sandbox, "*" is the only valid target (ADR 0133)
 }
 
 function reply(card, id, result) {
-  card.iframe.contentWindow?.postMessage({ jsonrpc: "2.0", id, result }, "*");
+  card.iframe.contentWindow?.postMessage({ jsonrpc: "2.0", id, result }, "*"); // NOSONAR S2819: opaque-origin sandbox, "*" is the only valid target (ADR 0133)
 }
 
 function fail(card, id, code, message) {
-  card.iframe.contentWindow?.postMessage({ jsonrpc: "2.0", id, error: { code, message } }, "*");
+  card.iframe.contentWindow?.postMessage({ jsonrpc: "2.0", id, error: { code, message } }, "*"); // NOSONAR S2819: opaque-origin sandbox, "*" is the only valid target (ADR 0133)
 }
 
 // The frame goes only after the view has been told (`ui/resource-teardown`), bounded so a silent view cannot stall it.
@@ -358,7 +358,7 @@ function removeCard(card) {
   if (!cards.delete(card)) return;
   const win = card.iframe.contentWindow;
   if (card.initialized && win) {
-    win.postMessage({ jsonrpc: "2.0", id: `teardown-${Date.now()}`, method: "ui/resource-teardown", params: { reason: "removed" } }, "*");
+    win.postMessage({ jsonrpc: "2.0", id: `teardown-${Date.now()}`, method: "ui/resource-teardown", params: { reason: "removed" } }, "*"); // NOSONAR S2819: opaque-origin sandbox, "*" is the only valid target (ADR 0133)
   }
   setTimeout(() => card.root.remove(), card.initialized ? 100 : 0);
 }

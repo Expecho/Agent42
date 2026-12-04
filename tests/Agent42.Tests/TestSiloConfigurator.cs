@@ -153,6 +153,9 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             // Web tools (ADR 0011): canned search + fetch, so the grain's tool path runs with no
             // SearXNG sidecar and no network.
             services.AddWebToolFakes();
+            // The per-user web search resolver with a switchable page reader (ADR 0160); registered before AddAgent42Silo's TryAdd.
+            services.AddSingleton<SwitchableWebSearchResolver>(sp => new SwitchableWebSearchResolver(sp.GetRequiredService<IWebSearch>()));
+            services.AddSingleton<IUserWebSearchResolver>(sp => sp.GetRequiredService<SwitchableWebSearchResolver>());
 
             // Last: supplies the host-invariant services and fails the silo at startup, naming the type, if a grain
             // dependency above is missing (ADR 0105).

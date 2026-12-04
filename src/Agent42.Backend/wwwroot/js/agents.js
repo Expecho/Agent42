@@ -3,9 +3,9 @@
 import { clearPendingAttachments } from "./attachments.js";
 import { cacheGet, cachePut } from "./cache.js";
 import { selectConversation, setActiveAgentId, setActiveAgentKind, setActiveId, setPendingAgentId } from "./conversations.js";
-import { addAgentBtn, agentCancelBtn, agentContinuousInput, agentContinuousNote, agentDescriptionInput, agentRetentionSelect, agentDialog, agentEmailCopyBtn, agentEmailError, agentEmailNote, agentEmailPlainHint, agentEmailPlainInput, agentEmailPlainRow, agentEmailSection, agentEmailValue, agentForm, agentFormTitle, agentKeyCopyBtn, agentKindField, agentKindSelect, agentKeyReveal, agentKeySection, agentKeyValue, agentLabel, agentList, agentMcpExposedInput, agentMcpUrl, agentMcpUrlCopyBtn, agentModelSelect, agentNameInput, agentRegenerateEmailBtn, agentRegenerateKeyBtn, agentRunUrl, agentRunUrlCopyBtn, agentSystemPromptInput, agentTabs, agentToolChecks, incognitoBtn, input, modelField, toolsBtn } from "./dom.js";
+import { addAgentBtn, agentCancelBtn, agentGitHubReconnectNote, agentContinuousInput, agentContinuousNote, agentDescriptionInput, agentRetentionSelect, agentDialog, agentEmailCopyBtn, agentEmailError, agentEmailNote, agentEmailPlainHint, agentEmailPlainInput, agentEmailPlainRow, agentEmailSection, agentEmailValue, agentForm, agentFormTitle, agentKeyCopyBtn, agentKindField, agentKindSelect, agentKeyReveal, agentKeySection, agentKeyValue, agentLabel, agentList, agentMcpExposedInput, agentMcpUrl, agentMcpUrlCopyBtn, agentModelSelect, agentNameInput, agentRegenerateEmailBtn, agentRegenerateKeyBtn, agentRunUrl, agentRunUrlCopyBtn, agentSystemPromptInput, agentTabs, agentToolChecks, incognitoBtn, input, modelField, toolsBtn } from "./dom.js";
 import { closeDrawer } from "./drawer.js";
-import { defaultModel, fillModelOptions, modelLabel, selectModel, setModel } from "./models.js";
+import { defaultModel, fillModelOptions, modelLabel, modelsData, selectModel, setModel } from "./models.js";
 import { streaming } from "./send.js";
 import { setTopbarShare } from "./sharelinks.js";
 import { conversations, renderSidebar } from "./sidebar.js";
@@ -192,6 +192,7 @@ function openAgentDialog(agent) {
   renderToolChecks(agentToolChecks, agent?.enabledTools ?? allToolKeys());
   // A copilot agent may also run on the user's GitHub Copilot models (ADR 0108); every other kind may not.
   fillModelOptions(agentModelSelect, { copilot: agent?.kind === "copilot" });
+  syncGitHubReconnectNote(agent?.kind === "copilot");
   // Preselect the agent's model when editing, otherwise the server default. Uses the same helper as
   // the composer picker rather than a second copy of the append-if-missing logic.
   selectModel(agentModelSelect, agent?.model ?? defaultModel);
@@ -200,6 +201,11 @@ function openAgentDialog(agent) {
   agentTabs.select(0); // always open on the General tab, never a stale Tools tab
   agentDialog.showModal();
   agentNameInput.focus();
+}
+
+// A Copilot agent whose GitHub token was rejected sees an empty Copilot model list; say why and how to fix it (the note has the link).
+function syncGitHubReconnectNote(copilot) {
+  agentGitHubReconnectNote.hidden = !(copilot && modelsData.gitHubReconnect);
 }
 
 // A research or copilot agent is per-chat only. Research turns are the largest there are (ADR 0082), a copilot chat's
@@ -467,6 +473,7 @@ export function wireAgents() {
     // The GitHub Copilot models come and go with the copilot type (ADR 0108); keep the pick when it is still offered.
     const picked = agentModelSelect.value;
     fillModelOptions(agentModelSelect, { copilot: agentKindSelect.value === "copilot" });
+    syncGitHubReconnectNote(agentKindSelect.value === "copilot");
     agentModelSelect.value = [...agentModelSelect.options].some((o) => o.value === picked) ? picked : (defaultModel ?? "");
   });
   agentCancelBtn.addEventListener("click", () => agentDialog.close());

@@ -6,7 +6,7 @@ tags: [web-search, settings, per-user, secrets, egress, turncontext, no-migratio
 supersedes: []
 amends: [0155, 0156]
 extends: [0013, 0018, 0019, 0106]
-amended_by: []
+amended_by: [0159]
 ---
 
 # Web search: per-user order, API keys and Claude hosted switch

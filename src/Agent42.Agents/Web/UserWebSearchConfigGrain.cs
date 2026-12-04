@@ -53,9 +53,12 @@ public sealed class UserWebSearchConfigGrain(
     }
 
     private static UserWebSearchConfig WithKey(UserWebSearchConfig config, string provider, string? ciphertext) =>
-        provider == WebSearchProviders.Tavily
-            ? config with { TavilyKeyCiphertext = ciphertext }
-            : config with { FirecrawlKeyCiphertext = ciphertext };
+        provider switch
+        {
+            WebSearchProviders.Tavily => config with { TavilyKeyCiphertext = ciphertext },
+            WebSearchProviders.Exa => config with { ExaKeyCiphertext = ciphertext },
+            _ => config with { FirecrawlKeyCiphertext = ciphertext },
+        };
 
     // Every write bumps the monotonic version the resolver keys its cache on (ADR 0157).
     private async Task<UserWebSearchConfig> BumpAsync(UserWebSearchConfig next)

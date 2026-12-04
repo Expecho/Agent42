@@ -164,6 +164,10 @@ builder.Services.AddSingleton<IChatSearchIndex, InMemoryChatSearchIndex>();
 // tool path renders end to end with no SearXNG sidecar, no Docker and no network.
 builder.Services.AddSingleton<IWebSearch, InMemoryWebSearch>();
 
+// read_web_page offline (ADR 0160): a canned page, handed out through the default singleton resolver, so the tool
+// is visible in the offline UI and a search result can be read with no vendor key or network.
+builder.Services.AddSingleton<IWebPageReader, InMemoryWebPageReader>();
+
 // read_web_document offline (ADR 0066): a canned document instead of a real download, so the whole tool
 // path — allowlist check, ingest into the in-memory vector index, in-process ranking, deferred rebuild —
 // runs with no network. The INGESTOR is the real one (the pipeline is Azure-free, from AddAgent42Silo

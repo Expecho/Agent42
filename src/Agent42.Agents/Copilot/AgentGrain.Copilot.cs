@@ -104,7 +104,7 @@ public sealed partial class AgentGrain
             || FleetToolLimits.ChatReadToolNames.Contains(toolName);
 
     // The custom tools handed to Copilot. Only AIFunctions, so no hosted tool can arrive (and SelectableTools is asked
-    // for the shims anyway). read_web_document is dropped because it feeds the RAG provider a copilot chat does not
+    // for the shims anyway). read_web_page is dropped like it (Copilot has its own URL tools, ADR 0107/0160); read_web_document is dropped because it feeds the RAG provider a copilot chat does not
     // have, read_document because a copilot chat refuses document upload and so has nothing to read (ADR 0098), and the ADR 0089 tools by IsExcludedFromCopilot. read_skill_resource is added when a skill is selected
     // (Copilot has no file tool to read one with). A
     // name the runtime would reject is skipped: one such name fails session creation, which would fail every turn.
@@ -114,7 +114,7 @@ public sealed partial class AgentGrain
     {
         var candidates = SelectableTools(capabilities, enabled, hostedTools: false)
             .OfType<AIFunction>()
-            .Where(f => f.Name is not (ToolCatalog.ReadWebDocument or ToolCatalog.ReadDocument)
+            .Where(f => f.Name is not (ToolCatalog.ReadWebDocument or ToolCatalog.ReadWebPage or ToolCatalog.ReadDocument)
                 && !IsExcludedFromCopilot(f.Name))
             .ToList();
         if (skills.Count > 0)

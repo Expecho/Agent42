@@ -103,6 +103,12 @@ public static class ToolCatalog
     public const string ReadWebDocument = "read_web_document";
 
     /// <summary>
+    /// The <c>read_web_page</c> TOOL NAME (ADR 0160). It is not a selectable key: it maps to <see cref="WebSearch"/>
+    /// in <c>ToolNameToKey</c>, so it is on exactly when web search is on, and <see cref="AllSelectableToolKeys"/> is unchanged.
+    /// </summary>
+    public const string ReadWebPage = "read_web_page";
+
+    /// <summary>
     /// Model-authored push notifications (ADR 0075) — the <c>send_push_notification</c> tool.
     ///
     /// <para><b>The key and the tool name deliberately differ</b>, unlike <see cref="ReadWebDocument"/>
@@ -251,6 +257,7 @@ public static class ToolCatalog
     {
         [WebSearch] = WebSearch,
         [ReadWebDocument] = ReadWebDocument,
+        [ReadWebPage] = WebSearch,
         [ReadDocument] = ReadDocument,
         ["send_push_notification"] = PushNotification,
         ["create_artifact"] = Artifacts,
@@ -284,11 +291,11 @@ public static class ToolCatalog
     public static IReadOnlyList<ToolDescriptor> Descriptors { get; } =
     [
         new(WebSearch, "Web search", RequiresHostedTools: false,
-            Description: "Searches the web through the SearXNG sidecar."),
+            Description: "Searches the web through the built-in SearXNG sidecar, or through your own Tavily, Firecrawl or Exa keys (Settings > Web search), which also let it read a result page in full. With a key set, queries go to that vendor."),
         new(Location, "Location", RequiresHostedTools: false,
             Description: "Shares your device location and street address with the model."),
         new(Scheduling, "Scheduling", RequiresHostedTools: false,
-            Description: "Lets a chat schedule a prompt to run later, on its own."),
+            Description: "Lets a chat schedule a prompt to run later, on its own: in N minutes, or at a clock time in your timezone, once or repeating."),
         new(CodeInterpreter, "Code interpreter", RequiresHostedTools: true,
             Description: "Runs Python in a hosted sandbox. Needs a Responses-API model."),
         // Skills is NOT here — skills surface as per-skill descriptors appended by GET /api/tools (ADR 0048),

@@ -187,7 +187,7 @@ public sealed class WebRegistrationTests
     [InlineData("")]
     [InlineData("  ")]
     public void ABlankProvidersSetting_MeansTheDefaultOrder(string? raw) =>
-        Assert.Equal(["tavily", "firecrawl", "searxng"], WebSearchChainRegistration.ParseOrder(raw, out _));
+        Assert.Equal(["tavily", "firecrawl", "exa", "searxng"], WebSearchChainRegistration.ParseOrder(raw, out _));
 
     [Fact]
     public void AnUnknownProvider_IsIgnored_AndAllUnknownLeavesSearxngOnly()

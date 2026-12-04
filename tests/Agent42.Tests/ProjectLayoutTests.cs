@@ -1032,6 +1032,16 @@ public sealed class ProjectLayoutTests
     }
 
     [Fact]
+    public void UserTextUrls_Extract_IsCalledOnlyByTheUserTextAllowlistSeeders()
+    {
+        // The matcher turns text into allowlist entries (ADR 0160): the call sites are the control. Only the chat's
+        // RememberFromUserText and the fleet's request seeding (never a chat-started, model-written request) may use it.
+        var files = CodeLinesCalling("UserTextUrls.Extract(").Select(l => l[..l.IndexOf(':', StringComparison.Ordinal)]).OrderBy(f => f).ToList();
+
+        Assert.Equal(["FleetWebTools.cs", "WebTools.cs"], files);
+    }
+
+    [Fact]
     public void RememberSeededUrlsFromToolResult_IsReachedOnlyThroughTheHarvestingWrapper()
     {
         var calls = CodeLinesCalling("RememberSeededUrlsFromToolResult").Where(l => !l.StartsWith("WebTools.cs:", StringComparison.Ordinal)).ToList();
