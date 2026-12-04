@@ -46,6 +46,7 @@ public sealed class WebDocumentToolTests(SharedClusterFixture fixture) : SharedC
     private static async Task<TestCluster> NewProbeClusterAsync()
     {
         var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<WebDocumentProbeSiloConfigurator>();
         var cluster = builder.Build();
         await cluster.DeployAsync();

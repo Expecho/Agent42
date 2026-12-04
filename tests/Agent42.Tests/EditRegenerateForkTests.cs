@@ -653,6 +653,7 @@ public sealed class EditRegenerateForkTests(SharedClusterFixture fixture) : Shar
         where TConfigurator : ISiloConfigurator, new()
     {
         var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<TConfigurator>();
         var cluster = builder.Build();
         await cluster.DeployAsync();

@@ -162,7 +162,7 @@ public sealed class LiveModelChatTests(ITestOutputHelper output)
     [LiveModelFact]
     public async Task RealModel_DescribesAnUploadedImage()
     {
-        var builder = new TestClusterBuilder { Options = { InitialSilosCount = 1 } };
+        var builder = new TestClusterBuilder { Options = { InitialSilosCount = 1, ConfigureFileLogging = false } };
         builder.AddSiloBuilderConfigurator<LiveModelSiloConfigurator>();
         await using var cluster = builder.Build();
         await cluster.DeployAsync();

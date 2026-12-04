@@ -186,7 +186,7 @@ public sealed class LiveCopilotTests(ITestOutputHelper output)
 
     private static async Task<TestCluster> DeployAsync()
     {
-        var builder = new TestClusterBuilder { Options = { InitialSilosCount = 1 } };
+        var builder = new TestClusterBuilder { Options = { InitialSilosCount = 1, ConfigureFileLogging = false } };
         builder.AddSiloBuilderConfigurator<LiveCopilotSiloConfigurator>();
         var cluster = builder.Build();
         await cluster.DeployAsync();

@@ -188,6 +188,7 @@ public sealed class ReadDocumentToolTests(SharedClusterFixture fixture) : Shared
     public async Task ReadDocument_IndexFailure_ReturnsAMessage_NeverThrows()
     {
         var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<WebDocumentProbeSiloConfigurator>();
         await using var cluster = builder.Build();
         await cluster.DeployAsync();

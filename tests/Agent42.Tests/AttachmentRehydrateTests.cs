@@ -78,6 +78,7 @@ public sealed class AttachmentRehydrateTests : IAsyncLifetime
     {
         CountingAttachmentStore.ReadUrlCalls.Clear();
         var builder = new TestClusterBuilder();
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<CountingStoreSiloConfigurator>();
         _cluster = builder.Build();
         await _cluster.DeployAsync();
