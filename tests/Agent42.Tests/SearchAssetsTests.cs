@@ -66,6 +66,6 @@ public sealed class SearchAssetsTests
         // v36); what this test owns is that search.js is in SHELL and the cache is not left on a stale
         // version.
         Assert.Contains("agent42-shell-v104", sw);
-        Assert.DoesNotContain("agent42-shell-v104", sw);
+        Assert.DoesNotContain("agent42-shell-v32", sw);
     }
 }
