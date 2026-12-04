@@ -126,7 +126,7 @@ const textResult = (text) => ({ content: [{ type: "text", text }] });
  * eats the tail. The hint counts against the budget.
  */
 export function page(text, from = 0) {
-  const start = Math.min(Math.max(0, from | 0), text.length);
+  const start = Math.min(Math.max(0, Math.trunc(from) || 0), text.length);
   const room = MAX_RESULT_CHARS - 120;
   const slice = text.slice(start, start + room);
   const end = start + slice.length;

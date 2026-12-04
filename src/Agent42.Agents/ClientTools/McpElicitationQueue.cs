@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Agent42.Agents;
 
 /// <summary>
@@ -58,15 +60,16 @@ public sealed class McpElicitationQueue
     }
 
     /// <summary>
-    /// Adds an elicitation and returns the task the browser's answer completes. Null when the queue is closed.
+    /// Adds an elicitation and returns the task the browser's answer completes. False when the queue is closed.
     /// </summary>
-    public Task<string>? TryEnqueue(PendingMcpElicitation elicitation)
+    public bool TryEnqueue(PendingMcpElicitation elicitation, [NotNullWhen(true)] out Task<string>? answer)
     {
         lock (_gate)
         {
             if (_closed)
             {
-                return null;
+                answer = null;
+                return false;
             }
 
             var entry = new Entry(
@@ -75,7 +78,8 @@ public sealed class McpElicitationQueue
             _unstreamed.Enqueue(elicitation);
             _arrived.TrySetResult();
             _arrived = NewSignal();
-            return entry.Answer.Task;
+            answer = entry.Answer.Task;
+            return true;
         }
     }
 

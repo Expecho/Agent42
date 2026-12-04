@@ -28,8 +28,7 @@ public sealed class McpElicitationSink(ClientToolBroker broker, TimeSpan wait, I
             return McpElicitationAnswer.Cancel;
         }
 
-        var answer = broker.Elicitations.TryEnqueue(new PendingMcpElicitation(id, toolCallId, serverName, input));
-        if (answer is null)
+        if (!broker.Elicitations.TryEnqueue(new PendingMcpElicitation(id, toolCallId, serverName, input), out var answer))
         {
             return McpElicitationAnswer.Cancel;
         }

@@ -62,4 +62,4 @@ builder.AddDotnetProject("backend", "../Agent42.Backend/Agent42.Backend.csproj")
     .WaitFor(blobs)
     .WaitFor(searxng);
 
-builder.Build().Run();
+await builder.Build().RunAsync();

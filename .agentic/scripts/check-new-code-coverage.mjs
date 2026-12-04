@@ -118,7 +118,7 @@ function linesFor(path) {
 let covered = 0;
 let total = 0;
 const rows = [];
-for (const [path, changedLines] of [...changed].sort()) {
+for (const [path, changedLines] of [...changed].sort(([a], [b]) => a.localeCompare(b))) {
   const lines = linesFor(path);
   if (!lines) continue; // no coverable lines recorded (interfaces, records, pure declarations)
   let fileCovered = 0;
