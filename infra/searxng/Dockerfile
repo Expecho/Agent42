@@ -17,4 +17,8 @@
 # needed and the override keeps working, minus Google. See ADR 0060.
 FROM searxng/searxng:2026.8.29-d226b78bc
 
-COPY settings.yml /etc/searxng/settings.yml
+# The upstream entrypoint is built to run as the unprivileged searxng user (uid 977); its only root-only steps are a chown of
+# the data dir and update-ca-certificates. Run as that user so a compromised sidecar is not root in the container.
+COPY --chown=977:977 settings.yml /etc/searxng/settings.yml
+
+USER 977:977
