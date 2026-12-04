@@ -229,7 +229,7 @@ public sealed class BridgeClient
             overflow |= message.Length + result.Count > MaxFrameBytes;
             if (!overflow)
             {
-                message.Write(buffer, 0, result.Count);
+                await message.WriteAsync(buffer.AsMemory(0, result.Count), cancellationToken);
             }
 
             if (result.EndOfMessage)

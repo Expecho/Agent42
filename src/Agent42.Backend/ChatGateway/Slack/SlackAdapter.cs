@@ -361,7 +361,7 @@ internal sealed partial class SlackSession : IChatPlatformSession
             oversized |= message.Length + result.Count > SlackAdapter.MaxEnvelopeBytes;
             if (!oversized)
             {
-                message.Write(buffer, 0, result.Count);
+                await message.WriteAsync(buffer.AsMemory(0, result.Count), cancellationToken);
             }
             else
             {
