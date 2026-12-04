@@ -49,7 +49,9 @@ jobs:
 
   outdated-packages:
     runs-on: ubuntu-latest
-    continue-on-error: true # a nudge, not a block (policy: outdated_packages: report)
+    # Report-only (policy: outdated_packages: report): the job always passes, so a red check
+    # on a PR always means something needs fixing. What is outdated goes to the job summary
+    # and one warning annotation instead.
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v5
@@ -59,9 +61,19 @@ jobs:
       - name: Report outdated packages
         run: |
           dotnet list Agent42.slnx package --outdated | tee outdated.txt
+          {
+            echo "### Outdated packages"
+            if grep -q "has the following updates" outdated.txt; then
+              echo '```'
+              grep -E '^\s+>' outdated.txt | sed -E 's/\s+/ /g' | sort -u
+              echo '```'
+            else
+              echo "Everything is up to date."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
           if grep -q "has the following updates" outdated.txt; then
-            echo "Outdated packages found — not blocking (policy: report), but update soon."
-            exit 1
+            n=$(grep -E '^\s+>' outdated.txt | sed -E 's/\s+/ /g' | sort -u | wc -l)
+            echo "::warning title=Outdated packages::$n package(s) have updates (see the job summary). Not blocking (policy: report)."
           fi
 
   new-code-coverage:
