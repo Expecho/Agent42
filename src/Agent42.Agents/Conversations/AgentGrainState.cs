@@ -254,6 +254,14 @@ public sealed class AgentGrainState
     public List<McpAppRecord> McpApps { get; set; } = [];
 
     /// <summary>
+    /// The Gmail follow-up watches of this conversation (ADR 0162), polled by the reserved <c>__mailwatch</c> reminder.
+    /// Trailing <c>[Id(22)]</c> on a <see cref="List{T}"/> (never an <c>IReadOnlyList</c>, where a collection expression
+    /// breaks the Cosmos JSON path), so old state reads as empty with no migration.
+    /// </summary>
+    [Id(22)]
+    public List<MailWatch> MailWatches { get; set; } = [];
+
+    /// <summary>
     /// The conversation's shared agent↔UI state (ADR 0089): one JSON object, stored as TEXT, or null when the
     /// conversation has none. A string rather than a <c>JsonNode</c>: Orleans cannot serialize a <c>JsonNode</c>,
     /// and a string round-trips through the Cosmos <c>$type</c> JSON unchanged. Capped by

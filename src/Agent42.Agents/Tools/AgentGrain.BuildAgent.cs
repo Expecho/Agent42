@@ -70,7 +70,7 @@ public sealed partial class AgentGrain
         // state at bind time; a normal chat falls back to the default Agent 42 persona.
         // Old Cosmos state has null persona fields, so existing chats fall back too.
         var agent = WithResearchLoop(new ChatClientAgent(
-            WithResearchBudget(_chatClientFactory.GetClient(modelId), researchTodos),
+            WithResearchBudget(new DraftOnlyChatClient(_chatClientFactory.GetClient(modelId)), researchTodos),
             new ChatClientAgentOptions
             {
                 Name = _state.State.AgentName ?? "Agent42",
@@ -226,7 +226,7 @@ public sealed partial class AgentGrain
     // BuildAgent unchanged, apart from the hosted-tools switch, which a copilot chat turns off.
     private List<AITool> SelectableTools(ModelCapabilities capabilities, HashSet<string> enabled, bool hostedTools)
     {
-        var tools = ApplyToolFilters(BuiltInTools(hostedTools), enabled);
+        var tools = WithDraftOnlyBuiltIns(ApplyToolFilters([.. BuiltInTools(hostedTools), .. MailWatchTools(capabilities, enabled)], enabled));
         WrapMcpTools(tools, capabilities, enabled);
         return tools;
     }
@@ -371,9 +371,22 @@ public sealed partial class AgentGrain
         // truncation-wrapped by the provider (ADR 0004).
         foreach (var (server, t) in _toolSelection.SelectedMcpTools(SelectionContext(), capabilities, enabled))
         {
-            tools.Add(WithReauthNotice(server, WithUrlSeeding(server, WithElicitation(server, t))));
+            tools.Add(WithDraftOnly(server, WithReauthNotice(server, WithUrlSeeding(server, WithElicitation(server, t)))));
         }
     }
+
+    // The D2 allowlist of a mail-watch turn (ADR 0162), OUTERMOST on every function: the built-ins keep only get_date, an
+    // MCP tool is allowed only when it is one of the reading tools / draft_email of a Gmail-shaped server. A normal run
+    // delegates unchanged. Hosted tools and provider-added tools are stripped per run by DraftOnlyChatClient.
+    private static List<AITool> WithDraftOnlyBuiltIns(List<AITool> tools)
+        => [.. tools.Select(t => t is AIFunction fn
+            ? new DraftOnlyTool(fn, string.Equals(fn.Name, MailWatchLimits.GetDateTool, StringComparison.Ordinal))
+            : t)];
+
+    private static AITool WithDraftOnly(McpServerTools server, AITool tool)
+        => tool is AIFunction fn
+            ? new DraftOnlyTool(fn, MailWatchServers.IsGmailShaped(server) && MailWatchLimits.DraftOnlyMcpTools.Contains(fn.Name))
+            : tool;
 
     // The skills that passed the per-skill selection (ADR 0048), from the merged catalog (ADR 0049), or none on a
     // no-tools model. Shared by both compositions: the ChatClientAgent hands their paths to AgentSkillsProvider and

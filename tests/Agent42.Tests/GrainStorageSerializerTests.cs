@@ -426,6 +426,55 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal([100, 200], restored.McpApps.Select(r => r.SizeBytes));
     }
 
+    // ADR 0162: [Id(22)] MailWatches is the next trailing member. The committed golden predates it, so the key is absent
+    // and must bind to an EMPTY list, not null: the tick reads it unguarded.
+    [Fact]
+    public void LegacyState_NoMailWatches()
+    {
+        var restored = Serializer().Deserialize<AgentGrainState>(new BinaryData(StoredAgentGrainStateJson));
+
+        Assert.NotNull(restored.MailWatches);
+        Assert.Empty(restored.MailWatches);
+    }
+
+    // ADR 0162: both watch kinds, a different value in every field, on the Cosmos JSON path.
+    [Fact]
+    public void MailWatches_RoundTrip_CosmosJson()
+    {
+        var created = new DateTimeOffset(2026, 12, 3, 10, 0, 0, TimeSpan.Zero);
+        var written = new AgentGrainState
+        {
+            MailWatches = new List<MailWatch>
+            {
+                new()
+                {
+                    Name = "thread-w", Kind = MailWatchKind.Thread, ServerId = "gmail", ThreadId = "t-1", Goal = "reply",
+                    CheckEveryMinutes = 240, CreatedUtc = created, ExpiresUtc = created.AddDays(7), NextCheckUtc = created.AddHours(4),
+                    SeenMessageIds = ["m1", "m2"], TurnsTriggered = 3, ConsecutiveFailures = 1, FailureNotified = true,
+                },
+                new()
+                {
+                    Name = "query-w", Kind = MailWatchKind.Query, ServerId = "gmail2", Query = "from:bob", Goal = "summarise",
+                    CheckEveryMinutes = 480, CreatedUtc = created, ExpiresUtc = created.AddDays(2), NextCheckUtc = created.AddHours(8),
+                    SeenMessageIds = ["m9"],
+                },
+            },
+        };
+
+        var restored = Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(written));
+
+        Assert.Equal(typeof(List<MailWatch>), restored.MailWatches.GetType());
+        Assert.Equal(["thread-w", "query-w"], restored.MailWatches.Select(w => w.Name));
+        Assert.Equal([MailWatchKind.Thread, MailWatchKind.Query], restored.MailWatches.Select(w => w.Kind));
+        Assert.Equal(["t-1", null], restored.MailWatches.Select(w => w.ThreadId));
+        Assert.Equal([null, "from:bob"], restored.MailWatches.Select(w => w.Query));
+        Assert.Equal(["m1", "m2"], restored.MailWatches[0].SeenMessageIds);
+        Assert.Equal(typeof(List<string>), restored.MailWatches[0].SeenMessageIds.GetType());
+        Assert.Equal([240, 480], restored.MailWatches.Select(w => w.CheckEveryMinutes));
+        Assert.Equal([created.AddDays(7), created.AddDays(2)], restored.MailWatches.Select(w => w.ExpiresUtc));
+        Assert.Equal((3, 1, true), (restored.MailWatches[0].TurnsTriggered, restored.MailWatches[0].ConsecutiveFailures, restored.MailWatches[0].FailureNotified));
+    }
+
     // ADR 0110: a usage-rollup document written before TokenBucket.ProviderKind existed reads back with "" (unpriced),
     // and the new field round-trips through the Cosmos JSON path.
     [Fact]

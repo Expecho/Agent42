@@ -494,7 +494,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
 
         try
         {
-            await foreach (var evt in ChatCoreAsync(message, model, attachments, turn, replacesLastTurn))
+            await foreach (var evt in ChatCoreAsync(message, model, attachments, turn, replacesLastTurn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 yield return evt;
             }
@@ -572,7 +572,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // listener here (this is OneWay/202), so they are simply discarded; the side effects — the
             // persisted turn — are the point. model: null keeps the bound/current model.
             var reply = new AwayReplyText();
-            await foreach (var evt in ChatCoreAsync(message, model: null, attachments, turn))
+            await foreach (var evt in ChatCoreAsync(message, model: null, attachments, turn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 reply.Observe(evt);
             }
@@ -633,7 +633,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _runsInFlight++;
         try
         {
-            await foreach (var evt in ChatTurnAsync(message, model, attachments, turn, replacesLastTurn))
+            await foreach (var evt in ChatTurnAsync(message, model, attachments, turn, replacesLastTurn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 yield return evt;
             }
@@ -695,7 +695,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         {
             var webhookTurn = new WebhookTurn(
                 ChatTrigger(interactive), message, "", ImageCount: 1, ReplacesLastTurn: replacesLastTurn);
-            await foreach (var evt in GenerateImageTurnAsync(message, attachments, webhookTurn, turn, imageModel, routing.ImageModel is not null))
+            await foreach (var evt in GenerateImageTurnAsync(message, attachments, webhookTurn, turn, imageModel, routing.ImageModel is not null)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 yield return evt;
             }
@@ -843,7 +843,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         await RehydrateAttachmentUrlsAsync(canSeeImages);
 
         // Build the user turn (images, withholding, the TurnAttachments 1:1 join — see the method).
-        return await BuildUserTurnAsync(message, attachments, canSeeImages);
+        return await BuildUserTurnAsync(message, attachments, canSeeImages, turn.UserAuthored);
     }
 
     // The persist phase of a chat turn: write (unless incognito), tell the webhook what the write reported, then pick up
@@ -1452,7 +1452,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // serialized session stays small (ADR 0004). Returns the message and how many images were withheld;
     // the caller streams the user-facing notice, because this method cannot yield.
     private async Task<(ChatMessage Message, int SkippedImages)> BuildUserTurnAsync(
-        string message, IReadOnlyList<AttachmentRef>? attachments, bool canSeeImages)
+        string message, IReadOnlyList<AttachmentRef>? attachments, bool canSeeImages, bool userAuthored = true)
     {
         // Build the user turn. Images ride alongside the text as UriContent parts pointing at
         // a store-provided URL (a blob SAS in prod, a placeholder offline) — never raw bytes,
@@ -1466,7 +1466,11 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // A URL the user wrote themselves is fetchable (ADR 0011) — "summarize this link" must
             // work without searching first. This is the ONLY place user-authored text feeds the
             // allowlist; text the model read off a web page never does.
-            _webTools.RememberFromUserText(message);
+            // A mail-watch turn's prompt is third-party mail (ADR 0162), not the user's text: nothing is harvested.
+            if (userAuthored)
+            {
+                _webTools.RememberFromUserText(message);
+            }
         }
 
         // The attachment still lands in TurnAttachments even when withheld, so history renders it and
@@ -1721,6 +1725,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // The metadata goes; the blobs stay, the same gap attachments have (no blob delete on purge).
         _state.State.Artifacts.Clear();
         _state.State.McpApps.Clear();
+        _state.State.MailWatches.Clear();
         _state.State.SerializedSession = null;
         _state.State.DeploymentName = null;
         await _state.ClearStateAsync();
@@ -1769,6 +1774,14 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         if (reminderName == RetentionLimits.SweepReminderName)
         {
             await SweepRetentionAsync();
+            return;
+        }
+
+        // The Gmail watches' tick (ADR 0162) is a reserved reminder too: it polls in code, runs a model only on news and
+        // publishes usage itself, so it is dispatched before PublishUsageApplication.
+        if (reminderName == MailWatchLimits.ReminderName)
+        {
+            await MailWatchTickAsync();
             return;
         }
 

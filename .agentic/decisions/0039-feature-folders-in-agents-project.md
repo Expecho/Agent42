@@ -31,9 +31,9 @@ this ADR and is recorded in full rather than quietly corrected.
 
 ## Decision
 
-### 1. Twenty-nine top-level feature folders, in a single flat namespace
+### 1. Thirty top-level feature folders, in a single flat namespace
 `StoredAgents/`, `Artifacts/`, `Attachments/`, `ChatGateway/` (ADR 0111), `ClientTools/`, `Conversations/`, `Copilot/`, `Documents/`, `Email/` (ADR 0096), `Fleet/` (ADR 0097),
-`ImageGeneration/`, `Location/`, `Mcp/`, `Memory/`, `Models/`, `PromptCaching/` (ADR 0104), `Push/`, `Research/`, `Scheduling/`, `Search/`,
+`ImageGeneration/`, `Location/`, `MailWatch/` (ADR 0162), `Mcp/`, `Memory/`, `Models/`, `PromptCaching/` (ADR 0104), `Push/`, `Research/`, `Scheduling/`, `Search/`,
 `SharedState/`, `Sharing/`, `Speech/`, `Telemetry/`, `Tools/`, `UserSkills/`, `Users/`, `Web/`, `Webhooks/` (ADR 0094). `Skills/` does not move: its csproj
 `Content Include="Skills\**\*"` glob must keep resolving next to the built assembly — which is also
 why `UserSkills/` (ADR 0049) is a separate folder rather than living under it, since a `.cs` file

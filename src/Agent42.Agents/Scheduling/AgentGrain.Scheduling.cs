@@ -47,7 +47,7 @@ public sealed partial class AgentGrain
             return "The reminder needs a short name.";
         }
 
-        if (name.StartsWith(RetentionLimits.SweepReminderName, StringComparison.Ordinal))
+        if (name.StartsWith("__", StringComparison.Ordinal))
         {
             return "That reminder name is reserved. Pick another short name.";
         }
@@ -300,10 +300,10 @@ public sealed partial class AgentGrain
 
         // Durable reminders must each be unregistered explicitly, or they keep firing
         // after the state is cleared (same reason PurgeAsync iterates them).
-        // Except the retention sweep (ADR 0140): it is not the model's to cancel.
+        // Except the retention sweep (ADR 0140) and the mail-watch tick (ADR 0162): they are not the model's to cancel.
         foreach (var reminder in await this.GetReminders())
         {
-            if (reminder.ReminderName != RetentionLimits.SweepReminderName)
+            if (reminder.ReminderName != RetentionLimits.SweepReminderName && reminder.ReminderName != MailWatchLimits.ReminderName)
             {
                 await this.UnregisterReminder(reminder);
             }

@@ -21,8 +21,12 @@ public sealed class TurnContext
 {
     private static readonly AsyncLocal<TurnContext?> Current = new();
 
-    private TurnContext(bool ephemeral, bool interactive, ClientToolBroker? broker, bool isClosed, bool fleetResultTurn = false)
+    private TurnContext(
+        bool ephemeral, bool interactive, ClientToolBroker? broker, bool isClosed, bool fleetResultTurn = false,
+        bool draftOnly = false, bool userAuthored = true)
     {
+        DraftOnly = draftOnly;
+        UserAuthored = userAuthored;
         Ephemeral = ephemeral;
         Interactive = interactive;
         Broker = broker;
@@ -31,7 +35,7 @@ public sealed class TurnContext
     }
 
     /// <summary>The context a tool sees outside any run: ephemeral, not interactive, no broker, budgets exhausted.</summary>
-    public static TurnContext Closed { get; } = new(ephemeral: true, interactive: false, broker: null, isClosed: true);
+    public static TurnContext Closed { get; } = new(ephemeral: true, interactive: false, broker: null, isClosed: true, userAuthored: false);
 
     /// <summary>The context of the run whose code is executing, or <see cref="Closed"/>.</summary>
     public static TurnContext CurrentOrClosed => Current.Value ?? Closed;
@@ -86,6 +90,19 @@ public sealed class TurnContext
     /// unbounded and steerable by the result text.
     /// </summary>
     public bool FleetResultTurn { get; }
+
+    /// <summary>
+    /// A mail-watch turn (ADR 0162, <see cref="ForMailWatch"/>): third-party mail is in the prompt, so only the watched
+    /// mailbox's reading tools, <c>draft_email</c> and <c>get_date</c> may run (<see cref="DraftOnlyTool"/>,
+    /// <see cref="DraftOnlyChatClient"/>) and memory neither recalls nor retains. False for every other run and when closed.
+    /// </summary>
+    public bool DraftOnly { get; }
+
+    /// <summary>
+    /// Whether the run's prompt is text the user typed. False for a mail-watch turn and when closed: its URLs must not
+    /// seed the fetch allowlist (a real user turn only, gotchas "URL harvesting").
+    /// </summary>
+    public bool UserAuthored { get; }
 
     /// <summary>
     /// Fleet tasks started during this run (ADR 0115), bounded by <see cref="FleetToolLimits.MaxStartsPerTurn"/>.
@@ -344,6 +361,10 @@ public sealed class TurnContext
     /// <see cref="FleetResultTurn"/>, so it can't start another fleet task.</summary>
     public static TurnContext ForFleetResult()
         => new(ephemeral: false, interactive: false, broker: null, isClosed: false, fleetResultTurn: true);
+
+    /// <summary>The background turn a mail watch starts (ADR 0162): <see cref="DraftOnly"/> and not <see cref="UserAuthored"/>.</summary>
+    public static TurnContext ForMailWatch()
+        => new(ephemeral: false, interactive: false, broker: null, isClosed: false, draftOnly: true, userAuthored: false);
 
     /// <summary>One image an MCP tool returned during this run: request-only, keyed by the tool call it answers.</summary>
     public sealed record ToolImage(string CallId, ReadOnlyMemory<byte> Data, string MediaType);
