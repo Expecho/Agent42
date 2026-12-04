@@ -6,7 +6,8 @@ namespace Agent42.Agents;
 /// <summary>
 /// The scheduling tools (<c>schedule_prompt</c> and its cancels), which register durable Orleans
 /// reminders. The reminder CALLBACK is not here: <c>ReceiveReminder</c> is a run entry and stays in the core
-/// part beside <c>ChatAsync</c> and <c>EnqueuePromptAsync</c>.
+/// part beside <c>ChatAsync</c> and <c>EnqueuePromptAsync</c>; only the clock-time tick decision
+/// (<see cref="ClockOccurrenceShouldRunAsync"/>) lives here.
 /// Scheduling is refused for an ephemeral chat (ADR 0034) — a durable reminder would later fire the
 /// persisting, pushing reminder path. The refusal reads the run's <see cref="TurnContext"/> (ADR 0106).
 /// </summary>
@@ -19,12 +20,18 @@ public sealed partial class AgentGrain
     /// <summary>
     /// Agent tool: schedules an Orleans reminder for this conversation. Exposed to the
     /// model as <c>schedule_prompt</c>; see <c>Skills/scheduledprompt/SKILL.md</c> for guidance.
+    /// Two mutually exclusive modes: relative (<c>dueInMinutes</c> + <c>repeatEveryMinutes</c>, the original) and
+    /// clock-time (<c>at</c> + optional <c>repeat</c>/<c>every</c>/<c>daysOfWeek</c>, in the user's stored zone).
     /// </summary>
     private async Task<string> SchedulePromptAsync(
         [Description("A short, stable identifier for the reminder, e.g. 'stand-up'. Reusing a name updates the existing reminder.")] string name,
         [Description("The prompt that is sent to the agent when the reminder fires, e.g. 'Remind the user to stand up and stretch.'")] string prompt,
-        [Description("Minutes from now until the reminder first fires. Must be at least 1.")] double dueInMinutes,
-        [Description("Minutes between repeats after the first firing. Must be at least 1.")] double repeatEveryMinutes)
+        [Description("Relative mode: minutes from now until the reminder first fires. Must be at least 1. Use together with repeatEveryMinutes, never with 'at'.")] double? dueInMinutes = null,
+        [Description("Relative mode: minutes between repeats after the first firing. Must be at least 1.")] double? repeatEveryMinutes = null,
+        [Description("Clock-time mode: the local date and time of the first occurrence in the user's own timezone, as yyyy-MM-ddTHH:mm (e.g. 2026-12-02T07:30). Must be in the future. Use get_date to resolve 'tomorrow'.")] string? at = null,
+        [Description("Clock-time mode: once (default, a true one-shot), daily, weekdays (Mon-Fri), weekly or monthly.")] string? repeat = null,
+        [Description("Clock-time mode: repeat every N days/weeks/months (default 1, max 100). Must be 1 for once and weekdays.")] int? every = null,
+        [Description("Clock-time mode, weekly only: comma-separated days, e.g. 'mon,wed,fri'. Defaults to the weekday of 'at'.")] string? daysOfWeek = null)
     {
         // Scheduling is unavailable in an ephemeral chat (ADR 0034): a durable Orleans reminder would fire
         // ReceiveReminder, which persists the session and sends the away-reply Web Push (ADR 0028) — both
@@ -50,6 +57,35 @@ public sealed partial class AgentGrain
             return "The reminder needs a prompt to send to the agent when it fires.";
         }
 
+        var clockMode = !string.IsNullOrWhiteSpace(at) || !string.IsNullOrWhiteSpace(repeat)
+            || every is not null || !string.IsNullOrWhiteSpace(daysOfWeek);
+        var relativeMode = dueInMinutes is not null || repeatEveryMinutes is not null;
+        if (clockMode && relativeMode)
+        {
+            return "Use either relative timing (dueInMinutes + repeatEveryMinutes) or clock timing " +
+                "(at, repeat, every, daysOfWeek), not both.";
+        }
+
+        if (!clockMode && !relativeMode)
+        {
+            return "Say when: either dueInMinutes + repeatEveryMinutes (relative), or at (a local date and time) " +
+                "with an optional repeat (clock time).";
+        }
+
+        return clockMode
+            ? await ScheduleClockPromptAsync(name, prompt, at, repeat, every, daysOfWeek)
+            : await ScheduleRelativePromptAsync(name, prompt, dueInMinutes, repeatEveryMinutes);
+    }
+
+    // The original interval reminder, unchanged: an Orleans reminder with a fixed period.
+    private async Task<string> ScheduleRelativePromptAsync(
+        string name, string prompt, double? dueInMinutes, double? repeatEveryMinutes)
+    {
+        if (dueInMinutes is null || repeatEveryMinutes is null)
+        {
+            return "Relative timing needs both dueInMinutes and repeatEveryMinutes.";
+        }
+
         if (dueInMinutes < 1 || repeatEveryMinutes < 1)
         {
             return "Orleans reminders fire at most once per minute, so both the initial " +
@@ -58,11 +94,11 @@ public sealed partial class AgentGrain
 
         await this.RegisterOrUpdateReminder(
             name,
-            TimeSpan.FromMinutes(dueInMinutes),
-            TimeSpan.FromMinutes(repeatEveryMinutes));
+            TimeSpan.FromMinutes(dueInMinutes.Value),
+            TimeSpan.FromMinutes(repeatEveryMinutes.Value));
 
         _state.State.ScheduledPrompts[name] = new ReminderInfo(
-            name, prompt, dueInMinutes, repeatEveryMinutes, DateTimeOffset.UtcNow, TimesFired: 0);
+            name, prompt, dueInMinutes.Value, repeatEveryMinutes.Value, DateTimeOffset.UtcNow, TimesFired: 0);
         await _state.WriteStateAsync();
 
         _logger.LogInformation(
@@ -71,6 +107,147 @@ public sealed partial class AgentGrain
 
         return $"Reminder '{name}' scheduled: first firing in {dueInMinutes} minute(s), " +
             $"repeating every {repeatEveryMinutes} minute(s).";
+    }
+
+    // A reminder due at a wall-clock time in the user's stored zone (frozen into the reminder). Registered with
+    // dueTime = time to the first occurrence and a heartbeat period (see SchedulingLimits); the tick is state-driven.
+    private async Task<string> ScheduleClockPromptAsync(
+        string name, string prompt, string? at, string? repeat, int? every, string? daysOfWeek)
+    {
+        // Read fresh: the activation-time profile snapshot is stale for the life of the activation.
+        var zoneId = (await GrainFactory.GetGrain<IUserProfileGrain>(_userId).GetAsync()).TimeZone;
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            return "I don't know the user's timezone yet, so I can't schedule a clock time. Ask them to set it " +
+                "in Preferences (Settings > Preferences > Timezone), or use relative timing " +
+                "(dueInMinutes + repeatEveryMinutes) instead.";
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        if (!ReminderSchedule.TryCreate(zoneId, at, repeat, every, daysOfWeek, now, out var schedule, out var error))
+        {
+            return error;
+        }
+
+        var first = schedule!.NextOccurrence(now);
+        if (first is null)
+        {
+            return "That schedule has no future occurrence.";
+        }
+
+        await this.RegisterOrUpdateReminder(
+            name,
+            SchedulingLimits.DueTimeFor(first.Value, now),
+            TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes));
+
+        _state.State.ScheduledPrompts[name] = new ReminderInfo(
+            name, prompt, 0, 0, now, TimesFired: 0, Schedule: schedule, NextDueUtc: first);
+        await _state.WriteStateAsync();
+
+        _logger.LogInformation(
+            "Agent grain {GrainKey} scheduled clock reminder '{Reminder}' ({Schedule}), first at {First:o}",
+            this.GetPrimaryKeyString(), name, schedule.Describe(), first);
+
+        return $"Reminder '{name}' scheduled: {schedule.Describe()}; first on {schedule.FormatLocal(first.Value)}.";
+    }
+
+    /// <summary>
+    /// The state-driven tick of a clock-time reminder: decides whether this tick runs the prompt. Idempotent — a tick
+    /// before <see cref="ReminderInfo.NextDueUtc"/> (a stray or duplicate one) does nothing. A recurring reminder is
+    /// re-registered for its next occurrence and persisted BEFORE the run (at-most-once per occurrence); a one-shot
+    /// stays registered until its turn has succeeded, so a failed run is retried by the next heartbeat inside the
+    /// grace window. A late-beyond-grace occurrence, or one with no model to run on, is skipped.
+    /// </summary>
+    private async Task<bool> ClockOccurrenceShouldRunAsync(string reminderName, ReminderInfo info)
+    {
+        var schedule = info.Schedule!;
+        var now = _timeProvider.GetUtcNow();
+        var due = info.NextDueUtc ?? now;
+        if (now < due)
+        {
+            return false;
+        }
+
+        if (!schedule.ZoneAvailable)
+        {
+            _logger.LogWarning(
+                "Reminder '{Reminder}' on {GrainKey}: timezone {Zone} is not available on this host; using UTC.",
+                reminderName, this.GetPrimaryKeyString(), schedule.TimeZoneId);
+        }
+
+        if (!schedule.IsOnce)
+        {
+            var next = schedule.NextOccurrence(now);
+            if (next is null)
+            {
+                await DropClockReminderAsync(reminderName);
+                return false;
+            }
+
+            await this.RegisterOrUpdateReminder(
+                reminderName,
+                SchedulingLimits.DueTimeFor(next.Value, now),
+                TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes));
+            _state.State.ScheduledPrompts[reminderName] = info with { NextDueUtc = next };
+            await _state.WriteStateAsync();
+        }
+
+        var late = now - due > TimeSpan.FromMinutes(SchedulingLimits.GraceMinutes);
+        if (!late && await ReminderCanRunAsync(reminderName))
+        {
+            return true;
+        }
+
+        _logger.LogWarning(
+            "Reminder '{Reminder}' on {GrainKey} skipped an occurrence due {Due:o} ({Why}).",
+            reminderName, this.GetPrimaryKeyString(), due, late ? "too late" : "no model");
+        if (schedule.IsOnce)
+        {
+            await DropClockReminderAsync(reminderName);
+        }
+
+        return false;
+    }
+
+    // Removes a clock-time reminder: the registration first, then the entry, so a crash between the two leaves a
+    // harmless orphan entry rather than a registration that ticks forever with no metadata.
+    private async Task DropClockReminderAsync(string name)
+    {
+        var reminder = await this.GetReminder(name);
+        if (reminder is not null)
+        {
+            await this.UnregisterReminder(reminder);
+        }
+
+        _state.State.ScheduledPrompts.Remove(name);
+        await _state.WriteStateAsync();
+    }
+
+    /// <summary>
+    /// The write after a reminder's turn: re-reads the entry and merges ONLY <c>TimesFired</c>, because the tick
+    /// advanced <c>NextDueUtc</c> before the run and an old copy would overwrite it (and re-insert a removed one-shot).
+    /// A one-shot that has now succeeded is unregistered and removed. The caller persists the state.
+    /// </summary>
+    private async Task RecordReminderFiredAsync(string name)
+    {
+        if (!_state.State.ScheduledPrompts.TryGetValue(name, out var current))
+        {
+            return;
+        }
+
+        if (current.Schedule is { IsOnce: true })
+        {
+            var reminder = await this.GetReminder(name);
+            if (reminder is not null)
+            {
+                await this.UnregisterReminder(reminder);
+            }
+
+            _state.State.ScheduledPrompts.Remove(name);
+            return;
+        }
+
+        _state.State.ScheduledPrompts[name] = current with { TimesFired = current.TimesFired + 1 };
     }
 
     /// <summary>

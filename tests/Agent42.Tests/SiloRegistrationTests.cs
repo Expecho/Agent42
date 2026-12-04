@@ -114,6 +114,30 @@ public sealed class SiloRegistrationTests
     }
 
     [Fact]
+    public async Task DefaultResolver_HasNoPageReader()
+    {
+        var services = WithPorts();
+        services.AddSingleton<IWebSearch>(new InMemoryWebSearch());
+        services.AddAgent42Silo();
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Null(await provider.GetRequiredService<IUserWebSearchResolver>().ResolvePageReaderAsync("anyone"));
+    }
+
+    [Fact]
+    public async Task DefaultResolver_PicksUpARegisteredPageReader()
+    {
+        var reader = new InMemoryWebPageReader();
+        var services = WithPorts();
+        services.AddSingleton<IWebSearch>(new InMemoryWebSearch());
+        services.AddSingleton<IWebPageReader>(reader);
+        services.AddAgent42Silo();
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Same(reader, await provider.GetRequiredService<IUserWebSearchResolver>().ResolvePageReaderAsync("anyone"));
+    }
+
+    [Fact]
     public void AddAgent42Silo_KeepsPreRegisteredInvariant()
     {
         var services = WithPorts();

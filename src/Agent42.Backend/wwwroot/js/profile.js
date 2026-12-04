@@ -1,7 +1,7 @@
 /* Agent 42 — profile / preferences. Split out of app.js (ADR 0041). */
 
 import { loadConfigHealth } from "./confighealth.js";
-import { openProfileBtn, prefsBackBtn, prefsCloseBtn, prefsDetailTitle, prefsStatus, profileCancelBtn, profileDialog, profileForm, profileLanguage, profileNav, profileSuggest, profileTabs, profilePalette, profileTheme, profileToolChecks } from "./dom.js";
+import { openProfileBtn, prefsBackBtn, prefsCloseBtn, prefsDetailTitle, prefsStatus, profileCancelBtn, profileDialog, profileForm, profileLanguage, profileNav, profileTimeZone, profileTimeZoneDeviceBtn, profileTimeZoneList, profileSuggest, profileTabs, profilePalette, profileTheme, profileToolChecks } from "./dom.js";
 import { LANGUAGES } from "./format.js";
 import { updateLocationControl } from "./location.js";
 import { clearMcpTabResult, loadMcpServers } from "./mcp.js";
@@ -24,7 +24,44 @@ export async function loadProfile() {
     const res = await fetch("/api/profile");
     if (!res.ok) return;
     profile = await res.json();
-  } catch { /* silo may be unreachable; keep the current cached profile */ }
+  } catch { return; /* silo may be unreachable; keep the current cached profile */ }
+  await autofillTimeZone();
+}
+
+// The device's IANA timezone, or "" when the browser cannot say.
+function deviceTimeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; }
+}
+
+// Silent, once per page load: a profile with no timezone yet gets this device's, so clock-time reminders work without
+// a trip to Settings. The PUT carries ONLY timeZone (absent-means-keep), so it can never wipe another preference, and a
+// zone the server does not know keeps the stored (empty) one. Settings stays the place to change it.
+let timeZoneAutofillTried = false;
+async function autofillTimeZone() {
+  if (timeZoneAutofillTried || profile.timeZone) return;
+  timeZoneAutofillTried = true;
+  const zone = deviceTimeZone();
+  if (!zone) return;
+  try {
+    const res = await fetch("/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timeZone: zone }),
+    });
+    if (res.ok) profile = await res.json();
+  } catch { /* best effort */ }
+}
+
+// The timezone <input> suggests every IANA id the browser knows, when it can list them.
+function fillTimeZoneOptions() {
+  if (profileTimeZoneList.options.length > 0) return;
+  let zones = [];
+  try { zones = Intl.supportedValuesOf("timeZone"); } catch { /* older browser: free text still works */ }
+  for (const zone of zones) {
+    const opt = document.createElement("option");
+    opt.value = zone;
+    profileTimeZoneList.appendChild(opt);
+  }
 }
 
 // Fills the language <select>, preselecting the stored tag. A stored tag that isn't in the
@@ -91,6 +128,8 @@ function resetPrefsStatus() {
 export async function openProfileDialog() {
   await loadProfile(); // reconcile against the server before showing the current value
   fillLanguageOptions(profileLanguage, profile.preferredLanguage ?? "");
+  fillTimeZoneOptions();
+  profileTimeZone.value = profile.timeZone ?? "";
   // Null enabledTools (never saved, or saved before ADR 0021) means "all selectable tools".
   renderToolChecks(profileToolChecks, profile.enabledTools ?? allToolKeys());
   refreshToolsBadge();
@@ -129,6 +168,8 @@ async function saveProfile() {
     palette: profilePalette.value,
     suggestFollowUps: profileSuggest.checked,
   };
+  // Blank means "keep what is stored" (absent-means-keep): a cleared field must not send an empty zone.
+  if (profileTimeZone.value.trim()) payload.timeZone = profileTimeZone.value.trim();
   if (toolCatalog.length > 0) payload.enabledTools = readToolChecks(profileToolChecks);
   try {
     const res = await fetch("/api/profile", {
@@ -167,6 +208,13 @@ export function wireProfile() {
     markPrefsDirty();
   });
   profileLanguage.addEventListener("change", markPrefsDirty);
+  profileTimeZone.addEventListener("input", markPrefsDirty);
+  profileTimeZoneDeviceBtn.addEventListener("click", () => {
+    const zone = deviceTimeZone();
+    if (!zone) return;
+    profileTimeZone.value = zone;
+    markPrefsDirty();
+  });
   profileSuggest.addEventListener("change", markPrefsDirty);
   // Live-preview the theme as the user changes the select (staged: not persisted until Save).
   profileTheme.addEventListener("change", () => {

@@ -102,6 +102,43 @@ public sealed class UserProfileGrainTests(SharedClusterFixture fixture) : Shared
         Assert.Equal(expected, (await profile.GetAsync()).Palette);
     }
 
+    // Zone tests use real IANA ids. On Linux CI they resolve through tzdata; on a Windows dev host .NET maps
+    // IANA ids through ICU, so the same ids work there too.
+    [Fact]
+    public async Task Profile_TimeZone_RoundTrips()
+    {
+        var profile = Cluster.GrainFactory.GetGrain<IUserProfileGrain>("profile-tz-roundtrip");
+        Assert.Null((await profile.GetAsync()).TimeZone);
+
+        var saved = await profile.SaveAsync(new UserProfile("en-US", TimeZone: "  Europe/Amsterdam "));
+
+        Assert.Equal("Europe/Amsterdam", saved.TimeZone);
+        Assert.Equal("Europe/Amsterdam", (await profile.GetAsync()).TimeZone);
+    }
+
+    [Theory]
+    [InlineData("Not/AZone")]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task Profile_UnknownZone_KeepsStoredZone(string? bad)
+    {
+        var profile = Cluster.GrainFactory.GetGrain<IUserProfileGrain>("profile-tz-keep-" + (bad ?? "null") + bad?.Length);
+        await profile.SaveAsync(new UserProfile("en-US", TimeZone: "Europe/Amsterdam"));
+
+        var saved = await profile.SaveAsync(new UserProfile("nl-NL", TimeZone: bad));
+
+        Assert.Equal("Europe/Amsterdam", saved.TimeZone);
+        Assert.Equal("nl-NL", saved.PreferredLanguage); // the rest of the save still applies
+    }
+
+    [Fact]
+    public async Task Profile_UnknownZone_WithNothingStored_StaysNull()
+    {
+        var profile = Cluster.GrainFactory.GetGrain<IUserProfileGrain>("profile-tz-none");
+        var saved = await profile.SaveAsync(new UserProfile("en-US", TimeZone: "Nope/Zone"));
+        Assert.Null(saved.TimeZone);
+    }
+
     [Fact]
     public void UserProfile_NeverSaved_HasNoPalette()
     {

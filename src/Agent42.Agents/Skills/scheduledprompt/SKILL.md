@@ -1,9 +1,9 @@
 ---
 name: scheduledprompt
-description: Schedule and cancel prompts for the current conversation with the schedule_prompt, cancel_scheduled_prompt, and cancel_all_scheduled_prompts tools. Use whenever the user asks to be reminded of something, wants a recurring nudge, wants the agent to do something later, or wants to stop, cancel, remove, or clear a reminder — for example "remind me to stand up every 30 minutes", "check in on me every morning", "cancel my stand-up reminder", or "clear all my reminders".
+description: Schedule and cancel prompts for the current conversation with the schedule_prompt, cancel_scheduled_prompt, and cancel_all_scheduled_prompts tools. Use whenever the user asks to be reminded of something, wants a recurring nudge, wants the agent to do something later, or wants to stop, cancel, remove, or clear a reminder — for example "remind me to stand up every 30 minutes", "every weekday at 07:30", "remind me tomorrow at 15:00", "cancel my stand-up reminder", or "clear all my reminders".
 metadata:
   author: agent42
-  version: "1.0"
+  version: "2.0"
 ---
 
 # Reminders
@@ -27,11 +27,38 @@ hour".
 - When a reminder fires, its prompt arrives as a user message **while the user may be
   away**; answer it as a normal turn, addressed to the user, so it reads well when they
   come back.
-- A reminder first fires after an initial delay and then **repeats on a fixed interval**;
-  Orleans reminders always recur, there is no true one-shot.
-- The smallest granularity Orleans supports is **one minute**, so both the initial delay
-  and the repeat interval must be at least 1 minute. If the user asks for something
-  faster, explain that one minute is the minimum.
+- A reminder is either **relative** (first fires after a delay, then repeats on a fixed interval) or **clock time** (due at a
+  wall-clock time, optionally recurring by the calendar). Pick one mode per call, never both.
+- A clock-time reminder with `repeat` left at `once` is a **true one-shot**: it fires once and is removed.
+- If the app was down when a clock-time reminder was due, it still runs when it is at most about two hours late; a later
+  occurrence is skipped (a recurring reminder moves on to the next one, a one-shot is dropped).
+
+## Choose the mode
+
+Use **clock time** whenever the user names a time of day or a date ("at 07:30", "tomorrow at 15:00", "every weekday
+morning", "on Mondays"). Use **relative** for "in 20 minutes" or "every 30 minutes".
+
+### Clock time (`at`)
+
+The time is in the **user's own timezone**, which they set in Preferences (Settings > Preferences > Timezone); the browser
+fills it in on first use. You never pass a timezone. Call `get_date` first: it returns the user's local date, time and
+zone, so words like "tomorrow" resolve correctly even near midnight. If `schedule_prompt` answers that no timezone is
+known, tell the user to set it in Preferences and offer relative timing meanwhile; do not guess a zone.
+
+- `at` — the local date and time of the **first** occurrence as `yyyy-MM-ddTHH:mm`, e.g. `2026-12-02T07:30`. It must be in
+  the future. For a recurring reminder it also anchors the cadence.
+- `repeat` — `once` (default), `daily`, `weekdays` (Mon-Fri), `weekly` or `monthly`.
+- `every` — repeat every N days/weeks/months (default 1, at most 100). It must be 1 for `once` and `weekdays`. "Every 2 weeks"
+  stays on the same fortnight; monthly on the 31st lands on the last day of shorter months.
+- `daysOfWeek` — only with `weekly`: comma-separated names such as `mon,wed,fri` (default: the weekday of `at`).
+
+A reminder keeps the timezone it was created in: if the user later changes their timezone, existing reminders do not move.
+Daylight saving is handled: 07:30 stays 07:30 local.
+
+### Relative (`dueInMinutes` + `repeatEveryMinutes`)
+
+Both must be at least 1 (Orleans' minimum is one minute). It always repeats on that fixed interval. For a single reminder at
+a clock time, prefer clock time with `repeat: once` instead of a huge interval.
 
 ## Arguments to provide
 
@@ -40,10 +67,7 @@ hour".
 - `prompt` — the instruction you will receive when the reminder fires. Write it as a
   self-contained instruction to your future self, e.g. "Remind the user to stand up and
   stretch." or "Write a short summary of the conversation so far."
-- `dueInMinutes` — how long from now the reminder should first fire (must be ≥ 1).
-- `repeatEveryMinutes` — how often it repeats after the first firing (must be ≥ 1). For a
-  reminder the user wants only once, use a large interval and tell them it will keep
-  repeating until it is cancelled.
+- Then either `dueInMinutes` + `repeatEveryMinutes`, or `at` (+ `repeat`, `every`, `daysOfWeek`).
 
 ## After scheduling
 

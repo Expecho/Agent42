@@ -96,6 +96,25 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         Assert.Single(await agent.GetScheduledPromptsAsync());
     }
 
+    // The extended schedule_prompt (clock time, per-user zone) binds through the Copilot shell's off-scheduler wrapper
+    // too: the optional `at`/`repeat` arguments arrive from a foreign thread and the zone is read on the grain.
+    [Fact]
+    public async Task CopilotTool_ClockTimeSchedule_BindsThroughTheShell()
+    {
+        const string key = "copilot-clock";
+        await Cluster.GrainFactory.GetGrain<IUserProfileGrain>(key).SaveAsync(new UserProfile("en-US", TimeZone: "Europe/Amsterdam"));
+        var agent = await CopilotChatAsync(key);
+        var at = DateTime.UtcNow.AddDays(2).ToString("yyyy-MM-ddT09:00");
+
+        await CollectAsync(agent.ChatAsync(
+            FakeChatClient.CallToolPrompt("schedule_prompt", new { name = "daily", prompt = "Hello.", at, repeat = "daily" }), null));
+
+        var reminder = Assert.Single(await agent.GetScheduledPromptsAsync());
+        Assert.Equal("Europe/Amsterdam", reminder.Schedule!.TimeZoneId);
+        Assert.Equal(ReminderSchedule.Daily, reminder.Schedule.Repeat);
+        Assert.NotNull(reminder.NextDueUtc);
+    }
+
     // AC5: one assistant turn per user turn, carrying the turn's tool calls, and it survives reactivation.
     [Fact]
     public async Task CopilotTurn_HistoryMirrorsTurn_AcrossReactivation()
@@ -167,6 +186,17 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         Assert.Contains("schedule_prompt", narrow);
         Assert.DoesNotContain("web_search", narrow);
         Assert.DoesNotContain("get_current_location", narrow);
+    }
+
+    // ADR 0160 AC3e: read_web_page is dropped by name for a Copilot chat (it has its own URL tools), even with every key on.
+    [Fact]
+    public async Task CopilotTools_ExcludeReadWebPage()
+    {
+        await CopilotChatAsync("copilot-no-read-page", tools: ToolCatalog.AllSelectableToolKeys);
+
+        var names = LastRequest("copilot-no-read-page").Tools.Select(t => t.Name).ToList();
+        Assert.Contains("web_search", names);
+        Assert.DoesNotContain(ToolCatalog.ReadWebPage, names);
     }
 
     // ADR 0089 AC9: a Copilot chat never gets the client tools or update_shared_state, even with every key selected:

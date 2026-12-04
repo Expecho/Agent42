@@ -4,6 +4,7 @@ using Agent42.Backend;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agent42.Tests;
@@ -182,10 +183,12 @@ public class DecisionModelProviderTests
     {
         public HttpRequestMessage? Seen;
         public string? Body;
+        public long? ContentLength;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Seen = request;
+            ContentLength = request.Content?.Headers.ContentLength;
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             return respond(request);
         }
@@ -207,6 +210,9 @@ public class DecisionModelProviderTests
         Assert.Equal(0.9811598772770921, result!["m2"], 12);
         Assert.Equal("https://res.services.ai.azure.com/providers/microsoft/v1/systemone", handler.Seen!.RequestUri!.ToString());
         Assert.Equal("secret-key", handler.Seen.Headers.GetValues("api-key").Single());
+        // Foundry rejects a chunked body (400 no_content_length_header), so the request must declare its length.
+        Assert.NotNull(handler.ContentLength);
+        Assert.False(handler.Seen.Headers.TransferEncodingChunked ?? false);
         using var body = System.Text.Json.JsonDocument.Parse(handler.Body!);
         Assert.Equal("Decision-1.1", body.RootElement.GetProperty("model").GetString());
         Assert.Equal("hello", body.RootElement.GetProperty("state").GetString());
@@ -224,6 +230,33 @@ public class DecisionModelProviderTests
     {
         var handler = new StubHandler(_ => new HttpResponseMessage(status) { Content = new StringContent("""{"error":{"code":"x"}}""") });
         Assert.Null(await Client(handler).ChooseAsync("hello", Options));
+    }
+
+    [Fact]
+    public async Task Choose_NonSuccess_LogsTheResponseBody()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":{"message":"unknown model Decision-1.1"}}"""),
+        });
+        var logger = new CapturingLogger();
+        var client = new FoundryDecisionClient(
+            new HttpClient(handler), new DecisionProviderSettings("https://res.services.ai.azure.com", "k", "Decision-1.1"), logger);
+
+        Assert.Null(await client.ChooseAsync("hello", Options));
+        Assert.Contains("unknown model Decision-1.1", Assert.Single(logger.Messages));
+    }
+
+    private sealed class CapturingLogger : ILogger<FoundryDecisionClient>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Messages.Add(formatter(state, exception));
     }
 
     [Fact]

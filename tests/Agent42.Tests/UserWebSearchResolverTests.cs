@@ -22,6 +22,25 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
     private static WebSearchPlan Plan(UserWebSearchConfig config, WebSearchOperatorConfig op) =>
         WebSearchPlan.Compute(config, op, Protector.Unprotect);
 
+    [Fact]
+    public async Task SingletonResolver_PageReader_IsNullWithoutOne_AndTheReaderWhenGiven()
+    {
+        var search = new InMemoryWebSearch();
+        var reader = new InMemoryWebPageReader();
+
+        Assert.Null(await new SingletonUserWebSearchResolver(search).ResolvePageReaderAsync("u"));
+        Assert.Same(reader, await new SingletonUserWebSearchResolver(search, reader).ResolvePageReaderAsync("u"));
+    }
+
+    [Fact]
+    public async Task InMemoryWebPageReader_CapsTheText()
+    {
+        var page = await new InMemoryWebPageReader().ReadAsync("https://example.com/" + new string('a', WebToolLimits.MaxPageTextLength));
+
+        Assert.True(page.Truncated);
+        Assert.Equal(WebToolLimits.MaxPageTextLength, page.Text.Length);
+    }
+
     // --- the resolution rule table ---------------------------------------------------------------------------------
 
     [Fact]
@@ -58,7 +77,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
             Config(order: [("firecrawl", true), ("bing", true), ("FIRECRAWL", false), ("searxng", true)], tavily: "t", firecrawl: "f"),
             Operator());
 
-        Assert.Equal(["firecrawl", "searxng", "tavily"], plan.Entries.Select(e => e.Provider));
+        Assert.Equal(["firecrawl", "searxng", "tavily", "exa"], plan.Entries.Select(e => e.Provider));
         Assert.Equal(["firecrawl", "searxng", "tavily"], plan.ActiveOrder);
     }
 
@@ -229,5 +248,73 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         await (await resolver.ResolveAsync("resolver-iso-b")).SearchAsync("q", 3);
 
         Assert.Equal(["Bearer a-key", null], handler.Recorded.Select(c => c.Authorization));
+    }
+
+    // --- the page reader (ADR 0160) ------------------------------------------------------------------------------
+
+    private sealed class PageFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false)
+        {
+            BaseAddress = new Uri(name.Contains("tavily") ? "https://api.tavily.com/" : "https://api.firecrawl.dev/"),
+        };
+    }
+
+    private (UserWebSearchResolver Resolver, RecordingHttpHandler Handler) CreatePageResolver(IWebPageReader? operatorReader = null)
+    {
+        var handler = new RecordingHttpHandler();
+        handler.Responder = call => call.Url.Contains("tavily")
+            ? RecordingHttpHandler.Json("{\"results\":[{\"url\":\"u\",\"title\":\"T\",\"raw_content\":\"tavily text\"}]}")
+            : RecordingHttpHandler.Json("{\"success\":true,\"data\":{\"markdown\":\"firecrawl text\",\"metadata\":{\"title\":\"F\"}}}");
+        var factory = new PageFactory(handler);
+        var searxng = new SearxngWebSearch(factory.CreateClient(SearxngWebSearch.HttpClientName), NullLogger<SearxngWebSearch>.Instance);
+        var resolver = new UserWebSearchResolver(
+            Cluster.GrainFactory, Protector, Operator(), new WebSearchCooldowns(), searxng, factory, new InMemoryWebSearch(),
+            NullLogger<FallbackWebSearch>.Instance, operatorReader);
+        return (resolver, handler);
+    }
+
+    [Fact]
+    public async Task PageReader_VersionZero_IsTheOperatorsReader_OrNull()
+    {
+        var operatorReader = new InMemoryWebPageReader();
+
+        Assert.Same(operatorReader, await CreatePageResolver(operatorReader).Resolver.ResolvePageReaderAsync("page-nothing-user"));
+        Assert.Null(await CreatePageResolver().Resolver.ResolvePageReaderAsync("page-nothing-user"));
+    }
+
+    [Fact]
+    public async Task PageReader_SearxngOnlyPlan_IsNull()
+    {
+        const string user = "page-searxng-user";
+        var (resolver, _) = CreatePageResolver();
+        await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user)
+            .SaveSettingsAsync([new("searxng", true)], hostedClaude: true);
+
+        Assert.Null(await resolver.ResolvePageReaderAsync(user));
+    }
+
+    [Fact]
+    public async Task PageReader_UserKey_GivesAReader_AndTheUsersOrderIsRespected_AndCachedByVersion()
+    {
+        const string user = "page-order-user";
+        var (resolver, handler) = CreatePageResolver();
+        var grain = Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user);
+        await grain.SetKeyAsync("tavily", Protector.Protect("t-key"));
+        await grain.SetKeyAsync("firecrawl", Protector.Protect("f-key"));
+        await grain.SaveSettingsAsync([new("firecrawl", true), new("tavily", true), new("searxng", true)], hostedClaude: true);
+
+        var first = await resolver.ResolvePageReaderAsync(user);
+
+        Assert.NotNull(first);
+        Assert.Same(first, await resolver.ResolvePageReaderAsync(user));
+        Assert.Equal("firecrawl text", (await first.ReadAsync("https://example.com/")).Text);
+        Assert.Contains("firecrawl", handler.Recorded.Single().Url);
+
+        await grain.SaveSettingsAsync([new("tavily", true), new("firecrawl", true), new("searxng", true)], hostedClaude: true);
+        var second = await resolver.ResolvePageReaderAsync(user);
+
+        Assert.NotSame(first, second);
+        Assert.Equal("tavily text", (await second!.ReadAsync("https://example.com/")).Text);
     }
 }

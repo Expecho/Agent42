@@ -3241,6 +3241,86 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         Assert.Equal("AIFunction", ToolTypes(chatCompletions)["web_search"]);
     }
 
+    // ADR 0160 AC3d: read_web_page is offered on BOTH capability branches (unconditional, like read_web_document).
+    [Fact]
+    public async Task ReadWebPage_RegisteredOnHostedAndChatCompletions()
+    {
+        var chatCompletions = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("read-web-page-chat-completions")
+                .ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+        var hosted = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("read-web-page-hosted")
+                .ChatAsync("hi", TestSiloConfigurator.HostedToolsModel)));
+
+        Assert.Contains("read_web_page", ToolNames(chatCompletions).Split(','));
+        Assert.Contains("read_web_page", ToolNames(hosted).Split(','));
+    }
+
+    // ADR 0160 AC3b: the grain records the user's page-reader availability on the run's TurnContext at every run start. The
+    // fake echoes "[pagereader]" when the context its model call runs in says the reader exists (only then, so no other echo grows).
+    private void SetPageReader(IWebPageReader? reader, bool throwOnResolve = false)
+    {
+        foreach (var silo in Cluster.Silos)
+        {
+            var resolver = Cluster.GetSiloServiceProvider(silo.SiloAddress).GetRequiredService<SwitchableWebSearchResolver>();
+            resolver.PageReader = reader;
+            resolver.ThrowOnPageReader = throwOnResolve;
+        }
+    }
+
+    [Fact]
+    public async Task ChatTurn_SetsPageReaderAvailability()
+    {
+        var without = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("page-reader-chat-without").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+
+        SetPageReader(new InMemoryWebPageReader());
+        var browser = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("page-reader-chat-with").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+        // Not limited to interactive turns: a drained chat (the MCP surface) gets it too.
+        var drained = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("page-reader-chat-drained")
+                .ChatAsync("hi", TestSiloConfigurator.DefaultModel, interactive: false)));
+
+        Assert.DoesNotContain("[pagereader]", without);
+        Assert.Contains("[pagereader]", browser);
+        Assert.Contains("[pagereader]", drained);
+        // The grain sets the gate's flag on every model, and registers the tool either way (the Backend hides it per request).
+        Assert.Contains("read_web_page", ToolNames(without).Split(','));
+    }
+
+    [Fact]
+    public async Task BackgroundTurn_SetsPageReaderAvailability()
+    {
+        SetPageReader(new InMemoryWebPageReader());
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>("page-reader-user/page-reader-background");
+
+        await agent.EnqueuePromptAsync("hi", null);
+        var history = await PollHistoryAsync(agent, h => h.Any(t => t.Role == "assistant"));
+
+        Assert.Contains("[pagereader]", history.Last(t => t.Role == "assistant").Text);
+
+        SetPageReader(null);
+        var other = Cluster.GrainFactory.GetGrain<IAgentGrain>("page-reader-user/page-reader-background-none");
+        await other.EnqueuePromptAsync("hi", null);
+        var otherHistory = await PollHistoryAsync(other, h => h.Any(t => t.Role == "assistant"));
+
+        Assert.DoesNotContain("[pagereader]", otherHistory.Last(t => t.Role == "assistant").Text);
+    }
+
+    [Fact]
+    public async Task ThrowingResolver_FailsClosed()
+    {
+        SetPageReader(new InMemoryWebPageReader(), throwOnResolve: true);
+
+        // The turn is never bricked by the settings read, and the tool is hidden (availability false).
+        var answer = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("page-reader-throws").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+
+        Assert.DoesNotContain("[pagereader]", answer);
+        Assert.NotEmpty(answer);
+    }
+
     // The fake's [toolTypes:name=Kind,…] echo as a name → kind map. See FakeChatClient.ToolsEcho.
     private static Dictionary<string, string> ToolTypes(string answer) =>
         System.Text.RegularExpressions.Regex.Match(answer, @"\[toolTypes:([^\]]*)\]").Groups[1].Value

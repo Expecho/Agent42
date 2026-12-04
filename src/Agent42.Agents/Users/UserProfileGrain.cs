@@ -50,9 +50,31 @@ public sealed class UserProfileGrain : Grain, IUserProfileGrain
             theme = "system";
         }
 
-        var stored = profile with { PreferredLanguage = language, Theme = theme, Palette = ThemePalettes.Normalize(profile.Palette) };
+        // An unknown or blank zone keeps the stored one (the endpoint does `current with {...}`, so storing null
+        // here would let a bad client value erase a good zone). The rest of the save still applies.
+        var zone = IsKnownTimeZone(profile.TimeZone) ? profile.TimeZone!.Trim() : _state.State.Profile.TimeZone;
+
+        var stored = profile with { PreferredLanguage = language, Theme = theme, Palette = ThemePalettes.Normalize(profile.Palette), TimeZone = zone };
         _state.State.Profile = stored;
         await _state.WriteStateAsync();
         return stored;
+    }
+
+    private static bool IsKnownTimeZone(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id.Length > 64)
+        {
+            return false;
+        }
+
+        try
+        {
+            TimeZoneInfo.FindSystemTimeZoneById(id.Trim());
+            return true;
+        }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return false;
+        }
     }
 }

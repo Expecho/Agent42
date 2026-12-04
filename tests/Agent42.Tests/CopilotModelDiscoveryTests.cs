@@ -20,15 +20,15 @@ public sealed class CopilotModelDiscoveryTests
         var time = new ManualTime();
         var directory = new CopilotModelDirectory(lister, time, NullLogger<CopilotModelDirectory>.Instance);
 
-        await directory.GetAsync(Token, CancellationToken.None);
-        await directory.GetAsync(Token, CancellationToken.None);
+        await directory.GetListingAsync(Token, CancellationToken.None);
+        await directory.GetListingAsync(Token, CancellationToken.None);
         Assert.Equal(1, lister.Calls);
 
-        await directory.GetAsync("gho_another-account", CancellationToken.None);
+        await directory.GetListingAsync("gho_another-account", CancellationToken.None);
         Assert.Equal(2, lister.Calls);
 
         time.Advance(CopilotModelDirectory.Ttl);
-        await directory.GetAsync(Token, CancellationToken.None);
+        await directory.GetListingAsync(Token, CancellationToken.None);
         Assert.Equal(3, lister.Calls);
     }
 
@@ -39,19 +39,108 @@ public sealed class CopilotModelDiscoveryTests
     {
         var hung = new CopilotModelDirectory(new HungLister(), TimeProvider.System, NullLogger<CopilotModelDirectory>.Instance,
             TimeSpan.FromMilliseconds(50));
-        Assert.Empty(await hung.GetAsync(Token, CancellationToken.None));
+        Assert.Empty((await hung.GetListingAsync(Token, CancellationToken.None)).Models);
 
         // A failure is remembered for FailureTtl only, so a failing account can't stall every picker load.
         var failing = new CountingLister { Fail = true };
         var time = new ManualTime();
         var directory = new CopilotModelDirectory(failing, time, NullLogger<CopilotModelDirectory>.Instance);
-        Assert.Empty(await directory.GetAsync(Token, CancellationToken.None));
-        Assert.Empty(await directory.GetAsync(Token, CancellationToken.None));
+        Assert.Empty((await directory.GetListingAsync(Token, CancellationToken.None)).Models);
+        Assert.Empty((await directory.GetListingAsync(Token, CancellationToken.None)).Models);
         Assert.Equal(1, failing.Calls);
 
         time.Advance(CopilotModelDirectory.FailureTtl);
-        Assert.Empty(await directory.GetAsync(Token, CancellationToken.None));
+        Assert.Empty((await directory.GetListingAsync(Token, CancellationToken.None)).Models);
         Assert.Equal(2, failing.Calls);
+    }
+
+    private static CopilotModelDirectory DirectoryOver(ICopilotModelLister lister, TimeProvider? time = null)
+        => new(lister, time ?? TimeProvider.System, NullLogger<CopilotModelDirectory>.Instance);
+
+    [Fact]
+    public async Task Directory_AuthFailure_IsFlagged()
+    {
+        var listing = await DirectoryOver(new CountingLister { Fail = true }).GetListingAsync(Token, CancellationToken.None);
+
+        Assert.Empty(listing.Models);
+        Assert.True(listing.AuthRejected);
+    }
+
+    [Fact]
+    public async Task Directory_OtherFailure_IsNotFlaggedAsAuth()
+    {
+        var generic = await DirectoryOver(new CountingLister { Fail = true, Error = new InvalidOperationException("runtime missing") })
+            .GetListingAsync(Token, CancellationToken.None);
+        var timedOut = await new CopilotModelDirectory(new HungLister(), TimeProvider.System,
+            NullLogger<CopilotModelDirectory>.Instance, TimeSpan.FromMilliseconds(50)).GetListingAsync(Token, CancellationToken.None);
+
+        Assert.False(generic.AuthRejected);
+        Assert.False(timedOut.AuthRejected);
+    }
+
+    // The flag lives in the cached entry, or the hint would flicker off on the second picker load.
+    [Fact]
+    public async Task Directory_AuthFailure_FlagSurvivesFailureCache()
+    {
+        var lister = new CountingLister { Fail = true };
+        var directory = DirectoryOver(lister, new ManualTime());
+
+        Assert.True((await directory.GetListingAsync(Token, CancellationToken.None)).AuthRejected);
+        Assert.True((await directory.GetListingAsync(Token, CancellationToken.None)).AuthRejected);
+        Assert.Equal(1, lister.Calls);
+    }
+
+    [Fact]
+    public async Task Directory_AuthFailureThenSuccess_ClearsFlag()
+    {
+        var lister = new CountingLister { Fail = true };
+        var time = new ManualTime();
+        var directory = DirectoryOver(lister, time);
+        Assert.True((await directory.GetListingAsync(Token, CancellationToken.None)).AuthRejected);
+
+        lister.Fail = false;
+        time.Advance(CopilotModelDirectory.FailureTtl);
+        var listing = await directory.GetListingAsync(Token, CancellationToken.None);
+
+        Assert.False(listing.AuthRejected);
+        Assert.Single(listing.Models);
+    }
+
+    [Fact]
+    public async Task Directory_AuthFlag_IsPerToken()
+    {
+        var directory = DirectoryOver(new CountingLister { FailToken = Token });
+
+        Assert.True((await directory.GetListingAsync(Token, CancellationToken.None)).AuthRejected);
+        var other = await directory.GetListingAsync("gho_another-account", CancellationToken.None);
+
+        Assert.False(other.AuthRejected);
+        Assert.Single(other.Models);
+        Assert.True((await directory.GetListingAsync(Token, CancellationToken.None)).AuthRejected);
+    }
+
+    [Fact]
+    public async Task Catalog_AuthRejected_SetsReconnect()
+    {
+        var rejected = await new CopilotModelCatalog(DirectoryOver(new CountingLister { Fail = true }), Token).GetAsync();
+        var ok = await new CopilotModelCatalog(DirectoryOver(new CountingLister()), Token).GetAsync();
+
+        Assert.True(rejected.GitHubReconnect);
+        Assert.Empty(rejected.Models);
+        Assert.False(ok.GitHubReconnect);
+    }
+
+    [Fact]
+    public async Task Composite_PropagatesGitHubReconnect()
+    {
+        var flagged = new CopilotModelCatalog(DirectoryOver(new CountingLister { Fail = true }), Token);
+        var plain = new CopilotModelCatalog(DirectoryOver(new CountingLister()), Token);
+
+        var withFlag = await new CompositeModelCatalog([plain, flagged], [], "", NullLogger<CompositeModelCatalog>.Instance).GetAsync();
+        var without = await new CompositeModelCatalog([plain], [], "", NullLogger<CompositeModelCatalog>.Instance).GetAsync();
+
+        Assert.True(withFlag.GitHubReconnect);
+        Assert.False(without.GitHubReconnect);
     }
 
     // AC9: the catalog qualifies each id under the reserved key and flags it copilot-only, with fixed capabilities.
@@ -150,13 +239,19 @@ public sealed class CopilotModelDiscoveryTests
     {
         public int Calls { get; private set; }
 
-        public bool Fail { get; init; }
+        public bool Fail { get; set; }
+
+        // When set, only this token's listing fails (the shared-cache, per-token case).
+        public string? FailToken { get; init; }
+
+        // The measured GitHub text for a revoked token unless a test says otherwise.
+        public Exception Error { get; init; } = new IOException("401 Unauthorized: {\"message\":\"Bad credentials\"}");
 
         public Task<IReadOnlyList<CopilotListedModel>> ListAsync(string gitHubToken, CancellationToken cancellationToken)
         {
             Calls++;
-            return Fail
-                ? Task.FromException<IReadOnlyList<CopilotListedModel>>(new IOException("401 Unauthorized"))
+            return Fail || gitHubToken == FailToken
+                ? Task.FromException<IReadOnlyList<CopilotListedModel>>(Error)
                 : Task.FromResult<IReadOnlyList<CopilotListedModel>>([new("claude-sonnet-5", "Claude Sonnet 5")]);
         }
     }

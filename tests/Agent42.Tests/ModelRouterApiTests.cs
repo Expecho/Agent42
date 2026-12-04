@@ -12,14 +12,25 @@ public sealed class ModelRouterApiFixture : SharedApiFixture
 {
     public FakeModelRouterProvider Routers { get; } = new();
 
+    public ReconnectingCatalog Catalog { get; } = new();
+
     protected override void Configure(WebApplicationBuilder builder)
     {
-        builder.Services.AddSingleton<IUserModelCatalogProvider>(new SingleUserModelCatalogProvider(new StaticModelCatalog("fake:a",
-        [
-            new ModelInfo("fake:a", "fake", "A", "a", null, SupportsTools: true, SupportsVision: false),
-        ])));
+        builder.Services.AddSingleton<IUserModelCatalogProvider>(new SingleUserModelCatalogProvider(Catalog));
         builder.Services.AddSingleton<IUserModelRouterProvider>(Routers);
     }
+}
+
+/// <summary>One fake model, with a switchable "GitHub rejected the Copilot token" flag.</summary>
+public sealed class ReconnectingCatalog : IModelCatalog
+{
+    public bool GitHubReconnect { get; set; }
+
+    public Task<ModelCatalogResult> GetAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(new ModelCatalogResult("fake:a",
+        [
+            new ModelInfo("fake:a", "fake", "A", "a", null, SupportsTools: true, SupportsVision: false),
+        ], GitHubReconnect: GitHubReconnect));
 }
 
 /// <summary>/api/models says whether the signed-in user gets an Auto entry (ADR 0137); the picker offers it from that flag alone.</summary>
@@ -37,7 +48,22 @@ public sealed class ModelRouterApiTests(ModelRouterApiFixture fixture) : SharedC
     protected override Task OnDisposeAsync()
     {
         Fixture.Routers.Reset();
+        Fixture.Catalog.GitHubReconnect = false;
         return Task.CompletedTask;
+    }
+
+    // The reconnect hint's flag rides both return paths: no router (the catalog result as is) and a router (the `with` copy).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetModels_CarriesGitHubReconnect(bool withRouter)
+    {
+        Fixture.Routers.Router = withRouter ? new FakeModelRouter() : null;
+        Fixture.Catalog.GitHubReconnect = true;
+        Assert.True((await ModelsAsync()).GetProperty("gitHubReconnect").GetBoolean());
+
+        Fixture.Catalog.GitHubReconnect = false;
+        Assert.False((await ModelsAsync()).GetProperty("gitHubReconnect").GetBoolean());
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Agent42.Agents;
@@ -46,12 +45,18 @@ public sealed class FoundryDecisionClient(
         timeout.CancelAfter(Timeout);
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = JsonContent.Create(BuildBody(settings.Deployment, state, options)) };
+            // A string body carries a Content-Length; JsonContent streams (chunked) and Foundry answers 400 no_content_length_header.
+            using var request = new HttpRequestMessage(HttpMethod.Post, uri)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(BuildBody(settings.Deployment, state, options)), System.Text.Encoding.UTF8, "application/json"),
+            };
             request.Headers.Add("api-key", settings.ApiKey);
             using var response = await http.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("Decision router answered {Status}; keeping the current model", (int)response.StatusCode);
+                // The body is Foundry's own error text (the reason for a 400), which the status alone never shows.
+                var error = await ReadErrorAsync(response, timeout.Token);
+                logger.LogWarning("Decision router answered {Status}: {Error}; keeping the current model", (int)response.StatusCode, error);
                 return null;
             }
 
@@ -63,6 +68,19 @@ public sealed class FoundryDecisionClient(
             cancellationToken.ThrowIfCancellationRequested();
             logger.LogWarning(ex, "Decision router call failed; keeping the current model");
             return null;
+        }
+    }
+
+    private static async Task<string> ReadErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var text = await response.Content.ReadAsStringAsync(cancellationToken);
+            return text.Length > 500 ? text[..500] : text;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            return "(unreadable body)";
         }
     }
 

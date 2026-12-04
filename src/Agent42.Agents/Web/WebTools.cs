@@ -94,19 +94,9 @@ public sealed partial class WebTools(
     /// </summary>
     public void RememberFromUserText(string text)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        foreach (var uri in UserTextUrls.Extract(text))
         {
-            return;
-        }
-
-        foreach (Match match in UrlPattern().Matches(text))
-        {
-            var scheme = match.Groups["scheme"].Success ? "" : "https://";
-            if (Uri.TryCreate(scheme + match.Value, UriKind.Absolute, out var uri) &&
-                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
-            {
-                fetchable.Remember(uri);
-            }
+            fetchable.Remember(uri);
         }
     }
 
@@ -183,16 +173,7 @@ public sealed partial class WebTools(
                 && end >= result.Length - McpToolLimits.TruncationMarker.Length);
     }
 
-    // Matches a URL in user prose, with or without a scheme: "https://example.com/post?a=b" keeps its
-    // path and query, and a bare "wikipedia.org" matches as a host (the caller turns that into the
-    // homepage only). Over-matching (e.g. "notes.txt") is harmless — an unresolvable host simply fails
-    // to fetch; under-matching would silently refuse a link the user actually pasted.
-    [GeneratedRegex(
-        @"\b(?<scheme>https?://)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:/[^\s]*)?",
-        RegexOptions.IgnoreCase)]
-    private static partial Regex UrlPattern();
-
-    // STRICTER than UrlPattern(), and that is the point. UrlPattern matches a bare hostname because user
+    // STRICTER than UserTextUrls' pattern, and that is the point. That pattern matches a bare hostname because user
     // prose says "have a look at wikipedia.org" — right there, wrong here: an MCP result is JSON, where a
     // bare "example.com" turns up in prose, error strings and unrelated fields, and turning each of those
     // into a fetchable homepage would seed the model on its own noise. A URL earns a seed only by arriving

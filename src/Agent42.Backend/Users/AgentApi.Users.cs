@@ -35,6 +35,7 @@ public static partial class AgentApi
                 EnabledTools = request.EnabledTools is null ? current.EnabledTools : ToolCatalog.Sanitize(request.EnabledTools),
                 SuggestFollowUps = request.SuggestFollowUps ?? current.SuggestFollowUps,
                 Palette = request.Palette ?? current.Palette,
+                TimeZone = request.TimeZone ?? current.TimeZone,
             });
             return Results.Json(saved);
         });

@@ -65,6 +65,22 @@ public sealed class TurnContext
     }
 
     /// <summary>
+    /// Whether the user has a page reader this run (ADR 0160): an active keyed web-search provider. Filled by the grain from
+    /// one resolver read when the run starts, on every kind of run; always false when closed (fail closed), so a run with no
+    /// decision hides <c>read_web_page</c> from the model.
+    /// </summary>
+    public bool WebPageReaderAvailable { get; private set; }
+
+    /// <summary>Applies the run's page-reader availability. Ignored when closed.</summary>
+    public void SetWebPageReaderAvailable(bool available)
+    {
+        if (!IsClosed)
+        {
+            WebPageReaderAvailable = available;
+        }
+    }
+
+    /// <summary>
     /// The background turn that delivers a fleet task's result (ADR 0115, <see cref="ForFleetResult"/>). Such a turn
     /// can't start another fleet task: without this loop guard a result could start a task whose result starts a task,
     /// unbounded and steerable by the result text.
