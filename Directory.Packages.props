@@ -10,17 +10,17 @@
          project and implies PrivateAssets="all", which is exactly right for a build-time analyzer (it
          must never flow to consumers as a dependency).
          Exactly ONE of its ~400 rules is adopted; see .editorconfig for the measurement behind that. -->
-    <GlobalPackageReference Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" />
+    <GlobalPackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
   </ItemGroup>
   <ItemGroup>
     <!-- Aspire -->
-    <PackageVersion Include="Anthropic" Version="13.14.0" />
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Azure.CosmosDB" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Hosting.Orleans" Version="17.0.0" />
-    <PackageVersion Include="Aspire.Microsoft.Azure.Cosmos" Version="17.0.0" />
+    <PackageVersion Include="Anthropic" Version="13.17.0" />
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Azure.CosmosDB" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Orleans" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Microsoft.Azure.Cosmos" Version="17.0.1" />
     <!-- Content parsing + Azure + AI -->
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.1.0" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" Version="1.5.5" />
@@ -59,9 +59,9 @@
     <!-- A direct pin (with a matching PackageReference in Agent42.Backend): it fixes the Copilot CLI
          runtime version, which the SDK's build targets download per RID and SHA256-check. -->
     <PackageVersion Include="GitHub.Copilot.SDK" Version="1.0.34" />
-    <PackageVersion Include="Microsoft.Identity.Client" Version="4.92.0" />
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <PackageVersion Include="Microsoft.Identity.Client" Version="4.93.0" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <!-- Before bumping, run StreamingEmptyChoicesTests. OpenAI 2.13.0 regressed
          StreamingChatCompletionUpdate's JsonPatch propagator: a streaming chunk with an EMPTY
          `choices` array threw ArgumentOutOfRangeException, and because Microsoft.Extensions.AI.OpenAI
