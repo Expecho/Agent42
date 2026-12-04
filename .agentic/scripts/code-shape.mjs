@@ -260,7 +260,7 @@ const MODIFIERS = new Set([
 function parseMethod(h, offset, lineAt) {
   for (let par = h.indexOf("("); par >= 0; par = h.indexOf("(", par + 1)) {
     const pre = h.slice(0, par);
-    if (/delegate/.test(pre)) return null;
+    if (/\bdelegate\b/.test(pre)) return null;
     const nm = NAME_RE.exec(pre);
     if (!nm || MODIFIERS.has(nm[1])) continue;
     const close = matchingParen(h, par);
