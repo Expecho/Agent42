@@ -2517,6 +2517,7 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         where TConfigurator : ISiloConfigurator, new()
     {
         var builder = new TestClusterBuilder(initialSilosCount);
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<TConfigurator>();
         var cluster = builder.Build();
         await cluster.DeployAsync();

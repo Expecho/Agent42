@@ -28,6 +28,7 @@ public class SharedClusterFixture : IAsyncLifetime
     public virtual async Task InitializeAsync()
     {
         var builder = new TestClusterBuilder();
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<TestSiloConfigurator>();
         Cluster = builder.Build();
         await Cluster.DeployAsync();

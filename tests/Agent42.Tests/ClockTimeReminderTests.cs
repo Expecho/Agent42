@@ -314,6 +314,7 @@ public sealed class ClockTimeReminderTests(SharedClusterFixture fixture) : Share
     {
         const string user = "clock-nomodel-user";
         var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<NoModelSiloConfigurator>();
         await using var cluster = builder.Build();
         await cluster.DeployAsync();

@@ -55,6 +55,7 @@ public sealed class ChatStreamDisconnectTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         var builder = new TestClusterBuilder();
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<TestSiloConfigurator>();
         _cluster = builder.Build();
         await _cluster.DeployAsync();

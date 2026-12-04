@@ -175,6 +175,7 @@ public sealed class AgentWebhookTurnTests(SharedClusterFixture fixture) : Shared
     public async Task NoModelTurn_NeverDelivers()
     {
         var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<NoModelSiloConfigurator>();
         await using var cluster = builder.Build();
         await cluster.DeployAsync();

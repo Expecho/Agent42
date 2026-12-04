@@ -33,11 +33,13 @@ public sealed class ActivityPropagationTests : IAsyncLifetime
         // splits client and silo into separate containers, so both must be configured — production co-hosts
         // them, so its single silo.AddActivityPropagation() covers both directions in one container.
         var propagating = new TestClusterBuilder();
+        propagating.Options.ConfigureFileLogging = false;
         propagating.AddSiloBuilderConfigurator<ActivityPropagationSiloConfigurator>();
         propagating.AddClientBuilderConfigurator<ActivityPropagationClientConfigurator>();
         _withPropagation = propagating.Build();
 
         var plain = new TestClusterBuilder();
+        plain.Options.ConfigureFileLogging = false;
         plain.AddSiloBuilderConfigurator<TestSiloConfigurator>();
         _withoutPropagation = plain.Build();
 
