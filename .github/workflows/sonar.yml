@@ -1,0 +1,100 @@
+# SonarCloud analysis in CI (ADR 0163): the real build under the scanner, with coverage imported, on every PR and on main.
+#
+# REPORT-ONLY by default. The job never turns the PR red: continue-on-error is on unless the repo variable
+# SONAR_ENFORCE is "true". Results go to SonarCloud (and the PR decoration); the run's summary links the dashboard.
+# To enforce later: set the repo variable SONAR_ENFORCE=true (the scanner then waits for the quality gate and a failing
+# gate fails this job), then mark "Sonar analysis" required in branch protection. Empty means off, as in ADR 0128.
+#
+# One-time setup (the user's, never the agent's): a SONAR_TOKEN repo secret, and switch OFF "Automatic Analysis" in the
+# SonarCloud project (Administration > Analysis Method), or the scan is rejected. Without the secret the job skips.
+# .sonarcloud.properties only applies to Automatic Analysis, so its exclusions are repeated as /d: arguments below.
+name: Sonar analysis
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonar:
+    name: Sonar analysis
+    runs-on: ubuntu-latest
+    # Fork and Dependabot PRs get no secrets, so they cannot authenticate to SonarCloud: skip them.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    continue-on-error: ${{ vars.SONAR_ENFORCE != 'true' }}
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_ENFORCE: ${{ vars.SONAR_ENFORCE }}
+    steps:
+      - name: Is Sonar configured?
+        id: gate
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::notice title=Sonar skipped::No SONAR_TOKEN secret is set, so nothing was analysed."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          fetch-depth: 0 # blame data and the new-code period need real history
+      - uses: actions/setup-dotnet@v5
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          dotnet-version: 11.0.x
+      # ChromeExtensionScriptTests runs the extension's `node --test` suite, which needs Node 22+.
+      - uses: actions/setup-node@v6
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          node-version: 22
+      # The scanner needs a JRE for the analysis engine.
+      - uses: actions/setup-java@v6
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Restore tools (dotnet-sonarscanner, pinned in dotnet-tools.json)
+        if: steps.gate.outputs.enabled == 'true'
+        run: dotnet tool restore
+      - run: dotnet restore Agent42.slnx
+        if: steps.gate.outputs.enabled == 'true'
+      - name: Scanner begin
+        if: steps.gate.outputs.enabled == 'true'
+        run: >-
+          dotnet sonarscanner begin
+          /k:"Expecho_Agent42" /o:"expecho"
+          /d:sonar.token="$SONAR_TOKEN"
+          /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml"
+          /d:sonar.qualitygate.wait="${{ vars.SONAR_ENFORCE == 'true' }}"
+          /d:sonar.issue.ignore.multicriteria="e1"
+          /d:sonar.issue.ignore.multicriteria.e1.ruleKey="javascript:S6861"
+          /d:sonar.issue.ignore.multicriteria.e1.resourceKey="src/Agent42.Backend/wwwroot/js/**"
+      - name: Build and test with coverage
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          dotnet build Agent42.slnx --no-restore
+          dotnet test Agent42.slnx --no-build --collect:"XPlat Code Coverage" -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Format=opencover
+      - name: Scanner end
+        if: steps.gate.outputs.enabled == 'true' && !cancelled()
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
+      - name: Summary
+        if: steps.gate.outputs.enabled == 'true' && !cancelled()
+        run: |
+          mode="report-only"; [ "$SONAR_ENFORCE" = "true" ] && mode="enforced (quality gate fails the job)"
+          {
+            echo "### Sonar analysis ($mode)"
+            echo "Dashboard: https://sonarcloud.io/project/overview?id=Expecho_Agent42"
+          } >> "$GITHUB_STEP_SUMMARY"
