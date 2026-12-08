@@ -194,6 +194,9 @@ public sealed partial class AgentGrain
         // What open MCP App views told the model (ADR 0133): per-run, labeled untrusted, a trailing message.
         contextProviders.Add(new AppContextProvider());
 
+        // The user's any-public-URL switch for this run (ADR 0164): a trailing message only while the run's flag is on.
+        contextProviders.Add(new PublicUrlContextProvider());
+
         return contextProviders;
     }
 

@@ -3,10 +3,12 @@ id: 0011
 date: 2026-07-12
 status: accepted
 tags: [web-search, tools, agent-framework, security, ssrf, prompt-injection, container-apps]
-amended_by: [0059, 0060, 0066, 0067, 0125, 0150, 0155, 0156]
+amended_by: [0059, 0060, 0066, 0067, 0125, 0150, 0155, 0156, 0164]
 ---
 
 # Web search as function tools over a self-hosted SearXNG sidecar
+
+> **Amended by [ADR 0164](0164-per-user-opt-out-of-the-fetch-allowlist.md) (2026-12-08).** A user may switch off the exact-URL fetch allowlist for browser and chat-gateway turns and fleet tasks; a host pre-check and the connect-time guard stay. The default is still strict.
 
 > **Amended by [ADR 0156](0156-claude-hosted-web-search-with-fallback.md) (2026-11-28).** On an interactive Claude turn the `web_search` function is replaced by Anthropic's own hosted web search, with an automatic fallback to the function when Anthropic rejects the tool. Every other entry point still uses this design.
 

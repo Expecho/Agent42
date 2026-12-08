@@ -18,10 +18,11 @@ public sealed class UserWebSearchConfigGrainTests(SharedClusterFixture fixture) 
 
         var empty = await grain.GetAsync();
         Assert.Empty(empty.Order);
+        Assert.False(empty.AnyPublicUrlAllowed);
         Assert.True(empty.HostedClaude);
         Assert.Equal(0, empty.Version);
 
-        await grain.SaveSettingsAsync(Order(("firecrawl", true), ("tavily", false), ("searxng", true)), hostedClaude: false);
+        await grain.SaveSettingsAsync(Order(("firecrawl", true), ("tavily", false), ("searxng", true)), hostedClaude: false, anyPublicUrl: true);
         await grain.SetKeyAsync("tavily", "t-cipher");
         await grain.AsReference<IGrainManagementExtension>().DeactivateOnIdle();
 
@@ -29,6 +30,7 @@ public sealed class UserWebSearchConfigGrainTests(SharedClusterFixture fixture) 
         Assert.Equal(["firecrawl", "tavily", "searxng"], stored.Order.Select(e => e.Provider));
         Assert.Equal([true, false, true], stored.Order.Select(e => e.Enabled));
         Assert.False(stored.HostedClaude);
+        Assert.True(stored.AnyPublicUrlAllowed);
         Assert.Equal("t-cipher", stored.TavilyKeyCiphertext);
         Assert.Null(stored.FirecrawlKeyCiphertext);
     }
@@ -39,7 +41,7 @@ public sealed class UserWebSearchConfigGrainTests(SharedClusterFixture fixture) 
         var grain = Grain("websearch-version-user");
 
         Assert.Equal(0, await grain.GetVersionAsync());
-        await grain.SaveSettingsAsync(Order(("tavily", true)), hostedClaude: true);
+        await grain.SaveSettingsAsync(Order(("tavily", true)), hostedClaude: true, anyPublicUrl: false);
         Assert.Equal(1, await grain.GetVersionAsync());
         await grain.SetKeyAsync("firecrawl", "f");
         Assert.Equal(2, await grain.GetVersionAsync());
@@ -70,7 +72,7 @@ public sealed class UserWebSearchConfigGrainTests(SharedClusterFixture fixture) 
     {
         var grain = Grain("websearch-independent-user");
         await grain.SetKeyAsync("tavily", "t");
-        await grain.SaveSettingsAsync(Order(("searxng", true)), hostedClaude: false);
+        await grain.SaveSettingsAsync(Order(("searxng", true)), hostedClaude: false, anyPublicUrl: false);
 
         var config = await grain.GetAsync();
         Assert.Equal("t", config.TavilyKeyCiphertext);
@@ -83,6 +85,15 @@ public sealed class UserWebSearchConfigGrainTests(SharedClusterFixture fixture) 
         await Grain("websearch-iso-a").SetKeyAsync("tavily", "a-key");
 
         Assert.Null((await Grain("websearch-iso-b").GetAsync()).TavilyKeyCiphertext);
+    }
+
+    [Fact]
+    public async Task AnyPublicUrl_IsPerUser()
+    {
+        await Grain("websearch-url-a").SaveSettingsAsync(Order(("tavily", true)), hostedClaude: true, anyPublicUrl: true);
+
+        Assert.True((await Grain("websearch-url-a").GetAsync()).AnyPublicUrlAllowed);
+        Assert.False((await Grain("websearch-url-b").GetAsync()).AnyPublicUrlAllowed);
     }
 
     [Fact]

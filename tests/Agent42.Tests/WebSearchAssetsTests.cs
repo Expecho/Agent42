@@ -47,4 +47,23 @@ public sealed class WebSearchAssetsTests(StaticAssetsServerFixture fixture)
         Assert.DoesNotContain("innerHTML = `", module);
         Assert.Contains("type = \"password\"", module);
     }
+
+    // ADR 0164: the any-public-URL toggle is off by default (no `checked`), sits in the Web search panel with its warning, and is saved
+    // with the rest of the settings (the PUT carries the whole object, so an absent field would silently re-strict it).
+    [Fact]
+    public async Task TheAnyPublicUrlToggle_IsOffByDefault_Warns_AndSavesWithTheSettings()
+    {
+        var index = await fixture.Client.GetStringAsync("/index.html");
+        var module = await fixture.Client.GetStringAsync("/js/websearch.js");
+        var dom = await fixture.Client.GetStringAsync("/js/dom.js");
+
+        var start = index.IndexOf("id=\"webSearchAnyUrlInput\"", StringComparison.Ordinal);
+        Assert.True(start > index.IndexOf("id=\"panelWebSearch\"", StringComparison.Ordinal));
+        var tag = index[start..index.IndexOf('>', start)];
+        Assert.DoesNotContain("checked", tag);
+        Assert.Contains("send parts of your conversation", index);
+        Assert.Contains("getElementById(\"webSearchAnyUrlInput\")", dom);
+        Assert.Contains("anyPublicUrl: webSearchAnyUrlInput.checked", module);
+        Assert.Contains("webSearchAnyUrlInput.checked = view.anyPublicUrl === true", module);
+    }
 }

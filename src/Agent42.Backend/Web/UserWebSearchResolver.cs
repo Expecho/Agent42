@@ -22,7 +22,7 @@ public sealed class UserWebSearchResolver(
     ILogger<FallbackWebSearch> logger,
     IWebPageReader? operatorPageReader = null) : IUserWebSearchResolver
 {
-    private sealed record Resolved(int Version, IWebSearch Search, bool HostedClaude, IWebPageReader? PageReader);
+    private sealed record Resolved(int Version, IWebSearch Search, bool HostedClaude, IWebPageReader? PageReader, bool AnyPublicUrl = false);
 
     private readonly ConcurrentDictionary<string, Resolved> _cache = new(StringComparer.Ordinal);
 
@@ -31,6 +31,9 @@ public sealed class UserWebSearchResolver(
 
     public async Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) =>
         (await GetAsync(userId)).HostedClaude;
+
+    public async Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default) =>
+        (await GetAsync(userId)).AnyPublicUrl;
 
     public async Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default) =>
         (await GetAsync(userId)).PageReader;
@@ -66,6 +69,6 @@ public sealed class UserWebSearchResolver(
         var readers = WebSearchChainRegistration.CreatePageReaders(
             plan.ActiveOrder, name => (entries[name].Key, entries[name].KeyIsUsers), httpClients);
         IWebPageReader? pageReader = readers.Count == 0 ? null : new FallbackWebPageReader(readers, cooldowns, logger);
-        return new Resolved(config.Version, search, plan.HostedClaude, pageReader);
+        return new Resolved(config.Version, search, plan.HostedClaude, pageReader, config.AnyPublicUrlAllowed);
     }
 }

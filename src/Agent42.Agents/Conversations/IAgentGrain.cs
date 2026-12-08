@@ -60,6 +60,10 @@ public interface IAgentGrain : IGrainWithStringKey
     /// text: shown to the model as labeled untrusted trailing context for this turn only, allowed on an incognito turn
     /// (it is never stored), and ignored when over <see cref="McpToolLimits.MaxAppContextChars"/>.
     ///
+    /// <paramref name="userDriven"/> marks a drained turn that a person is typing into (the chat gateway, ADR 0111), so it may
+    /// honour the user's any-public-URL switch (ADR 0164) although <paramref name="interactive"/> is false. Default false: the MCP
+    /// surface, agent-run and inbound email never pass it, so they stay strict.
+    ///
     /// <paramref name="replacesLastTurn"/> says this turn re-runs one <see cref="TruncateLastTurnAsync"/> just
     /// removed (ADR 0092), so the outbound webhook event is marked as superseding the previous one (ADR 0094). A
     /// parameter, never a field the truncate sets: the two are separate calls, and a background turn running between
@@ -69,7 +73,8 @@ public interface IAgentGrain : IGrainWithStringKey
     IAsyncEnumerable<AgentStreamEvent> ChatAsync(
         string message, string? model, IReadOnlyList<AttachmentRef>? attachments = null,
         bool ephemeral = false, bool interactive = true,
-        IReadOnlyList<string>? clientTools = null, bool replacesLastTurn = false, string? appContext = null);
+        IReadOnlyList<string>? clientTools = null, bool replacesLastTurn = false, string? appContext = null,
+        bool userDriven = false);
 
     /// <summary>
     /// Completes a client tool call or an MCP elicitation (ADR 0095, by its <c>elicit_…</c> id) the interactive turn

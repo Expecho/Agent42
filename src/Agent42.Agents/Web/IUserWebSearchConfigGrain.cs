@@ -16,9 +16,9 @@ public interface IUserWebSearchConfigGrain : IGrainWithStringKey
     [Alias("GetVersionAsync")]
     Task<int> GetVersionAsync();
 
-    /// <summary>Replaces the order and the hosted-Claude switch (keys untouched) and bumps the version.</summary>
+    /// <summary>Replaces the order, the hosted-Claude switch and the any-public-URL switch (ADR 0164; keys untouched) and bumps the version.</summary>
     [Alias("SaveSettingsAsync")]
-    Task<UserWebSearchConfig> SaveSettingsAsync(IReadOnlyList<WebSearchOrderEntry> order, bool hostedClaude);
+    Task<UserWebSearchConfig> SaveSettingsAsync(IReadOnlyList<WebSearchOrderEntry> order, bool hostedClaude, bool anyPublicUrl);
 
     /// <summary>Stores an already-encrypted key for a keyed provider and bumps the version. A blank ciphertext is ignored (keeps the stored key).</summary>
     [Alias("SetKeyAsync")]

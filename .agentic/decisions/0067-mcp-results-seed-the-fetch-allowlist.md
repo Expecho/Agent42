@@ -6,10 +6,12 @@ tags: [mcp, web, tools, security, prompt-injection, allowlist, no-migration]
 supersedes: []
 extends: [0024, 0026]
 amends: [0011, 0066]
-amended_by: [0125, 0150, 0160]
+amended_by: [0125, 0150, 0160, 0164]
 ---
 
 # MCP tool results may seed the conversation's fetchable-URL allowlist (per-server opt-in)
+
+> **Amended by [ADR 0164](0164-per-user-opt-out-of-the-fetch-allowlist.md) (2026-12-08).** A user may switch off the exact-URL fetch allowlist for browser and chat-gateway turns and fleet tasks; a host pre-check and the connect-time guard stay. The default is still strict.
 
 > **Amended by [ADR 0160](0160-read-web-page-via-search-vendors.md) (2026-11-30).** The seeded allowlist now also feeds `read_web_page`.
 

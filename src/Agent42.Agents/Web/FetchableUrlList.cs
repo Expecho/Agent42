@@ -28,8 +28,34 @@ namespace Agent42.Agents;
 /// </summary>
 public sealed class FetchableUrlList(Func<AgentGrainState> state)
 {
-    /// <summary>True when the normalized URL is in either list.</summary>
-    public bool IsFetchable(Uri uri)
+    /// <summary>
+    /// True when the URL may be fetched: it is on a list, or this run's user switched the allowlist off (ADR 0164) and the host
+    /// pre-check accepts it. Use <see cref="Admit"/> when the reason matters.
+    /// </summary>
+    public bool IsFetchable(Uri uri) => Admit(uri) is UrlAdmission.OnList or UrlAdmission.AnyPublicUrl;
+
+    /// <summary>
+    /// The decision for a URL (ADR 0164). The strict list check comes first and is unchanged; only a URL it refuses can be admitted by the
+    /// user's any-public-URL switch, read from <see cref="TurnContext.CurrentOrClosed"/> (the closed context is strict), and only if
+    /// <see cref="PublicUrlPolicy"/> accepts its host.
+    /// </summary>
+    public UrlAdmission Admit(Uri uri)
+    {
+        if (IsOnLists(uri))
+        {
+            return UrlAdmission.OnList;
+        }
+
+        if (!TurnContext.CurrentOrClosed.AnyPublicUrlAllowed)
+        {
+            return UrlAdmission.NotOnList;
+        }
+
+        return PublicUrlPolicy.IsAcceptable(uri) ? UrlAdmission.AnyPublicUrl : UrlAdmission.NotPublicHost;
+    }
+
+    /// <summary>The strict check alone: the normalized URL is in either list. Never consults the user's switch.</summary>
+    public bool IsOnLists(Uri uri)
     {
         var normalized = UrlNormalizer.Normalize(uri);
         var current = state();

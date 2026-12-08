@@ -795,6 +795,13 @@
                 </label>
                 <p class="agent-form__note">For Claude models in a chat you are watching, Anthropic runs the search itself (billed to your Anthropic account) and falls back to the providers above if it is unavailable. Switch it off to always use the providers above.</p>
               </section>
+              <section class="agent-form__section">
+                <label class="agent-form__field agent-form__field--check">
+                  <input class="agent-form__checkbox" type="checkbox" id="webSearchAnyUrlInput" />
+                  <span class="agent-form__label">// read any public web page</span>
+                </label>
+                <p class="agent-form__note">By default your agents may only read a page or document whose exact address a search returned or you wrote. Switch this on to let them read any public address, in chats you are watching, in your chat-app bots and in agent fleet tasks. Addresses on your own network (localhost, internal names, private IP addresses) are still refused. A web page the assistant reads could tell it to send parts of your conversation to a web address of the page's choosing. In a chat-app group, what other members write could do the same. Leave this off unless you need it.</p>
+              </section>
             </div>
           </div>
         </div>

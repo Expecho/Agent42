@@ -157,13 +157,14 @@ public sealed partial class ChatTurnPipeline
     // Enumerates the turn to completion whatever the platform does. interactive: false — a chat app cannot answer a
     // client tool, an MCP elicitation or a suggestion; on an interactive turn those pause the stream waiting for a
     // browser that is not there. ephemeral: false — a chat conversation is listed and delivers, never incognito.
+    // userDriven: true — a person types into the chat app, so the turn honours their any-public-URL switch (ADR 0164).
     private async Task DrainAsync(
         IAgentGrain agentGrain, string prompt, string? model, List<AttachmentRef> images, ChatReplyBuffer buffer)
     {
         try
         {
             await foreach (var evt in agentGrain.ChatAsync(
-                prompt, model, attachments: images.Count > 0 ? images : null, ephemeral: false, interactive: false))
+                prompt, model, attachments: images.Count > 0 ? images : null, ephemeral: false, interactive: false, userDriven: true))
             {
                 buffer.Apply(evt);
             }

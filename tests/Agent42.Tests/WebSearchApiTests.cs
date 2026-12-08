@@ -44,6 +44,7 @@ public sealed class WebSearchApiTests(SharedApiFixture fixture) : SharedClusterT
 
         Assert.False(view.GetProperty("saved").GetBoolean());
         Assert.True(view.GetProperty("hostedClaude").GetBoolean());
+        Assert.False(view.GetProperty("anyPublicUrl").GetBoolean());
         Assert.Equal(["tavily", "firecrawl", "exa", "searxng"], view.GetProperty("order").EnumerateArray().Select(p => p.GetProperty("provider").GetString()));
         Assert.False(Provider(view, "tavily").GetProperty("active").GetBoolean()); // no key
         Assert.True(Provider(view, "searxng").GetProperty("active").GetBoolean());
@@ -143,11 +144,13 @@ public sealed class WebSearchApiTests(SharedApiFixture fixture) : SharedClusterT
         {
             order = new[] { new { provider = "searxng", enabled = true }, new { provider = "firecrawl", enabled = true } },
             hostedClaude = false,
+            anyPublicUrl = true,
         }));
         put.EnsureSuccessStatusCode();
 
         var view = await GetAsync(user);
         Assert.True(view.GetProperty("saved").GetBoolean());
+        Assert.True(view.GetProperty("anyPublicUrl").GetBoolean());
         Assert.False(view.GetProperty("hostedClaude").GetBoolean());
         Assert.Equal(["searxng", "firecrawl", "tavily", "exa"], view.GetProperty("order").EnumerateArray().Select(p => p.GetProperty("provider").GetString()));
     }

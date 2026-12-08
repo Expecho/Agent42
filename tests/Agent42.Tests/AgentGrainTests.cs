@@ -3322,6 +3322,95 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         Assert.NotEmpty(answer);
     }
 
+    // ADR 0164: the grain records the user's any-public-URL switch on the run's TurnContext, but only for a turn a person drives.
+    private void SetAnyPublicUrl(bool allowed, bool throwOnRead = false)
+    {
+        foreach (var silo in Cluster.Silos)
+        {
+            var resolver = Cluster.GetSiloServiceProvider(silo.SiloAddress).GetRequiredService<SwitchableWebSearchResolver>();
+            resolver.AnyPublicUrlAllowed = allowed;
+            resolver.ThrowOnAnyPublicUrl = throwOnRead;
+        }
+    }
+
+    [Fact]
+    public void ClosedContext_IsStrict()
+    {
+        TurnContext.Closed.SetAnyPublicUrlAllowed(true);
+
+        Assert.False(TurnContext.Closed.AnyPublicUrlAllowed);
+        Assert.False(TurnContext.ForBackground().AnyPublicUrlAllowed);
+    }
+
+    [Fact]
+    public async Task InteractiveTurn_HonoursOptOut()
+    {
+        SetAnyPublicUrl(true);
+
+        var answer = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-interactive").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+
+        Assert.Contains("[anyurl]", answer);
+    }
+
+    [Fact]
+    public async Task GatewayTurn_HonoursOptOut()
+    {
+        SetAnyPublicUrl(true);
+
+        var answer = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-gateway")
+                .ChatAsync("hi", TestSiloConfigurator.DefaultModel, interactive: false, userDriven: true)));
+
+        Assert.Contains("[anyurl]", answer);
+    }
+
+    [Fact]
+    public async Task NonInteractiveRuns_StayStrict()
+    {
+        SetAnyPublicUrl(true);
+
+        // A drained chat (the MCP surface, agent-run, inbound email) never passes userDriven.
+        var drained = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-drained")
+                .ChatAsync("hi", TestSiloConfigurator.DefaultModel, interactive: false)));
+        var background = Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-user/any-url-background");
+        await background.EnqueuePromptAsync("hi", null);
+        var history = await PollHistoryAsync(background, h => h.Any(t => t.Role == "assistant"));
+
+        Assert.DoesNotContain("[anyurl]", drained);
+        Assert.DoesNotContain("[anyurl]", history.Last(t => t.Role == "assistant").Text);
+    }
+
+    // ADR 0164: the per-run line reaches the model only on a run whose flag is on, and is never stored. The fake echoes its last
+    // user-role message into the reply, so the provider's message is visible there.
+    [Fact]
+    public async Task PerRunLine_OnlyWhenOptedIn_AndNeverPersisted()
+    {
+        var off = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-line-off").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+        SetAnyPublicUrl(true);
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-line-on");
+        var on = Answer(await CollectAsync(agent.ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+        var history = await agent.GetHistoryAsync();
+
+        Assert.DoesNotContain("Web reading setting", off, StringComparison.Ordinal);
+        Assert.Contains("Web reading setting", on, StringComparison.Ordinal);
+        Assert.DoesNotContain(history.Where(t => t.Role == "user"), t => t.Text.Contains("Web reading setting", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ThrowingResolver_FailsClosed_Strict()
+    {
+        SetAnyPublicUrl(true, throwOnRead: true);
+
+        var answer = Answer(await CollectAsync(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("any-url-throws").ChatAsync("hi", TestSiloConfigurator.DefaultModel)));
+
+        Assert.DoesNotContain("[anyurl]", answer);
+        Assert.NotEmpty(answer);
+    }
+
     // The fake's [toolTypes:name=Kind,…] echo as a name → kind map. See FakeChatClient.ToolsEcho.
     private static Dictionary<string, string> ToolTypes(string answer) =>
         System.Text.RegularExpressions.Regex.Match(answer, @"\[toolTypes:([^\]]*)\]").Groups[1].Value

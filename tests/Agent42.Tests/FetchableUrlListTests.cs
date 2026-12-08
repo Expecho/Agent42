@@ -41,6 +41,49 @@ public sealed class FetchableUrlListTests
         Assert.False(list.IsFetchable(U(candidate)));
     }
 
+    private static T Opted<T>(Func<T> body)
+    {
+        var turn = TurnContext.ForChat(ephemeral: false, interactive: true, broker: null);
+        turn.SetAnyPublicUrlAllowed(true);
+        return TurnContext.RunInAsync(turn, () => ValueTask.FromResult(body())).AsTask().GetAwaiter().GetResult();
+    }
+
+    [Fact]
+    public void Strict_ByDefault_RefusesUnlistedUrl()
+    {
+        var (list, _) = Make();
+
+        Assert.False(list.IsFetchable(U("https://unlisted.example/page")));
+        Assert.Equal(UrlAdmission.NotOnList, list.Admit(U("https://unlisted.example/page")));
+    }
+
+    [Fact]
+    public void OptOut_AcceptsAnyPublicUrl_AndListedUrlsStillWork()
+    {
+        var (list, _) = Make();
+        list.Remember(U("https://listed.example/a"));
+
+        var (unlisted, listed, privateHost, onLists) = Opted(() => (
+            list.Admit(U("https://unlisted.example/page?q=1")),
+            list.Admit(U("https://listed.example/a")),
+            list.Admit(U("http://169.254.169.254/")),
+            list.IsOnLists(U("https://unlisted.example/page?q=1"))));
+
+        Assert.Equal(UrlAdmission.AnyPublicUrl, unlisted);
+        Assert.Equal(UrlAdmission.OnList, listed);
+        Assert.Equal(UrlAdmission.NotPublicHost, privateHost);
+        Assert.False(onLists); // the strict check never consults the switch
+    }
+
+    [Fact]
+    public void ClosedContext_IsStrict_EvenAfterASet()
+    {
+        var (list, _) = Make();
+        TurnContext.Closed.SetAnyPublicUrlAllowed(true);
+
+        Assert.Equal(UrlAdmission.NotOnList, list.Admit(U("https://unlisted.example/page")));
+    }
+
     [Fact]
     public void Remember_IsIdempotent()
     {

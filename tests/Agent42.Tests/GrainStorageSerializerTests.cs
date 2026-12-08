@@ -1166,7 +1166,7 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         {
             Config = new UserWebSearchConfig(
                 new List<WebSearchOrderEntry> { new("firecrawl", true), new("searxng", false) },
-                Version: 3, TavilyKeyCiphertext: "t-cipher", FirecrawlKeyCiphertext: null, HostedClaudeDisabled: true, ExaKeyCiphertext: "e-cipher"),
+                Version: 3, TavilyKeyCiphertext: "t-cipher", FirecrawlKeyCiphertext: null, HostedClaudeDisabled: true, ExaKeyCiphertext: "e-cipher", AnyPublicUrlAllowed: true),
         };
 
         var restored = Serializer().Deserialize<UserWebSearchConfigState>(Serializer().Serialize(written));
@@ -1175,6 +1175,19 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal([true, false], restored.Config.Order.Select(e => e.Enabled));
         Assert.Equal(("t-cipher", null, false, 3),
             (restored.Config.TavilyKeyCiphertext, restored.Config.FirecrawlKeyCiphertext, restored.Config.HostedClaude, restored.Config.Version));
+        Assert.True(restored.Config.AnyPublicUrlAllowed);
+    }
+
+    // ADR 0164: a web-search document written before AnyPublicUrlAllowed ([Id(6)]) existed has no such member and must read strict.
+    [Fact]
+    public void OldWebSearchDocument_ReadsStrict()
+    {
+        const string old = """{"$type":"Agent42.Agents.UserWebSearchConfigState","Config":{"Order":[],"Version":2}}""";
+
+        var restored = Serializer().Deserialize<UserWebSearchConfigState>(new BinaryData(old));
+
+        Assert.False(restored.Config.AnyPublicUrlAllowed);
+        Assert.Equal(2, restored.Config.Version);
     }
 
     // ADR 0137: StoredModel.Hint ([Id(9)]) and AgentGrainState.AutoModel ([Id(20)]) round-trip on the Cosmos JSON path,

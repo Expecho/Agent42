@@ -533,6 +533,23 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `tests/Agent42.Tests/FallbackWebSearchTests.cs`, `tests/Agent42.Tests/GrainStorageSerializerTests.cs`
 - **Verified:** 2026-11-28
 
+### The any-public-URL switch (ADR 0164): gate on who drives the run, not on `UserAuthored`, and the vendor path has no DNS check
+
+- **Claim:** four facts that look like omissions. (a) `TurnContext.AnyPublicUrlAllowed` is set only when `interactive || userDriven`;
+  `UserAuthored` and `DraftOnly` cannot gate it, because `UserAuthored` is true for reminders, fleet-result turns, agent-run and inbound
+  email (only `Closed`/`ForMailWatch` clear it). The chat gateway drains `ChatAsync(interactive: false)` exactly like `AgentMcpRunner`, so
+  it passes the default-false `userDriven: true`, and `ProjectLayoutTests.UserDriven_IsPassedOnlyByTheChatGatewayDrain` pins that no other
+  file does. (b) `FetchableUrlList.IsOnLists` is the strict check and never reads the switch; `Admit` adds it. (c) `PublicUrlPolicy` judges the
+  URL **text** only (a public name resolving to a private address passes), so only `read_web_document` has a second line
+  (`PrivateAddressGuard` at connect time); the vendor dials `read_web_page`. Pass on `uri.AbsoluteUri`, the string that was checked.
+  (d) A fleet task has no `TurnContext`: `FleetWebTools` reads the switch per call from the resolver, and `start_fleet_task` is not refused
+  on email-in, agent-run or reminder runs, so a task started there honours the owner's switch (accepted in the ADR).
+- **Evidence:** `src/Agent42.Agents/Web/FetchableUrlList.cs`, `src/Agent42.Agents/Web/PublicUrlPolicy.cs`,
+  `src/Agent42.Agents/Web/AgentGrain.WebPageReader.cs` (`ApplyAnyPublicUrlAsync`), `src/Agent42.Backend/Fleet/FleetWebTools.cs`,
+  `tests/Agent42.Tests/PublicUrlPolicyTests.cs`, `tests/Agent42.Tests/AgentGrainTests.cs` (`NonInteractiveRuns_StayStrict`),
+  `.agentic/decisions/0164-per-user-opt-out-of-the-fetch-allowlist.md`
+- **Verified:** 2026-12-08
+
 ### SearXNG `keep_only` enables nothing — and `inactive` is not `disabled`
 
 - **Claim:** listing an engine under `use_default_settings.engines.keep_only` **filters** the upstream

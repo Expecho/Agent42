@@ -14,6 +14,9 @@ public interface IUserWebSearchResolver
     /// <summary>Whether the user allows Claude's hosted web search (ADR 0156/0157). Default true.</summary>
     Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default);
 
+    /// <summary>Whether the user switched off the exact-URL fetch allowlist (ADR 0164). Default false (strict).</summary>
+    Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default);
+
     /// <summary>The user's page reader (ADR 0160), or null when none is configured. Resolved per call, like the search.</summary>
     Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default);
 }
@@ -32,4 +35,8 @@ public sealed class SingletonUserWebSearchResolver(IWebSearch webSearch, IWebPag
 
     public Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult(true);
+
+    // DevHost and test silos stay strict (ADR 0105/0164).
+    public Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
 }

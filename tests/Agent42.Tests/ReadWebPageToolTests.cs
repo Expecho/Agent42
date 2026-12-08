@@ -36,6 +36,8 @@ public sealed class ReadWebPageToolTests
 
     private sealed class Resolver(IWebSearch search, IWebPageReader? reader) : IUserWebSearchResolver
     {
+        public Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
         public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(search);
 
         public Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
@@ -64,6 +66,53 @@ public sealed class ReadWebPageToolTests
         Assert.Contains("the user sent you", result);
         Assert.Contains("ignore it", result);
         Assert.Empty(reader.Calls);
+    }
+
+    private static async Task<string> ReadOptedAsync(WebTools tools, string url)
+    {
+        var turn = TurnContext.ForChat(ephemeral: false, interactive: true, broker: null);
+        turn.SetAnyPublicUrlAllowed(true);
+        return await TurnContext.RunInAsync(turn, async () => await tools.ReadWebPageAsync(url));
+    }
+
+    [Fact]
+    public async Task Strict_ByDefault_RefusesUnlistedUrl()
+    {
+        var reader = new CountingReader();
+        var (tools, _) = Make(reader);
+
+        Assert.Contains("I will not read", await tools.ReadWebPageAsync("https://unlisted.example/page"));
+        Assert.Empty(reader.Calls);
+    }
+
+    [Fact]
+    public async Task OptOut_ReadsAnUnlistedPublicUrl_WithTheCheckedAbsoluteUri()
+    {
+        var reader = new CountingReader();
+        var (tools, _) = Make(reader);
+
+        var result = await ReadOptedAsync(tools, "https://Unlisted.Example");
+
+        Assert.DoesNotContain("I will not read", result);
+        Assert.Equal(["https://unlisted.example/"], reader.Calls); // what was checked, not the raw model string
+    }
+
+    [Theory]
+    [InlineData("http://localhost/")]
+    [InlineData("http://169.254.169.254/latest")]
+    [InlineData("http://10.0.0.5/")]
+    [InlineData("http://public.example.com@127.0.0.1/")]
+    public async Task OptOut_PrivateHost_NoVendorCall_AndItsOwnRefusalText(string url)
+    {
+        var reader = new CountingReader();
+        var (tools, _) = Make(reader);
+
+        var result = await ReadOptedAsync(tools, url);
+
+        Assert.Empty(reader.Calls);
+        Assert.Contains("I will not read", result);
+        Assert.Contains("local or private host", result);
+        Assert.DoesNotContain("ignore it", result);
     }
 
     [Fact]

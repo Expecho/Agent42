@@ -26,4 +26,24 @@ public sealed partial class AgentGrain
 
         turn.SetWebPageReaderAvailable(available);
     }
+
+    // The user's any-public-URL switch for this run (ADR 0164), read once at run start and only when a person is driving the turn
+    // (a browser stream or the chat gateway); email-in, agent-run, reminders, MCP-drained and fleet-result runs stay strict without
+    // a read. Fails closed: a throwing resolver leaves the strict allowlist and never bricks a turn.
+    private async Task ApplyAnyPublicUrlAsync(TurnContext turn, bool personDriven)
+    {
+        if (!personDriven)
+        {
+            return;
+        }
+
+        try
+        {
+            turn.SetAnyPublicUrlAllowed(await _webSearch.AnyPublicUrlAllowedAsync(_userId, CancellationToken.None));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent grain {GrainKey} could not read the any-public-URL setting; the allowlist stays strict.", this.GetPrimaryKeyString());
+        }
+    }
 }

@@ -13,6 +13,10 @@ public sealed class SwitchableWebSearchResolver(IWebSearch webSearch) : IUserWeb
 
     private volatile bool _throwOnPageReader;
 
+    private volatile bool _anyPublicUrlAllowed;
+
+    private volatile bool _throwOnAnyPublicUrl;
+
     public IWebPageReader? PageReader
     {
         get => _pageReader;
@@ -25,8 +29,22 @@ public sealed class SwitchableWebSearchResolver(IWebSearch webSearch) : IUserWeb
         set => _throwOnPageReader = value;
     }
 
+    public bool AnyPublicUrlAllowed
+    {
+        get => _anyPublicUrlAllowed;
+        set => _anyPublicUrlAllowed = value;
+    }
+
+    public bool ThrowOnAnyPublicUrl
+    {
+        get => _throwOnAnyPublicUrl;
+        set => _throwOnAnyPublicUrl = value;
+    }
+
     public void Reset()
     {
+        _anyPublicUrlAllowed = false;
+        _throwOnAnyPublicUrl = false;
         _pageReader = null;
         _throwOnPageReader = false;
     }
@@ -34,6 +52,11 @@ public sealed class SwitchableWebSearchResolver(IWebSearch webSearch) : IUserWeb
     public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(webSearch);
 
     public Task<bool> HostedClaudeAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+    public Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default)
+        => _throwOnAnyPublicUrl
+            ? throw new InvalidOperationException("web search settings unavailable")
+            : Task.FromResult(_anyPublicUrlAllowed);
 
     public Task<IWebPageReader?> ResolvePageReaderAsync(string userId, CancellationToken cancellationToken = default)
         => _throwOnPageReader

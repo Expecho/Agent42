@@ -29,9 +29,10 @@ Ask something that needs fresh information, such as "what's the weather forecast
 With a Tavily, Firecrawl or Exa key active (ADR 0160), the assistant can read one ordinary web page in full. The vendor fetches and cleans the page, so Agent 42's own server never opens the address. It follows the **web_search** tool: no separate switch, and it is hidden when only the built-in service is available. It tries your providers in your order, skips one that is out of credits (the same skip list as search) and tries the next. Each read costs about one credit at Firecrawl, one credit per five pages at Tavily, and roughly $1 per 1,000 pages at Exa.
 
 - Only an **exact URL** from a search result in this conversation, one you typed, or one an opted-in MCP server handed over as a link. Links found inside page text are never followed.
+- **Optional: read any public page.** In Settings → Web search, "read any public web page" (off by default, ADR 0164) lifts the exact-URL rule for `read_web_page` and `read_web_document`. It applies to chats you watch in the browser, your chat-app bots (groups included) and every fleet task, and not to reminders, inbound email, `/api/agent-run` or MCP-driven chats. Localhost, internal names and private IP addresses are still refused (a check on the address text, plus the server's connect-time guard for documents; the vendor-fetched page read has no DNS-level check). **While it is on, a page the assistant reads could tell it to send parts of your conversation to an address of the page's choosing**, through our server for a document or through your search vendor for a page. Leave it off unless you need it. A fleet task started by one of those unattended runs honours it too.
 - The text is cut at 8 KB and is treated as untrusted data.
 - **The vendor receives the address of every page read**, in addition to your search queries.
-- Fleet tasks get it too, limited to that task's own search results and the URLs in its request. Copilot chats do not (they have their own URL tools).
+- Fleet tasks get it too, limited to that task's own search results and the URLs in its request. (Unless you switched on "read any public web page".) Copilot chats do not (they have their own URL tools).
 - Incognito chats may use it; nothing is stored beyond the chat.
 
 ## When results look empty

@@ -85,6 +85,22 @@ public sealed class TurnContext
     }
 
     /// <summary>
+    /// Whether the user switched off the exact-URL fetch allowlist for this run (ADR 0164). Filled by the grain at run start, only for
+    /// a browser-streamed or user-driven (chat gateway) turn; always false when closed (fail closed), so a run with no decision
+    /// keeps the strict allowlist.
+    /// </summary>
+    public bool AnyPublicUrlAllowed { get; private set; }
+
+    /// <summary>Applies the user's any-public-URL switch. Ignored when closed.</summary>
+    public void SetAnyPublicUrlAllowed(bool allowed)
+    {
+        if (!IsClosed)
+        {
+            AnyPublicUrlAllowed = allowed;
+        }
+    }
+
+    /// <summary>
     /// The background turn that delivers a fleet task's result (ADR 0115, <see cref="ForFleetResult"/>). Such a turn
     /// can't start another fleet task: without this loop guard a result could start a task whose result starts a task,
     /// unbounded and steerable by the result text.

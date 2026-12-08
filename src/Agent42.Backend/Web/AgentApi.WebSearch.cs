@@ -6,7 +6,7 @@ namespace Agent42.Backend;
 public record WebSearchOrderRequest(string Provider, bool Enabled);
 
 /// <summary>The body of <c>PUT /api/web-search</c>: the order and toggles, and the Claude hosted-search switch (default on).</summary>
-public record WebSearchSettingsRequest(IReadOnlyList<WebSearchOrderRequest>? Order, bool HostedClaude = true);
+public record WebSearchSettingsRequest(IReadOnlyList<WebSearchOrderRequest>? Order, bool HostedClaude = true, bool AnyPublicUrl = false);
 
 /// <summary>The body of <c>PUT /api/web-search/keys/{provider}</c>. The key is write-only: it is encrypted and never echoed.</summary>
 public record WebSearchKeyRequest(string? ApiKey);
@@ -20,7 +20,7 @@ public record WebSearchProviderView(string Provider, bool Keyed, bool Enabled, b
 /// configuration applies).
 /// </summary>
 public record WebSearchSettingsResponse(
-    IReadOnlyList<WebSearchProviderView> Order, bool HostedClaude, bool SearxngForcedOn, bool Saved);
+    IReadOnlyList<WebSearchProviderView> Order, bool HostedClaude, bool SearxngForcedOn, bool Saved, bool AnyPublicUrl = false);
 
 /// <summary>
 /// The per-user web-search settings endpoints (ADR 0157): the order and enable toggle of Tavily, Firecrawl and SearXNG, the
@@ -57,7 +57,7 @@ public static partial class AgentApi
                     "text/plain", statusCode: StatusCodes.Status400BadRequest);
             }
 
-            await grain.SaveSettingsAsync(order, request.HostedClaude);
+            await grain.SaveSettingsAsync(order, request.HostedClaude, request.AnyPublicUrl);
             return Results.Json(await WebSearchViewAsync(grains, protector, services, http.GetUserId()));
         });
 
@@ -108,7 +108,7 @@ public static partial class AgentApi
         return new WebSearchSettingsResponse(
             [.. plan.Entries.Select(e => new WebSearchProviderView(
                 e.Provider, WebSearchProviders.IsKeyed(e.Provider), e.Enabled, e.Active, e.HasUserKey, e.HasOperatorKey))],
-            plan.HostedClaude, plan.SearxngForcedOn, Saved: config.Version > 0);
+            plan.HostedClaude, plan.SearxngForcedOn, Saved: config.Version > 0, AnyPublicUrl: config.AnyPublicUrlAllowed);
     }
 
     // Names are lower-cased; an unknown or duplicate name is a client bug and is refused, not silently dropped.

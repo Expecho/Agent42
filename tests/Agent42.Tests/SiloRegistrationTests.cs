@@ -111,6 +111,7 @@ public sealed class SiloRegistrationTests
 
         Assert.Same(search, await resolver.ResolveAsync("anyone"));
         Assert.True(await resolver.HostedClaudeAllowedAsync("anyone"));
+        Assert.False(await resolver.AnyPublicUrlAllowedAsync("anyone"));
     }
 
     [Fact]
