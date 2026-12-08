@@ -68,7 +68,14 @@ public sealed class WebDocumentTool(
             return $"'{url}' is not an absolute http(s) URL, so there is no document to read.";
         }
 
-        if (!fetchable.IsFetchable(uri))
+        var admission = fetchable.Admit(uri);
+        if (admission == UrlAdmission.NotPublicHost)
+        {
+            logger.LogWarning("Agent grain {GrainKey} refused to read document '{Url}': not a public host", grainKey, url);
+            return PublicUrlPolicy.Refusal(url, "document");
+        }
+
+        if (admission == UrlAdmission.NotOnList)
         {
             logger.LogWarning(
                 "Agent grain {GrainKey} refused to read document '{Url}': not a URL from a search result or a user message",
@@ -103,6 +110,12 @@ public sealed class WebDocumentTool(
             return $"I have already read '{url}' into this conversation. Relevant excerpts from it are " +
                 "added to your context automatically, so just answer the question directly — there is no " +
                 "need to read it again.";
+        }
+
+        if (admission == UrlAdmission.AnyPublicUrl)
+        {
+            // The audit line (ADR 0164): a URL on no list is read because the user switched the allowlist off.
+            logger.LogInformation("Agent grain {GrainKey} reads document '{Url}' under the any-public-URL setting", grainKey, url);
         }
 
         try

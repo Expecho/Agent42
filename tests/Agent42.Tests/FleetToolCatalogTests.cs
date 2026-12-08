@@ -142,15 +142,22 @@ public class FleetToolCatalogTests
     {
         public int Calls { get; private set; }
 
+        public List<string> Urls { get; } = [];
+
         public Task<WebPage> ReadAsync(string url, CancellationToken cancellationToken = default)
         {
             Calls++;
+            Urls.Add(url);
             return Task.FromResult(new WebPage(url, "T", "page body", false));
         }
     }
 
     private sealed class ReaderResolver(IWebPageReader? reader) : IUserWebSearchResolver
     {
+        public bool AnyPublicUrl { get; set; }
+
+        public Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(AnyPublicUrl);
+
         public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IWebSearch>(new FixedSearch("https://found.example/a"));
 
@@ -202,6 +209,39 @@ public class FleetToolCatalogTests
 
         Assert.Contains("I will not read", refused);
         Assert.Equal(0, reader.Calls);
+    }
+
+    private static async Task<string> ReadAsync(AIFunction read, string url) =>
+        (await read.InvokeAsync(new AIFunctionArguments { ["url"] = url }))!.ToString()!;
+
+    [Fact]
+    public async Task Fleet_Default_Strict()
+    {
+        var reader = new CountingReader();
+        var tools = await BuildPageToolsAsync(PageCatalog(reader));
+        var read = tools.Single(t => t.Name == "read_web_page");
+
+        Assert.Contains("I will not read", await ReadAsync(read, "https://unlisted.example/a"));
+        Assert.Equal(0, reader.Calls);
+    }
+
+    [Fact]
+    public async Task Fleet_OptOut_AcceptsPublicUrl_RefusesPrivateHost_AndAFlipMidTaskAppliesToTheNextRead()
+    {
+        var reader = new CountingReader();
+        var resolver = new ReaderResolver(reader);
+        var catalog = new FleetToolCatalog(null!, NullLogger<FleetToolCatalog>.Instance, new InMemoryWebSearch(), webSearchResolver: resolver);
+        var read = (await BuildPageToolsAsync(catalog)).Single(t => t.Name == "read_web_page");
+
+        Assert.Contains("I will not read", await ReadAsync(read, "https://unlisted.example/a")); // off
+        resolver.AnyPublicUrl = true;
+        Assert.DoesNotContain("I will not read", await ReadAsync(read, "https://unlisted.example/a")); // flipped on
+        var privateRefusal = await ReadAsync(read, "http://169.254.169.254/latest");
+        resolver.AnyPublicUrl = false;
+        Assert.Contains("I will not read", await ReadAsync(read, "https://unlisted.example/b")); // flipped off
+
+        Assert.Contains("local or private host", privateRefusal);
+        Assert.Equal(["https://unlisted.example/a"], reader.Urls);
     }
 
     [Fact]
@@ -271,6 +311,8 @@ public class FleetToolCatalogTests
 
     private sealed class FakeUserSearch(Dictionary<string, string> urlByUser) : IUserWebSearchResolver
     {
+        public Task<bool> AnyPublicUrlAllowedAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
         public Task<IWebSearch> ResolveAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IWebSearch>(new FixedSearch(urlByUser[userId]));
 

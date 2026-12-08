@@ -6,10 +6,12 @@ tags: [rag, documents, web, ssrf, security, prompt-injection, tools, no-migratio
 supersedes: []
 extends: [0007, 0008, 0021]
 amends: [0011, 0027, 0056]
-amended_by: [0067, 0098, 0106, 0125, 0150, 0160]
+amended_by: [0067, 0098, 0106, 0125, 0150, 0160, 0164]
 ---
 
 # `read_web_document`: fetch a web-hosted document in-container and ingest it into conversation RAG
+
+> **Amended by [ADR 0164](0164-per-user-opt-out-of-the-fetch-allowlist.md) (2026-12-08).** A user may switch off the exact-URL fetch allowlist for browser and chat-gateway turns and fleet tasks; a host pre-check and the connect-time guard stay. The default is still strict.
 
 > **Amended by [ADR 0160](0160-read-web-page-via-search-vendors.md) (2026-11-30).** `read_web_page` (vendor-side page reading, no in-container fetch) now exists beside `read_web_document`; `read_web_document` is still the only in-container fetch and still rejects HTML.
 

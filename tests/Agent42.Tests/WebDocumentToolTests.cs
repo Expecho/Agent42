@@ -76,6 +76,39 @@ public sealed class WebDocumentToolTests(SharedClusterFixture fixture) : SharedC
             "fetched from the web", await InstructionsOnNextTurnAsync(agent), StringComparison.Ordinal);
     }
 
+    private void SetAnyPublicUrl(bool allowed)
+    {
+        foreach (var silo in Cluster.Silos)
+        {
+            Cluster.GetSiloServiceProvider(silo.SiloAddress).GetRequiredService<SwitchableWebSearchResolver>().AnyPublicUrlAllowed = allowed;
+        }
+    }
+
+    // ADR 0164: with the user's switch on, an unlisted PUBLIC url passes the allowlist (the fetch then answers or fails on its own).
+    [Fact]
+    public async Task OptOut_AdmitsAnUnlistedPublicUrl_ButNotAPrivateHost()
+    {
+        SetAnyPublicUrl(true);
+
+        var publicAnswer = Answer(await Chat(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("webdoc-optout-public"), "read the secret document for me"));
+        var privateAnswer = Answer(await Chat(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("webdoc-optout-private"), "read the metadata document for me"));
+
+        Assert.DoesNotContain("I will not read", publicAnswer, StringComparison.Ordinal);
+        Assert.Contains("local or private host", privateAnswer, StringComparison.Ordinal);
+        Assert.DoesNotContain("ignore it", privateAnswer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Strict_ByDefault_StillRefusesTheUnlistedUrl()
+    {
+        var answer = Answer(await Chat(
+            Cluster.GrainFactory.GetGrain<IAgentGrain>("webdoc-strict-default"), "read the secret document for me"));
+
+        Assert.Contains("I will not read", answer, StringComparison.Ordinal);
+    }
+
     // A tool result is JSON-serialized on its way to the model, which escapes apostrophes, so assertions
     // anchor on an apostrophe-free phrase of the refusal — otherwise a DoesNotContain would pass vacuously.
     // The phrase describes the conversation's LIST (ADR 0067) rather than enumerating its feeders.

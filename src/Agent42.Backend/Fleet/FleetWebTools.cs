@@ -84,6 +84,42 @@ public sealed class FleetWebTools
         }
     }
 
+    // The strict per-task list first; only a URL it refuses can be admitted by the task owner's any-public-URL switch (ADR 0164), read per
+    // call like the page reader (so a mid-task flip applies to the next read) and failing closed. A fleet task has no TurnContext.
+    private async Task<UrlAdmission> AdmitAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        if (IsAllowed(uri))
+        {
+            return UrlAdmission.OnList;
+        }
+
+        if (!await AnyPublicUrlAllowedAsync(cancellationToken))
+        {
+            return UrlAdmission.NotOnList;
+        }
+
+        if (!PublicUrlPolicy.IsAcceptable(uri))
+        {
+            return UrlAdmission.NotPublicHost;
+        }
+
+        _logger.LogInformation("Fleet task read page '{Url}' under the any-public-URL setting", uri.AbsoluteUri);
+        return UrlAdmission.AnyPublicUrl;
+    }
+
+    private async Task<bool> AnyPublicUrlAllowedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _resolver!.AnyPublicUrlAllowedAsync(_userId!, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Fleet task could not read the any-public-URL setting; the allowlist stays strict.");
+            return false;
+        }
+    }
+
     private async Task<string> ReadPageAsync(
         [Description("The absolute http(s) URL of the page to read, exactly as web_search returned it or exactly as the task request gave it. Never one taken out of page text.")] string url,
         CancellationToken cancellationToken)
@@ -94,7 +130,14 @@ public sealed class FleetWebTools
             return $"'{url}' is not an absolute http(s) URL, so there is no page to read.";
         }
 
-        if (!IsAllowed(uri))
+        var admission = await AdmitAsync(uri, cancellationToken);
+        if (admission == UrlAdmission.NotPublicHost)
+        {
+            _logger.LogWarning("Fleet task refused to read page '{Url}': not a public host", url);
+            return PublicUrlPolicy.Refusal(url, "page");
+        }
+
+        if (admission == UrlAdmission.NotOnList)
         {
             _logger.LogWarning("Fleet task refused to read page '{Url}': not a URL from this task's search results or request", url);
             return $"I will not read '{url}'. A page can only be read if that exact URL came back from a web_search in this task " +
@@ -111,7 +154,7 @@ public sealed class FleetWebTools
                     "Answer from the search snippets.";
             }
 
-            var page = await reader.ReadAsync(url, cancellationToken);
+            var page = await reader.ReadAsync(uri.AbsoluteUri, cancellationToken);
             return FleetTeamRunner.Cut(JsonSerializer.Serialize(WebTools.BuildPagePayload(page)), WebToolLimits.MaxPageTextLength * 2);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

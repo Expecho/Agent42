@@ -179,6 +179,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
 
         Assert.Same(operatorSearch, await resolver.ResolveAsync("resolver-nothing-user"));
         Assert.True(await resolver.HostedClaudeAllowedAsync("resolver-nothing-user"));
+        Assert.False(await resolver.AnyPublicUrlAllowedAsync("resolver-nothing-user"));
         Assert.Empty(handler.Recorded);
     }
 
@@ -191,18 +192,19 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         var grain = Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user);
 
         await grain.SetKeyAsync("firecrawl", Protector.Protect("user-fc-key"));
-        await grain.SaveSettingsAsync([new("firecrawl", true), new("tavily", true), new("searxng", true)], hostedClaude: true);
+        await grain.SaveSettingsAsync([new("firecrawl", true), new("tavily", true), new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
         var first = await (await resolver.ResolveAsync(user)).SearchAsync("q", 3);
 
         Assert.Equal("https://f.example/", first[0].Url);
         Assert.Equal("Bearer user-fc-key", handler.Recorded.Single().Authorization);
 
         // Order flipped while the same resolver (a live activation) is in use; tavily has no key, so searxng answers.
-        await grain.SaveSettingsAsync([new("searxng", true), new("firecrawl", true)], hostedClaude: false);
+        await grain.SaveSettingsAsync([new("searxng", true), new("firecrawl", true)], hostedClaude: false, anyPublicUrl: true);
         var second = await (await resolver.ResolveAsync(user)).SearchAsync("q", 3);
 
         Assert.Equal("https://s.example/", second[0].Url);
         Assert.False(await resolver.HostedClaudeAllowedAsync(user));
+        Assert.True(await resolver.AnyPublicUrlAllowedAsync(user));
     }
 
     [Fact]
@@ -212,7 +214,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         var (resolver, handler, _) = CreateResolver();
         var grain = Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user);
         await grain.SetKeyAsync("tavily", Protector.Protect("k"));
-        await grain.SaveSettingsAsync([new("tavily", true), new("searxng", false)], hostedClaude: true);
+        await grain.SaveSettingsAsync([new("tavily", true), new("searxng", false)], hostedClaude: true, anyPublicUrl: false);
         await grain.ClearKeyAsync("tavily");
 
         var results = await (await resolver.ResolveAsync(user)).SearchAsync("q", 3);
@@ -227,7 +229,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         const string user = "resolver-fallback-user";
         var (resolver, handler, _) = CreateResolver(Operator(("tavily", "op-tavily-key")));
         await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user)
-            .SaveSettingsAsync([new("tavily", true), new("searxng", true)], hostedClaude: true);
+            .SaveSettingsAsync([new("tavily", true), new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
 
         await (await resolver.ResolveAsync(user)).SearchAsync("q", 3);
 
@@ -240,9 +242,9 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         var (resolver, handler, _) = CreateResolver();
         await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>("resolver-iso-a").SetKeyAsync("tavily", Protector.Protect("a-key"));
         await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>("resolver-iso-a")
-            .SaveSettingsAsync([new("tavily", true), new("searxng", true)], hostedClaude: true);
+            .SaveSettingsAsync([new("tavily", true), new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
         await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>("resolver-iso-b")
-            .SaveSettingsAsync([new("tavily", true), new("searxng", true)], hostedClaude: true);
+            .SaveSettingsAsync([new("tavily", true), new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
 
         await (await resolver.ResolveAsync("resolver-iso-a")).SearchAsync("q", 3);
         await (await resolver.ResolveAsync("resolver-iso-b")).SearchAsync("q", 3);
@@ -289,7 +291,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         const string user = "page-searxng-user";
         var (resolver, _) = CreatePageResolver();
         await Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user)
-            .SaveSettingsAsync([new("searxng", true)], hostedClaude: true);
+            .SaveSettingsAsync([new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
 
         Assert.Null(await resolver.ResolvePageReaderAsync(user));
     }
@@ -302,7 +304,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         var grain = Cluster.GrainFactory.GetGrain<IUserWebSearchConfigGrain>(user);
         await grain.SetKeyAsync("tavily", Protector.Protect("t-key"));
         await grain.SetKeyAsync("firecrawl", Protector.Protect("f-key"));
-        await grain.SaveSettingsAsync([new("firecrawl", true), new("tavily", true), new("searxng", true)], hostedClaude: true);
+        await grain.SaveSettingsAsync([new("firecrawl", true), new("tavily", true), new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
 
         var first = await resolver.ResolvePageReaderAsync(user);
 
@@ -311,7 +313,7 @@ public sealed class UserWebSearchResolverTests(SharedClusterFixture fixture) : S
         Assert.Equal("firecrawl text", (await first.ReadAsync("https://example.com/")).Text);
         Assert.Contains("firecrawl", handler.Recorded.Single().Url);
 
-        await grain.SaveSettingsAsync([new("tavily", true), new("firecrawl", true), new("searxng", true)], hostedClaude: true);
+        await grain.SaveSettingsAsync([new("tavily", true), new("firecrawl", true), new("searxng", true)], hostedClaude: true, anyPublicUrl: false);
         var second = await resolver.ResolvePageReaderAsync(user);
 
         Assert.NotSame(first, second);

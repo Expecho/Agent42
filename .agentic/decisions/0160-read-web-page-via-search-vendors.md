@@ -6,10 +6,12 @@ tags: [web-search, tools, egress, tavily, firecrawl, exa, fleet, no-migration]
 supersedes: []
 amends: [0125, 0066, 0067, 0097]
 extends: [0013, 0126, 0155, 0157, 0159]
-amended_by: []
+amended_by: [0164]
 ---
 
 # `read_web_page`: read an HTML page through the keyed web-search vendors
+
+> **Amended by [ADR 0164](0164-per-user-opt-out-of-the-fetch-allowlist.md) (2026-12-08).** A user may switch off the exact-URL fetch allowlist for browser and chat-gateway turns and fleet tasks; a host pre-check and the connect-time guard stay. The default is still strict.
 
 ## Context
 ADR 0125 removed `fetch_web_page` and context.dev with no replacement, because a separate paid scraper was the cost

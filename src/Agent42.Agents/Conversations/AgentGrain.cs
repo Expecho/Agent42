@@ -475,7 +475,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     public async IAsyncEnumerable<AgentStreamEvent> ChatAsync(
         string message, string? model, IReadOnlyList<AttachmentRef>? attachments = null,
         bool ephemeral = false, bool interactive = true,
-        IReadOnlyList<string>? clientTools = null, bool replacesLastTurn = false, string? appContext = null)
+        IReadOnlyList<string>? clientTools = null, bool replacesLastTurn = false, string? appContext = null,
+        bool userDriven = false)
     {
         // This turn's client-tool broker (ADR 0089), or null when no browser of this turn runs client tools. Owned
         // by THIS call and registered by identity, never a turn-scoped field: see AgentGrain.ClientTools.cs.
@@ -491,6 +492,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         turn.SetAppContext(appContext);
         turn.SetHostedWebSearchAllowed(interactive && await HostedWebSearchAllowedAsync());
         await ApplyWebPageReaderAvailabilityAsync(turn);
+        await ApplyAnyPublicUrlAsync(turn, interactive || userDriven);
 
         try
         {

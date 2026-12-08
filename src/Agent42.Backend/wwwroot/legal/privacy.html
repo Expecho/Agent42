@@ -63,7 +63,7 @@
         forwarded to Google, Bing and DuckDuckGo. Those engines see the query, but not your identity or your IP
         address. If the operator has configured Tavily, Firecrawl or Exa, or you have added your own Tavily, Firecrawl or Exa key
         in Settings, the query is sent to them first (and so is the address of any web page the assistant reads in full, which they fetch for us), under the operator’s account or your own, and they see the query but not your identity
-        (with your own key, your account with them). In chats with a Claude model, the search is run by Anthropic, who already
+        (with your own key, your account with them). If you switch on "read any public web page" in Settings, the assistant may read any public address it chooses, so a page it reads could make it send parts of your conversation to that address (through our server for a document, through the search service for a page).   In chats with a Claude model, the search is run by Anthropic, who already
         receives that conversation.</li>
       <li><strong>Voice input.</strong> Speech recognition runs in your browser. Some browsers, such as Chrome, send
         the audio to their own vendor to transcribe it. Read-aloud uses the speech model of your own provider.</li>

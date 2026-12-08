@@ -5,7 +5,7 @@
    always shows what the server holds. The key field is write-only: the server only says whether a key is set (and whether
    the operator has one as a fallback), so the field is always empty and a typed key is sent once and cleared. */
 
-import { webSearchHostedInput, webSearchList, webSearchStatus } from "./dom.js";
+import { webSearchAnyUrlInput, webSearchHostedInput, webSearchList, webSearchStatus } from "./dom.js";
 
 const labels = { tavily: "Tavily", firecrawl: "Firecrawl", exa: "Exa", searxng: "SearXNG" };
 let view = null;
@@ -49,6 +49,7 @@ function saveSettings(order) {
   return change("/api/web-search", "PUT", {
     order: order.map((p) => ({ provider: p.provider, enabled: p.enabled })),
     hostedClaude: webSearchHostedInput.checked,
+    anyPublicUrl: webSearchAnyUrlInput.checked,
   });
 }
 
@@ -153,9 +154,11 @@ function render() {
   webSearchList.innerHTML = "";
   for (const [index, p] of view.order.entries()) webSearchList.appendChild(row(p, index, view.order.length));
   webSearchHostedInput.checked = view.hostedClaude;
+  webSearchAnyUrlInput.checked = view.anyPublicUrl === true;
   if (view.searxngForcedOn) say("SearXNG is kept on because none of the other providers has a key.");
 }
 
 export function wireWebSearch() {
   webSearchHostedInput.addEventListener("change", () => view && saveSettings(view.order));
+  webSearchAnyUrlInput.addEventListener("change", () => view && saveSettings(view.order));
 }

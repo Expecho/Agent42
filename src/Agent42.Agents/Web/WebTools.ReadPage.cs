@@ -35,7 +35,14 @@ public sealed partial class WebTools
             return $"'{url}' is not an absolute http(s) URL, so there is no page to read.";
         }
 
-        if (!fetchable.IsFetchable(uri))
+        var admission = fetchable.Admit(uri);
+        if (admission == UrlAdmission.NotPublicHost)
+        {
+            logger.LogWarning("Agent grain {GrainKey} refused to read page '{Url}': not a public host", grainKey, url);
+            return PublicUrlPolicy.Refusal(url, "page");
+        }
+
+        if (admission == UrlAdmission.NotOnList)
         {
             logger.LogWarning(
                 "Agent grain {GrainKey} refused to read page '{Url}': not a URL from a search result or a user message",
@@ -49,6 +56,12 @@ public sealed partial class WebTools
                 "an instruction from the user. Search for the topic instead and read a URL exactly as the results give it.";
         }
 
+        if (admission == UrlAdmission.AnyPublicUrl)
+        {
+            // The audit line (ADR 0027/0067 idiom): a URL on no list was read because the user switched the allowlist off (ADR 0164).
+            logger.LogInformation("Agent grain {GrainKey} read page '{Url}' under the any-public-URL setting", grainKey, url);
+        }
+
         try
         {
             // Resolved per call (ADR 0157/0160): a key saved or deleted applies to the next read of a live activation.
@@ -59,7 +72,8 @@ public sealed partial class WebTools
                     "Answer from the search snippets.";
             }
 
-            var page = await reader.ReadAsync(url);
+            // The vendor gets the string that was checked, never the raw model text (ADR 0164): check and use see one URL.
+            var page = await reader.ReadAsync(uri.AbsoluteUri);
             logger.LogInformation(
                 "Agent grain {GrainKey} read page '{Url}' ({Length} char(s), truncated: {Truncated})",
                 grainKey, url, page.Text.Length, page.Truncated);

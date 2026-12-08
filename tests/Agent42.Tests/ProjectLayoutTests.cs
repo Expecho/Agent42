@@ -294,6 +294,19 @@ public sealed class ProjectLayoutTests
         Assert.InRange(matches[0].Index, start, end);
     }
 
+    // ADR 0164: only the chat gateway's drain passes userDriven, so only it (besides a browser stream) can honour the any-public-URL
+    // switch. Every other caller of ChatAsync (AgentMcpRunner: MCP surface, agent-run, inbound email) must not.
+    [Fact]
+    public void UserDriven_IsPassedOnlyByTheChatGatewayDrain()
+    {
+        var offenders = SourceFiles("Agent42.Agents").Concat(SourceFiles("Agent42.Backend"))
+            .Where(f => File.ReadAllText(f).Contains("userDriven: true", StringComparison.Ordinal))
+            .Select(Path.GetFileName)
+            .ToList();
+
+        Assert.Equal(["ChatTurnPipeline.Turn.cs"], offenders);
+    }
+
     // AC4b (ADR 0106): the run's context is read only through the fail-closed accessor. The async-local is private to
     // TurnContext.cs and is read there in exactly one place, CurrentOrClosed; no other file declares one.
     [Fact]

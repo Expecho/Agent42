@@ -23,13 +23,14 @@ public sealed class UserWebSearchConfigGrain(
 
     public Task<int> GetVersionAsync() => Task.FromResult(state.State.Config.Version);
 
-    public Task<UserWebSearchConfig> SaveSettingsAsync(IReadOnlyList<WebSearchOrderEntry> order, bool hostedClaude) =>
+    public Task<UserWebSearchConfig> SaveSettingsAsync(IReadOnlyList<WebSearchOrderEntry> order, bool hostedClaude, bool anyPublicUrl) =>
         BumpAsync(state.State.Config with
         {
             // A real List, never a collection expression: this is grain state (gotcha "A collection expression into
             // IReadOnlyList<T> written from INSIDE a grain is unreadable from Cosmos").
             Order = new List<WebSearchOrderEntry>(order),
             HostedClaudeDisabled = !hostedClaude,
+            AnyPublicUrlAllowed = anyPublicUrl,
         });
 
     public Task<UserWebSearchConfig> SetKeyAsync(string provider, string ciphertext)

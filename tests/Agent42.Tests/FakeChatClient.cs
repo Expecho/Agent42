@@ -611,7 +611,9 @@ public sealed partial class FakeChatClient : IChatClient
             ? types + "[hostedws] "
             : types;
         // ADR 0160: the run's page-reader decision as the model call sees it, echoed only when true so no other echo grows.
-        return TurnContext.CurrentOrClosed.WebPageReaderAvailable ? types + "[pagereader] " : types;
+        types = TurnContext.CurrentOrClosed.WebPageReaderAvailable ? types + "[pagereader] " : types;
+        // ADR 0164: the run's any-public-URL decision, echoed only when true.
+        return TurnContext.CurrentOrClosed.AnyPublicUrlAllowed ? types + "[anyurl] " : types;
     }
 
     // Surfaces how many messages in the request carry NO content parts at all, as an [emptymsg:N] marker.
@@ -799,6 +801,14 @@ public sealed partial class FakeChatClient : IChatClient
 
     // The same tool against a URL NOBODY produced — no search returned it and the user never wrote it.
     // The exfiltration channel FetchableUrls exists to close, on the document path this time.
+    // ADR 0164: a document read aimed at the metadata endpoint, to pin that the opt-out never admits a private host.
+    private static FunctionCallContent BuildReadMetadataWebDocumentCall() =>
+        new("read-document-call-3", ToolCatalog.ReadWebDocument, new Dictionary<string, object?>
+        {
+            ["url"] = "http://169.254.169.254/latest/meta.pdf",
+            ["question"] = "summarise this",
+        });
+
     private static FunctionCallContent BuildReadUnlistedWebDocumentCall() =>
         new("read-document-call-2", ToolCatalog.ReadWebDocument, new Dictionary<string, object?>
         {
@@ -1283,6 +1293,7 @@ public sealed partial class FakeChatClient : IChatClient
         // and "schedule a document read" contains neither "cancel" nor "remind".
         ("schedule a document read", _ => BuildDocumentReminderCall()),
         ("read the secret document", _ => BuildReadUnlistedWebDocumentCall()),
+        ("read the metadata document", _ => BuildReadMetadataWebDocumentCall()),
         ("read the broken document", _ => BuildReadBrokenWebDocumentCall()),
         ("read the manual", BuildReadWebDocumentCall),
         ("look up", BuildWebSearchCall),

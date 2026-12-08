@@ -24,7 +24,9 @@ public sealed record UserWebSearchConfig(
     // Stored INVERTED: a default-true bool does not survive the serializer (a saved false reads back true), so the
     // field defaults false and "on" is the absence of the switch.
     [property: Id(4)] bool HostedClaudeDisabled = false,
-    [property: Id(5)] string? ExaKeyCiphertext = null)
+    [property: Id(5)] string? ExaKeyCiphertext = null,
+    // ADR 0164: the user switched off the exact-URL fetch allowlist. Default false = strict, so no inversion is needed.
+    [property: Id(6)] bool AnyPublicUrlAllowed = false)
 {
     /// <summary>Whether Claude's hosted web search may be used for this user (ADR 0156/0157). On unless switched off.</summary>
     public bool HostedClaude => !HostedClaudeDisabled;

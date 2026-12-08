@@ -146,6 +146,7 @@ export const profileTabs = wireTabs([
 export const webSearchList = document.getElementById("webSearchList");
 export const webSearchStatus = document.getElementById("webSearchStatus");
 export const webSearchHostedInput = document.getElementById("webSearchHostedInput");
+export const webSearchAnyUrlInput = document.getElementById("webSearchAnyUrlInput");
 
 // Chat apps (ADR 0111).
 export const addChatConnectionBtn = document.getElementById("addChatConnectionBtn");
