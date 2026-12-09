@@ -47,7 +47,7 @@ public class SharedApiFixture : SharedClusterFixture
     {
         await base.InitializeAsync();
 
-        var appBuilder = WebApplication.CreateSlimBuilder();
+        var appBuilder = WebApplication.CreateSlimBuilder(HostOptions);
         appBuilder.WebHost.UseTestServer();
         appBuilder.Services.AddSingleton<IGrainFactory>(Cluster.GrainFactory);
         AddRouteMatcherServices(appBuilder.Services);
@@ -73,6 +73,9 @@ public class SharedApiFixture : SharedClusterFixture
     /// </summary>
     public HttpClient CreateNonRedirectingClient() =>
         new(App.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+
+    /// <summary>Host options for one class (e.g. a content root so the web root resolves); the default has none.</summary>
+    protected virtual WebApplicationOptions HostOptions => new();
 
     /// <summary>Extra registrations for one class's host, applied after (and so able to replace) the defaults.</summary>
     protected virtual void Configure(WebApplicationBuilder builder)

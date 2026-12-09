@@ -121,3 +121,12 @@ Mirror ADR 0022's two-grain split, plus a self-contained public viewer page.
 - No new Cosmos container, no new secret, no new both-hosts DI registration (the grains auto-activate,
   unlike the `IMcpSecretProtector` / `PushConfig` route-matcher services). Every share-link write stays a
   bounded item under the 2 MB cap (ADR 0004).
+
+## Amendment (2026-12-09): link previews via a title slug and a preview id
+
+The link is now `/shared/{title-slug}/{preview-id}/#token`. The token still rides the fragment, so the access log and Referer see no token. A chat app's crawler (WhatsApp, Slack, Teams) never gets the fragment, so it could not show anything about the conversation.
+
+- **`preview-id` is `ShareToken.Hash(token)`**, the directory key that already existed. It cannot be reversed into the token and it cannot open `/api/share/*` (that takes the raw token and hashes it). It does resolve the conversation for a PREVIEW, so **anyone who sees the URL in a log or a chat can read the conversation title and the first prompt (160 characters) but nothing else**. That is a deliberate, accepted widening: the same people hold the full link anyway.
+- `SharedViewerPreview` (middleware after `UseStaticFiles`, so a real asset always wins) serves the viewer with `og:title`, `<title>`, `og:description` (the first user prompt) and an absolute `og:image` (`/shared/og.png`) filled in, all HTML-encoded. A revoked or unknown id gets the generic page, so a probe cannot tell whether a link ever existed.
+- The slug (`ShareSlug`) is a lossy snapshot of the title taken when the link is read or minted. It is display only and never looked up. A renamed conversation keeps its old slug in already-copied links, but the title shown comes from the live index.
+- `index.html` carries `<base href="/shared/">` so its relative assets resolve from the deeper path. `/shared/*` already covers the path in Easy Auth and in `Auth:Mode=entra`, so no Bicep change.

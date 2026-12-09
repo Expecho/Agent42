@@ -23,8 +23,9 @@ public static partial class AgentApi
         // user-scoped by GetUserId — only the owner ever sees or manages their own links.
         app.MapGet("/api/conversations/{conversationId}/share", async (string conversationId, IGrainFactory grains, HttpContext http) =>
         {
-            var link = await grains.GetGrain<IUserShareLinksGrain>(http.GetUserId()).GetAsync(conversationId);
-            return Results.Json(new ShareLinkResponse(link is null ? null : ShareUrl(http, link.Token)));
+            var userId = http.GetUserId();
+            var link = await grains.GetGrain<IUserShareLinksGrain>(userId).GetAsync(conversationId);
+            return Results.Json(new ShareLinkResponse(link is null ? null : ShareUrl(http, link.Token, await ShareTitleAsync(grains, userId, conversationId))));
         });
 
         // Mints (or returns the existing) read-only public link for this conversation and registers the global
@@ -32,8 +33,9 @@ public static partial class AgentApi
         // per conversation. Scoped to the caller's own key, so a user can only ever share their own chat.
         app.MapPost("/api/conversations/{conversationId}/share", async (string conversationId, IGrainFactory grains, HttpContext http) =>
         {
-            var link = await grains.GetGrain<IUserShareLinksGrain>(http.GetUserId()).CreateOrGetAsync(conversationId);
-            return Results.Json(new ShareLinkResponse(ShareUrl(http, link.Token)));
+            var userId = http.GetUserId();
+            var link = await grains.GetGrain<IUserShareLinksGrain>(userId).CreateOrGetAsync(conversationId);
+            return Results.Json(new ShareLinkResponse(ShareUrl(http, link.Token, await ShareTitleAsync(grains, userId, conversationId))));
         });
 
         // Revokes the link (deregisters the global directory), so the public URL stops resolving. No-op if the
@@ -153,6 +155,16 @@ public static partial class AgentApi
     // The public share URL for a token (ADR 0035): the token rides the URL FRAGMENT so it stays out of the
     // page-navigation access log and the Referer header (the follow-up /api/share/{token} call still carries
     // it — unavoidable). The static /shared/ viewer reads it from location.hash.
-    private static string ShareUrl(HttpContext http, string token)
-        => $"{http.Request.Scheme}://{http.Request.Host}/shared/#{token}";
+    // A title slug and the token's hash precede the fragment (/shared/{slug}/{hash}/#token) purely so link previews
+    // have a title and first prompt; see SharedViewerPreview. The hash cannot open the conversation, only preview it.
+    private static string ShareUrl(HttpContext http, string token, string? title = null)
+    {
+        var slug = ShareSlug.From(title) ?? "chat";
+        return $"{http.Request.Scheme}://{http.Request.Host}/shared/{slug}/{ShareToken.Hash(token)}/#{token}";
+    }
+
+    private static async Task<string?> ShareTitleAsync(IGrainFactory grains, string userId, string conversationId)
+        => (await grains.GetGrain<IConversationIndexGrain>(userId).GetConversationsAsync())
+            .FirstOrDefault(c => c.Id == conversationId)?.Title;
+
 }

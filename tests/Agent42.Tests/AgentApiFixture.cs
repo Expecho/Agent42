@@ -27,6 +27,11 @@ public sealed class AgentApiFixture : SharedApiFixture
     // real push service. Only the test notifier uses it; nothing else in this host sends pushes.
     internal FakeWebPushClient PushClient { get; } = new();
 
+    // The Backend's wwwroot as the web root, so the share-link preview page (shared/index.html) can be served.
+    protected override WebApplicationOptions HostOptions => new() { ContentRootPath = StaticAssetsServerFixture.ResolveBackendDir() };
+
+    protected override void ConfigureApp(WebApplication app) => app.UseSharedViewerPreview();
+
     protected override void Configure(WebApplicationBuilder builder)
     {
         builder.Services.AddSingleton<IModelCatalog>(new StaticModelCatalog("foundry:gpt-4o",

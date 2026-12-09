@@ -325,6 +325,7 @@ if (authMode == AuthMode.Entra)
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseSharedViewerPreview(); // /shared/{title-slug}/ for link previews; after static files so a real asset always wins
 
 app.MapAgentApi();
 app.MapOrleansDashboardUi();
