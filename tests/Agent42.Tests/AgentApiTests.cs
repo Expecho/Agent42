@@ -1326,8 +1326,17 @@ public sealed class AgentApiTests(AgentApiFixture fixture) : SharedClusterTests<
         var created = await (await Client.PostAsync($"/api/conversations/{id}/share", null))
             .Content.ReadFromJsonAsync<ShareLinkResponse>();
         Assert.False(string.IsNullOrEmpty(created!.Url));
-        Assert.Contains("/shared/#shr_", created.Url);
         var token = TokenFromShareUrl(created.Url!);
+        // Title slug + the token's hash in the path (so a crawler can preview), the token itself only in the fragment.
+        Assert.Contains($"/shared/share-me/{ShareToken.Hash(token)}/#shr_", created.Url);
+
+        // The preview page carries the title and the first prompt, and never the token.
+        var page = await Client.GetStringAsync(new Uri(created.Url!).AbsolutePath);
+        Assert.Contains("<meta property=\"og:title\" content=\"share me — Agent 42\"", page);
+        Assert.Contains("<meta property=\"og:description\" content=\"share me\"", page);
+        Assert.Contains("content=\"http://localhost/shared/og.png\"", page);
+        Assert.DoesNotContain(token, page);
+
 
         // Idempotent — a second create returns the same stable, re-copyable link.
         var again = await (await Client.PostAsync($"/api/conversations/{id}/share", null))
@@ -1345,6 +1354,11 @@ public sealed class AgentApiTests(AgentApiFixture fixture) : SharedClusterTests<
 
         var afterPublic = await Client.GetAsync($"/api/share/{token}");
         Assert.Equal(HttpStatusCode.NotFound, afterPublic.StatusCode);
+
+        // A revoked link's preview falls back to the generic page: no title, no prompt.
+        var revokedPage = await Client.GetStringAsync(new Uri(created.Url!).AbsolutePath);
+        Assert.DoesNotContain("share me\"", revokedPage);
+        Assert.Contains("A read-only conversation shared from Agent 42.", revokedPage);
 
         var afterOwner = await Client.GetFromJsonAsync<ShareLinkResponse>($"/api/conversations/{id}/share");
         Assert.Null(afterOwner!.Url);

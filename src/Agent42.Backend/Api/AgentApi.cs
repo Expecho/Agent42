@@ -72,6 +72,6 @@ public static partial class AgentApi
 
     // Agent grains are keyed per user, so a conversation id sent by one user can
     // never resolve to another user's chat.
-    private static string AgentKey(string userId, string conversationId)
+    internal static string AgentKey(string userId, string conversationId)
         => $"{userId}/{conversationId}";
 }

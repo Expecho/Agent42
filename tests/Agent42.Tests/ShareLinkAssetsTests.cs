@@ -33,6 +33,25 @@ public sealed class ShareLinkAssetsTests
         Assert.Contains("location.hash", viewer);
     }
 
+    // Link previews: /shared/{slug}/ serves the same viewer with the title in og:title and <title>, relative assets
+    // pinned to /shared/ by <base>, and no token anywhere (a crawler never gets the fragment). A non-slug is a 404.
+    [Fact]
+    public async Task ViewerUnderATitleSlug_CarriesPreviewTags()
+    {
+        var page = await _client.GetStringAsync("/shared/my-chat-about-x/");
+        Assert.Contains("<meta property=\"og:title\" content=\"My chat about x — Agent 42\"", page);
+        Assert.Contains("<title>My chat about x — Agent 42</title>", page);
+        Assert.Contains("<base href=\"/shared/\"", page);
+        Assert.Contains("viewer.js", page);
+        Assert.DoesNotContain("shr_", page);
+
+        var plain = await _client.GetStringAsync("/shared/");
+        Assert.Contains("<meta property=\"og:title\" content=\"Shared conversation — Agent 42\"", plain);
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await _client.GetAsync("/shared/Bad_Slug/")).StatusCode);
+        Assert.Contains("location.hash", await _client.GetStringAsync("/shared/viewer.js")); // the route must not shadow assets
+    }
+
     // Self-containment (ADR 0035): the viewer loads its libs from under /shared/, not the authenticated
     // /lib — so the Easy Auth hole stays confined to the /shared and /api/share route families. The exact
     // entries, and that they actually cover what this page requests, are asserted in EasyAuthExclusionTests

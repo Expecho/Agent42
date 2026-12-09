@@ -289,6 +289,7 @@ app.UseLocalBridge();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseSharedViewerPreview();
 
 app.MapAgentApi();
 app.MapOrleansDashboardUi();

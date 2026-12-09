@@ -33,6 +33,7 @@ public sealed class StaticAssetsServerFixture : IAsyncLifetime
         _app = appBuilder.Build();
         _app.UseDefaultFiles();
         _app.UseStaticFiles();
+        Agent42.Backend.SharedViewerPreview.UseSharedViewerPreview(_app); // the real middleware over the real wwwroot
         await _app.StartAsync();
         Client = _app.GetTestClient();
     }
@@ -119,7 +120,7 @@ public sealed class StaticAssetsServerFixture : IAsyncLifetime
     // Walk up from the test assembly location until the repo root (the directory holding
     // Agent42.slnx) is found, then the Backend project dir — robust across Debug/Release/CI.
     // The web root defaults to <contentRoot>/wwwroot.
-    private static string ResolveBackendDir()
+    internal static string ResolveBackendDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Agent42.slnx")))
