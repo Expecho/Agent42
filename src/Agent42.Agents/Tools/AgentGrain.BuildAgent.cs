@@ -70,7 +70,7 @@ public sealed partial class AgentGrain
         // state at bind time; a normal chat falls back to the default Agent 42 persona.
         // Old Cosmos state has null persona fields, so existing chats fall back too.
         var agent = WithResearchLoop(new ChatClientAgent(
-            WithResearchBudget(new DraftOnlyChatClient(_chatClientFactory.GetClient(modelId)), researchTodos),
+            WithResearchBudget(new BackgroundRunChatClient(new DraftOnlyChatClient(_chatClientFactory.GetClient(modelId))), researchTodos),
             new ChatClientAgentOptions
             {
                 Name = _state.State.AgentName ?? "Agent42",
@@ -336,6 +336,8 @@ public sealed partial class AgentGrain
             .. _pastChats.Functions(),
             // start_fleet_task + get_fleet_task (ADR 0115): the in-process fleet, which no hosted tool provides.
             .. _fleetTools.Functions(),
+            // run_in_background (ADR 0165): the in-process run service, which no hosted tool provides.
+            .. _backgroundRunTools.Functions(),
         ];
         if (hostedTools)
         {

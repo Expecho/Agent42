@@ -199,6 +199,9 @@ builder.Services.AddAgentFleetInMemory(builder.Configuration);
 // The resumable chat turn offline (ADR 0153): the replay log in memory, so a reload mid-reply rejoins the turn.
 builder.Services.AddChatTurnsInMemory(builder.Configuration);
 
+// Single-agent background runs (ADR 0165): the same service as production, over the in-memory turn store and the canned client.
+builder.Services.AddBackgroundRuns(builder.Configuration);
+
 // Web Push offline (ADR 0028): no VAPID keys, so the no-op sender — the async reply paths run end to end
 // but push nothing. Every AgentGrain host must register an IPushNotificationSender or activation fails, and
 // every host that maps MapAgentApi must register PushConfig or /api/push/config's param inference breaks

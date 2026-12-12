@@ -27,6 +27,7 @@ Until you press Save for the first time, everything is on.
 | Shared state | A checklist and notes you and the assistant both edit. |
 | Past chats | Searches and reads your other conversations. |
 | Agent fleet | Hands long jobs to the [agent fleet](agent-fleet.md). |
+| Background runs | Runs one long prompt in its own chat and posts the result back. See [Background runs](background-runs.md). |
 | Skills | One row per skill. See [Skills](skills.md). |
 | MCP servers | One row per server, with a row for each of its tools. See [Remote MCP servers](remote-mcp-servers.md). |
 

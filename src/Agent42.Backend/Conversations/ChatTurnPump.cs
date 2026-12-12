@@ -19,42 +19,49 @@ namespace Agent42.Backend;
 public sealed class ChatTurnPump(
     ChatTurnWriter writer, TurnFeed feed, ILogger<ChatTurnPump> logger, UserTelemetryContext? telemetry, string? application)
 {
-    /// <summary>Drains <paramref name="source"/> to its end, then closes the feed and the writer and waits for the writer's last write.</summary>
-    public async Task RunAsync(IAsyncEnumerable<AgentStreamEvent> source, CancellationToken hostStopping)
+    /// <summary>
+    /// Drains <paramref name="source"/> to its end, then closes the feed and the writer and waits for the writer's last write. Returns how
+    /// the turn ended (ADR 0165): a user or watchdog stop ends the stream normally, so it reads <see cref="ChatTurnStatus.Completed"/> with
+    /// <see cref="PumpedTurnEnd.Stopped"/> set from the terminal Done event.
+    /// </summary>
+    public async Task<PumpedTurnEnd> RunAsync(IAsyncEnumerable<AgentStreamEvent> source, CancellationToken hostStopping)
     {
         PublishIdentity();
         var writerTask = writer.RunAsync();
-        var status = await DrainAsync(source, hostStopping);
+        var (status, stopped) = await DrainAsync(source, hostStopping);
 
         // The feed ends first so the originating request stops waiting; the writer then flushes and writes the terminal status.
         feed.Complete(status);
         writer.Complete(status);
         await writerTask;
+        return new PumpedTurnEnd(status, stopped);
     }
 
-    private async Task<ChatTurnStatus> DrainAsync(IAsyncEnumerable<AgentStreamEvent> source, CancellationToken hostStopping)
+    private async Task<(ChatTurnStatus Status, bool Stopped)> DrainAsync(IAsyncEnumerable<AgentStreamEvent> source, CancellationToken hostStopping)
     {
         long seq = 0;
+        var stopped = false;
         try
         {
             await foreach (var evt in source.WithCancellation(hostStopping))
             {
+                stopped |= evt.Stopped == true;
                 var stamped = evt with { Seq = ++seq };
                 var line = JsonSerializer.Serialize(stamped, ChatStreamJson.Options);
                 feed.Append(new LoggedEvent(seq, stamped), line.Length + 1);
                 writer.Enqueue(line);
             }
 
-            return ChatTurnStatus.Completed;
+            return (ChatTurnStatus.Completed, stopped);
         }
         catch (OperationCanceledException) when (hostStopping.IsCancellationRequested)
         {
-            return ChatTurnStatus.Interrupted;
+            return (ChatTurnStatus.Interrupted, stopped);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "A chat turn's grain stream threw after {Events} events; the turn ends failed", seq);
-            return ChatTurnStatus.Failed;
+            return (ChatTurnStatus.Failed, stopped);
         }
     }
 

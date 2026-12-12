@@ -23,8 +23,11 @@ public sealed class TurnContext
 
     private TurnContext(
         bool ephemeral, bool interactive, ClientToolBroker? broker, bool isClosed, bool fleetResultTurn = false,
-        bool draftOnly = false, bool userAuthored = true)
+        bool draftOnly = false, bool userAuthored = true, int? backgroundRunMaxToolIterations = null,
+        bool backgroundResultTurn = false)
     {
+        MaxToolIterations = backgroundRunMaxToolIterations;
+        BackgroundResultTurn = backgroundResultTurn;
         DraftOnly = draftOnly;
         UserAuthored = userAuthored;
         Ephemeral = ephemeral;
@@ -106,6 +109,42 @@ public sealed class TurnContext
     /// unbounded and steerable by the result text.
     /// </summary>
     public bool FleetResultTurn { get; }
+
+    /// <summary>
+    /// The tool-call cap of a single-agent background run (ADR 0165), or null when this is not one. A background run is
+    /// non-interactive (no client tools, suggestions, elicitation or hosted-search switch) but still publishes the stop
+    /// handle, so the Stop button and the duration watchdog work. Always null when closed.
+    /// </summary>
+    public int? MaxToolIterations { get; }
+
+    /// <summary>True for a single-agent background run (<see cref="ForChat"/> with a cap), which can't start another run or a fleet task.</summary>
+    public bool BackgroundRun => MaxToolIterations is not null;
+
+    /// <summary>
+    /// The turn that delivers a background run's result into its origin chat (ADR 0165, <see cref="ForBackgroundResult"/>). It can't
+    /// start a background run (no ping-pong), and the service sends the one push, so its own away-reply push is suppressed.
+    /// </summary>
+    public bool BackgroundResultTurn { get; }
+
+    private int _modelCalls;
+
+    /// <summary>Model calls made so far in this run (one per loop iteration of the function-invoking client). Zero when closed.</summary>
+    public int ModelCalls => IsClosed ? 0 : _modelCalls;
+
+    /// <summary>Counts a model call and returns the new total. Ignored (returns 0) when closed.</summary>
+    public int RecordModelCall() => IsClosed ? 0 : Interlocked.Increment(ref _modelCalls);
+
+    /// <summary>True once <see cref="BackgroundRun"/>'s cap was reached and the run was told to wrap up.</summary>
+    public bool IterationCapHit { get; private set; }
+
+    /// <summary>Records that the cap ended the tool loop. Ignored when closed.</summary>
+    public void RecordIterationCapHit()
+    {
+        if (!IsClosed)
+        {
+            IterationCapHit = true;
+        }
+    }
 
     /// <summary>
     /// A mail-watch turn (ADR 0162, <see cref="ForMailWatch"/>): third-party mail is in the prompt, so only the watched
@@ -307,6 +346,20 @@ public sealed class TurnContext
 
     private int _fleetStarts;
 
+    private int _backgroundStarts;
+
+    /// <summary>Background runs started during this run (ADR 0165), bounded by <see cref="BackgroundRunToolLimits.MaxStartsPerTurn"/>. <see cref="int.MaxValue"/> when closed.</summary>
+    public int BackgroundStarts => IsClosed ? int.MaxValue : _backgroundStarts;
+
+    /// <summary>Counts a started background run. Ignored when closed.</summary>
+    public void RecordBackgroundStart()
+    {
+        if (!IsClosed)
+        {
+            _backgroundStarts++;
+        }
+    }
+
     /// <summary>Counts a started fleet task. Ignored when closed.</summary>
     public void RecordFleetStart()
     {
@@ -367,8 +420,15 @@ public sealed class TurnContext
     }
 
     /// <summary>A browser-streamed (or MCP-drained, <paramref name="interactive"/> false) chat turn.</summary>
-    public static TurnContext ForChat(bool ephemeral, bool interactive, ClientToolBroker? broker)
-        => new(ephemeral, interactive, broker, isClosed: false);
+    public static TurnContext ForChat(
+        bool ephemeral, bool interactive, ClientToolBroker? broker, int? backgroundRunMaxToolIterations = null)
+        => new(
+            ephemeral, interactive && backgroundRunMaxToolIterations is null, broker, isClosed: false,
+            backgroundRunMaxToolIterations: backgroundRunMaxToolIterations);
+
+    /// <summary>The background turn that delivers a background run's result (ADR 0165): <see cref="BackgroundResultTurn"/>.</summary>
+    public static TurnContext ForBackgroundResult()
+        => new(ephemeral: false, interactive: false, broker: null, isClosed: false, backgroundResultTurn: true);
 
     /// <summary>A run nobody watches: an agent-run drain or a fired reminder. Never ephemeral, never interactive.</summary>
     public static TurnContext ForBackground() => new(ephemeral: false, interactive: false, broker: null, isClosed: false);

@@ -6,7 +6,7 @@ tags: [refactor, structure, backend, minimal-api, tooling]
 supersedes: []
 amends: []
 extends: [0039]
-amended_by: [0063, 0105]
+amended_by: [0063, 0105, 0165]
 ---
 
 # Feature folders in `Agent42.Backend`, and `MapAgentApi` split into per-feature partials
@@ -29,7 +29,7 @@ Finding the MCP OAuth routes or the share-link contract meant knowing a line ran
 ## Decision
 
 ### 1. Twenty-nine feature folders, flat namespace, same as ADR 0039
-`Api/`, `Artifacts/`, `Attachments/`, `Auth/` (ADR 0145), `ChatGateway/` (ADR 0111; its `Telegram/`, `Slack/` and `Discord/` subfolders keep the flat namespace), `ClientTools/`, `Configuration/`, `Conversations/`, `Copilot/`,
+`Api/`, `Artifacts/`, `Attachments/`, `Auth/` (ADR 0145), `BackgroundRuns/` (ADR 0165), `ChatGateway/` (ADR 0111; its `Telegram/`, `Slack/` and `Discord/` subfolders keep the flat namespace), `ClientTools/`, `Configuration/`, `Conversations/`, `Copilot/`,
 `Documents/`, `Export/`, `Fleet/` (ADR 0097), `ImageGeneration/`, `Location/`, `Mcp/`, `Memory/`, `Models/`, `Orleans/`, `Push/`, `Search/`,
 `SharedState/`, `Sharing/`, `Speech/`, `StoredAgents/`, `Telemetry/`, `Tools/`, `UserSkills/`, `Users/`, `Web/`, `Webhooks/` (ADR 0094).
 
@@ -83,8 +83,8 @@ Each feature's endpoints move to `<Folder>/AgentApi.<Feature>.cs`, all completin
 composition root: twelve `Map*Endpoints(app)` calls plus the two members genuinely shared across
 features — `MaxAttachmentBytes` (used by both the upload endpoint and agent-run) and `AgentKey`.
 Twenty-six calls today: ADR 0049 added one, and several since, with ADR 0063 removing the calendar
-group again, ADR 0089 adding `MapClientToolEndpoints` and `MapSharedStateEndpoints`, and ADR 0111 adding
-`MapChatGatewayEndpoints`. Same in-place-correction rule as §1 — `ProjectLayoutTests.AgentApiParts` asserts the
+group again, ADR 0089 adding `MapClientToolEndpoints` and `MapSharedStateEndpoints`, ADR 0111 adding
+`MapChatGatewayEndpoints`, and ADR 0165 adding `MapBackgroundRunEndpoints`. Same in-place-correction rule as §1 — `ProjectLayoutTests.AgentApiParts` asserts the
 set by name, so the prose and the tree cannot drift.
 
 The DTO records likewise move to their feature as `*Contracts.cs` files, following the existing

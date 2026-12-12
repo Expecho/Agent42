@@ -4,6 +4,9 @@ using Orleans.Runtime;
 
 namespace Agent42.Backend;
 
+/// <summary>How a pumped turn ended (ADR 0165): its terminal status, and whether the grain reported it was stopped (the Done event's flag).</summary>
+public sealed record PumpedTurnEnd(ChatTurnStatus Status, bool Stopped);
+
 /// <summary>A started turn: its id (the <c>X-Turn-Id</c> header) and the originating request's read of it.</summary>
 public sealed record StartedTurn(string TurnId, ChatTurnTailSession Session);
 
@@ -36,8 +39,14 @@ public sealed class ChatTurnRunner(
     /// Starts pumping <paramref name="source"/> (the grain's chat stream, not yet enumerated) on a detached task. A store that
     /// cannot even create the turn does not stop it: live streaming never depends on the store (D2), the turn just can't be
     /// rejoined from elsewhere.
+    ///
+    /// <para><paramref name="onCompleted"/> (ADR 0165) is called exactly once, on the pump's task and before the runner counts the turn as
+    /// finished (so a shutdown waits for it), with how the turn ended. It is called with <see cref="ChatTurnStatus.Failed"/> if the pump itself
+    /// faulted. An exception from it is logged, never thrown. Existing callers pass nothing and behave as before.</para>
     /// </summary>
-    public async Task<StartedTurn> StartAsync(string userId, string conversationId, bool ephemeral, IAsyncEnumerable<AgentStreamEvent> source)
+    public async Task<StartedTurn> StartAsync(
+        string userId, string conversationId, bool ephemeral, IAsyncEnumerable<AgentStreamEvent> source,
+        Func<PumpedTurnEnd, Task>? onCompleted = null)
     {
         var turnId = Guid.NewGuid().ToString("N");
         var (meta, persisting) = await TryCreateAsync(stores.For(ephemeral), userId, conversationId, turnId);
@@ -53,9 +62,10 @@ public sealed class ChatTurnRunner(
         var id = Guid.NewGuid();
         _running[id] = Task.Run(async () =>
         {
+            var end = new PumpedTurnEnd(ChatTurnStatus.Failed, Stopped: false);
             try
             {
-                await pump.RunAsync(source, lifetime.ApplicationStopping);
+                end = await pump.RunAsync(source, lifetime.ApplicationStopping);
             }
             catch (Exception ex)
             {
@@ -63,14 +73,31 @@ public sealed class ChatTurnRunner(
                 // that is already on its own task, and it must never become an unobserved task exception.
                 _logger.LogError(ex, "A chat turn's pump faulted");
             }
-            finally
-            {
-                registry.EvictAfterGrace(userId, conversationId, turnId, ephemeral);
-                _running.TryRemove(id, out _);
-            }
+
+            // Never throws (it logs), so the eviction below always runs.
+            await NotifyCompletedAsync(onCompleted, end);
+            registry.EvictAfterGrace(userId, conversationId, turnId, ephemeral);
+            _running.TryRemove(id, out _);
         });
 
         return new StartedTurn(turnId, tail.Open(userId, conversationId, turnId, ephemeral, 0));
+    }
+
+    private async Task NotifyCompletedAsync(Func<PumpedTurnEnd, Task>? onCompleted, PumpedTurnEnd end)
+    {
+        if (onCompleted is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await onCompleted(end);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A chat turn's completion callback faulted");
+        }
     }
 
     /// <summary>Opens a read of an existing turn from <paramref name="after"/> on.</summary>

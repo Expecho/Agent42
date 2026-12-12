@@ -9,6 +9,7 @@
 import { agents, loadAgents, renderAgents, setAgents, setIncognito, wireAgents } from "./agents.js";
 import { wireArtifacts } from "./artifacts.js";
 import { wireAttachments } from "./attachments.js";
+import { wireBackground } from "./background.js";
 import { wireClientTools } from "./clienttools.js";
 import { cacheGet } from "./cache.js";
 import { wireComposer } from "./composer.js";
@@ -80,6 +81,7 @@ wireSearch();
 wireGroups();
 wireDrawer();
 wireSend();
+wireBackground();
 // MCP App views can ask for a user turn (ADR 0133); the host module cannot import send.js, so it is handed these here.
 configureMcpApps({ isStreaming: () => streaming, send });
 wireEditFork();

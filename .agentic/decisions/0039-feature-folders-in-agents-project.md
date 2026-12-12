@@ -6,7 +6,7 @@ tags: [refactor, structure, agents, orleans, serialization, tooling]
 supersedes: []
 amends: []
 extends: []
-amended_by: [0063, 0106, 0147]
+amended_by: [0063, 0106, 0147, 0165]
 ---
 
 # Feature folders in `Agent42.Agents` — files move, namespaces deliberately do not
@@ -32,7 +32,7 @@ this ADR and is recorded in full rather than quietly corrected.
 ## Decision
 
 ### 1. Thirty top-level feature folders, in a single flat namespace
-`StoredAgents/`, `Artifacts/`, `Attachments/`, `ChatGateway/` (ADR 0111), `ClientTools/`, `Conversations/`, `Copilot/`, `Documents/`, `Email/` (ADR 0096), `Fleet/` (ADR 0097),
+`StoredAgents/`, `Artifacts/`, `Attachments/`, `BackgroundRuns/` (ADR 0165), `ChatGateway/` (ADR 0111), `ClientTools/`, `Conversations/`, `Copilot/`, `Documents/`, `Email/` (ADR 0096), `Fleet/` (ADR 0097),
 `ImageGeneration/`, `Location/`, `MailWatch/` (ADR 0162), `Mcp/`, `Memory/`, `Models/`, `PromptCaching/` (ADR 0104), `Push/`, `Research/`, `Scheduling/`, `Search/`,
 `SharedState/`, `Sharing/`, `Speech/`, `Telemetry/`, `Tools/`, `UserSkills/`, `Users/`, `Web/`, `Webhooks/` (ADR 0094). `Skills/` does not move: its csproj
 `Content Include="Skills\**\*"` glob must keep resolving next to the built assembly — which is also

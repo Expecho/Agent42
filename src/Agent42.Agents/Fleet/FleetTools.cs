@@ -91,6 +91,12 @@ public sealed class FleetTools(
                 + "it from a normal chat.";
         }
 
+        // A background run (ADR 0165) cannot start a fleet task: its tool set is the user's minus run_in_background and fleet.
+        if (context.BackgroundRun)
+        {
+            return "This is a background run, which can't start a fleet task. Do the job here, or say what the fleet would need to do.";
+        }
+
         if (context.FleetResultTurn)
         {
             return "This turn delivers a fleet task's result, so it can't start another fleet task. Report the result "

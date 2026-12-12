@@ -2147,6 +2147,44 @@ body {
   box-shadow: 0 0 0 1px var(--amber-deep), 0 0 18px var(--amber-glow);
 }
 
+/* Run in background toggle (ADR 0165): the tools button's shape, amber while armed. */
+.composer__bg[aria-pressed="true"],
+.composer__bg.is-on {
+  color: var(--amber);
+  border-color: var(--amber-deep);
+  background: var(--amber-glow);
+}
+
+/* The status line a background run leaves in the thread. Not a .msg: rendered messages are 1:1 with history turns. */
+.bgrun {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--amber-deep);
+  border-radius: 8px;
+  background: var(--amber-glow);
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+}
+
+.bgrun.is-error { border-color: var(--line); color: var(--ink); }
+.bgrun__text { flex: 1; }
+
+.bgrun__open {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--amber-deep);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--amber);
+  cursor: pointer;
+  font: inherit;
+}
+
+.bgrun__open:hover { background: var(--line-soft); }
+
 /* Tool rows, shared by the agent dialog, preferences, and the per-chat tools popover — ONE renderer
    (renderToolChecks), so one look in all three. Rows are card rows inside a .tool-group; the heading that
    names each group sits OUTSIDE its card. */

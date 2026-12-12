@@ -177,3 +177,41 @@ test("Settings > Web search: reorder and a saved key persist across a reload", a
   await expect(page.locator('#webSearchList [data-provider="tavily"]')).toContainText("using your key");
   expect(await page.locator('#webSearchList input[type="password"]').evaluateAll((els) => els.map((e) => e.value))).toEqual(["", "", ""]);
 });
+
+// ADR 0165: run in background. The toggle detaches the prompt to its own chat (a normal turn, pumped server-side), and only the result
+// comes back into the chat it was sent from. The canned model answers every prompt, so the run completes without a real provider.
+test("run in background: the toggle starts a linked chat and the result lands in the origin chat", async ({ page }) => {
+  const tag = `bg-${Date.now()}`;
+  await page.goto("/");
+  const prompt = page.locator("#promptInput");
+  await expect(prompt).toBeEnabled();
+  await prompt.fill(`origin ${tag}`);
+  await prompt.press("Enter");
+  await expect(page.locator(".msg").last()).toContainText("42", { timeout: 30_000 });
+  await expect(page.locator("#stopBtn")).toBeHidden(); // the first turn has fully ended, or the next Enter is ignored
+
+  await page.locator("#bgBtn").click();
+  await expect(page.locator("#bgBtn")).toHaveAttribute("aria-pressed", "true");
+  await prompt.fill(`background job ${tag}`);
+  await prompt.press("Enter");
+
+  const row = page.locator(".bgrun").last();
+  await expect(row).toContainText("Running in the background");
+  await expect(page.locator("#bgBtn")).toHaveAttribute("aria-pressed", "false"); // one-shot
+  await expect(prompt).toHaveValue("");
+
+  // The origin chat gained the framed result (a background turn: the open page does not live-update, so ask the server).
+  const conversations = await (await page.request.get("/api/conversations")).json();
+  const origin = conversations.find((c) => c.title?.includes(`origin ${tag}`));
+  const child = conversations.find((c) => c.title?.includes(`Background: background job ${tag}`)) ?? null;
+  expect(origin, "the origin chat is listed").toBeTruthy();
+  await expect.poll(async () => {
+    const turns = await (await page.request.get(`/api/conversations/${origin.id}/messages`)).json();
+    return turns.some((t) => t.role === "user" && t.text.includes("<background-result>"));
+  }, { timeout: 60_000 }).toBe(true);
+
+  // The run is its own chat holding the task, reachable from the row's Open button.
+  await row.getByRole("button", { name: "Open" }).click();
+  await expect(page.locator(".msg").first()).toContainText(`background job ${tag}`);
+  expect(child === null || child.id !== origin.id).toBe(true);
+});

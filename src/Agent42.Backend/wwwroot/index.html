@@ -227,6 +227,15 @@
               <circle cx="11.5" cy="11.5" r="1.6" stroke="currentColor" stroke-width="1.4"/>
             </svg>
           </button>
+          <!-- Run in background (ADR 0165): one-shot toggle. On, the next prompt runs server-side in its own chat and only the
+               result comes back here, with a notification. Off again after a successful start. -->
+          <button class="composer__tools composer__bg" id="bgBtn" type="button" aria-pressed="false"
+                  aria-label="Run in background" title="Run the next prompt in the background, in its own chat. The result is posted back here and you get a notification">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M8 4.8V8l2.2 1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
           <!-- enterkeyhint relabels a soft keyboard's return key to "Send" (ADR 0043): there is no send
                button any more, and the keydown handler already turns that press into a submit. -->
           <textarea id="promptInput" class="composer__input" rows="1" enterkeyhint="send"

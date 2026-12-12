@@ -300,4 +300,11 @@ public sealed class AgentGrainState
     /// </summary>
     [Id(21)]
     public int? RetentionMinutes { get; set; }
+
+    /// <summary>
+    /// Set on the conversation of a single-agent background run (ADR 0165): the origin chat, the times and the status. Null for
+    /// every other conversation. Trailing <c>[Id(23)]</c> defaulting to null, so old Cosmos state reads as null (CLAUDE.md rule 2).
+    /// </summary>
+    [Id(23)]
+    public BackgroundRunRecord? BackgroundRun { get; set; }
 }
