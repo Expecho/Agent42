@@ -2008,7 +2008,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `/api/share/fleet/*`, rides the same wildcard and resolves userId+task from its own directory), `/shared` +
   `/shared/*` (ADR 0035, the static viewer page and its assets, self-contained so they carry no data; ADR 0120's
   `fleet.html` is one more page under it), and
-  `/api/agent-mcp` + `/api/agent-mcp/*` (ADR 0070, the server-side MCP surface; fails closed **401** on the
+  `/api/canvas-mcp` + `/api/canvas-mcp/*` (ADR 0166, the same shape as the next entry, on a canvas key from its own directory grain), `/api/agent-mcp` + `/api/agent-mcp/*` (ADR 0070, the server-side MCP surface; fails closed **401** on the
   per-agent key, enforced by **middleware over the prefix** because one endpoint serves `initialize`,
   `tools/list` and `tools/call` alike), and `/api/local-bridge` (ADR 0076, the local-bridge WebSocket; an
   **exact** entry; fails closed **401** on the per-server bridge key before the upgrade is even looked at), and
@@ -5336,4 +5336,22 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 - **Claim:** `ReceiveBackgroundResultAsync` is a copy of `ReceiveFleetResultAsync`: `[OneWay]`, drops when `!_state.RecordExists` (running the turn would write a new record and resurrect a deleted conversation), and runs `TurnContext.ForBackgroundResult()`, which suppresses the away-reply push (the service sends the one constant-text push) and refuses `run_in_background` (no ping-pong). Its message is untrusted run output framed by `BackgroundRunToolLimits.FrameResult` and cut to 12,000 characters.
 - **Evidence:** `src/Agent42.Agents/BackgroundRuns/AgentGrain.BackgroundRun.cs`, `tests/Agent42.Tests/BackgroundRunServiceTests.cs` (`DeletedOrigin_DropsTheResult_WithoutResurrectingIt`)
+- **Verified:** 2026-12-12
+
+### A second `AddMcpServer()` leaks every tool onto every `MapMcp` prefix; narrow one server per request (ADR 0166)
+
+- **Claim:** Measured on ModelContextProtocol.AspNetCore 2.4.1: calling `AddMcpServer()` twice does not isolate tool sets, both prefixes list both sets with no error. `AddAgentMcpServer()` is the only call; `McpSurfaceScope.NarrowAsync` (`ConfigureSessionOptions`) keeps an explicit name set per path (anything else gets none). A service-typed parameter on an MCP tool is read as a tool argument when the host lacks that service, so resolve optional services lazily from the request (`CanvasMcpTools`).
+- **Evidence:** `src/Agent42.Backend/Mcp/McpSurfaceScope.cs`, `src/Agent42.Backend/Canvas/CanvasMcpTools.cs`, `tests/Agent42.Tests/CanvasMcpServerTests.cs`
+- **Verified:** 2026-12-12
+
+### Canvas widget blobs need per-canvas write serialisation, and an Owner-kind call authorizes any canvas id (ADR 0166)
+
+- **Claim:** The blob key `{widget}/{rev}` collides when two updates of one widget race (both compute rev n+1 and put before the grain commits), so `CanvasService` takes an in-process per-canvas lock (single replica, rule 12; across a rollover overlap `ExpectedRev` and unique keys are the backstop). Grains are keyed by user, so "not found" for an Owner call comes only from `Snapshot.Exists`: a new owner route that streams or writes must check it. Ids `.` and `..` never reach `FileCanvasBlobs`, which throws on them (`CanvasService.IsSafeId`).
+- **Evidence:** `src/Agent42.Backend/Canvas/CanvasService.cs`, `src/Agent42.Backend/Canvas/AgentApi.Canvas.cs`, `tests/Agent42.Tests/CanvasServiceTests.cs`, `tests/Agent42.Tests/CanvasApiTests.cs`
+- **Verified:** 2026-12-12
+
+### A new `AgentApi` part needs a `ProjectLayoutTests.AgentApiParts` row and a regenerated route golden
+
+- **Claim:** Adding an `AgentApi.*` partial needs a row in `ProjectLayoutTests.AgentApiParts` and `AGENT42_UPDATE_ROUTE_GOLDEN=1` to regenerate `AgentApiRouteTable.golden.txt`; a new feature folder also needs adding to the expected folder lists in `ProjectLayoutTests`. `sed -i` strips CRLF from CRLF files here and fails `dotnet format`; use Edit.
+- **Evidence:** `tests/Agent42.Tests/ProjectLayoutTests.cs`, `tests/Agent42.Tests/AgentApiRouteTable.golden.txt`
 - **Verified:** 2026-12-12

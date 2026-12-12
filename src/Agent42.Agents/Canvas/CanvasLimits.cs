@@ -1,0 +1,101 @@
+namespace Agent42.Agents;
+
+/// <summary>
+/// The caps the canvas runs inside. Same discipline as <see cref="ArtifactLimits"/>: over-cap content is
+/// REFUSED, never truncated (a truncated table or chart is silently wrong).
+///
+/// <para><b>2 MB Cosmos item arithmetic (gotchas, the "agent-state" item limit).</b> Canvas grain state holds
+/// metadata only; widget content lives in Blob. A widget record (id, kind, author id + name snapshot, title
+/// up to 100 chars, x/y/w/h/z, rev, blob key, byte count) serialises to under 1 KB even with the Newtonsoft
+/// <c>$type</c> discriminators, so a canvas grain at <see cref="MaxWidgetsPerCanvas"/> = 100 is about 100 KB.
+/// The per-user index lists <see cref="MaxCanvasesPerUser"/> = 50 entries of about 0.5 KB (about 25 KB) and the
+/// agent registry <see cref="MaxAgentsPerUser"/> = 20 entries of about 0.5 KB (about 10 KB). Every one is more
+/// than an order of magnitude under 2 MB. Content never enters grain state, so the content caps do not count
+/// against it.</para>
+/// </summary>
+public static class CanvasLimits
+{
+    /// <summary>Canvases one user may own. A personal board set, not a document store.</summary>
+    public const int MaxCanvasesPerUser = 50;
+
+    /// <summary>Canvas agents (named MCP keys) one user may mint. Each is one grain-state entry plus one key hash.</summary>
+    public const int MaxAgentsPerUser = 20;
+
+    /// <summary>Widgets on one canvas. 100 widgets keep the grain around 100 KB (see the type comment).</summary>
+    public const int MaxWidgetsPerCanvas = 100;
+
+    /// <summary>Maximum widget content, in UTF-8 bytes. Reuses the artifact cap so one html page fits both.</summary>
+    public const int MaxContentBytes = ArtifactLimits.MaxContentBytes;
+
+    /// <summary>Text widget cap, in UTF-8 bytes: a note or caption, not a document (markdown is for those).</summary>
+    public const int MaxTextBytes = 8 * 1024;
+
+    /// <summary>Mermaid source cap, in UTF-8 bytes. Larger diagrams are unreadable on a dashboard tile anyway.</summary>
+    public const int MaxDiagramBytes = 20 * 1024;
+
+    /// <summary>Uploaded image cap, in bytes (enforced by the blob-upload path; a dashboard tile needs no more).</summary>
+    public const int MaxImageBytes = 1024 * 1024;
+
+    /// <summary>
+    /// Chart config cap in characters. Mirrors <c>MAX_CHART_SOURCE</c> in <c>wwwroot/shared/lib/richtext.js</c>.
+    /// The 64 KB byte cap on all content is tighter, so it bites first; the constant keeps the two in step.
+    /// </summary>
+    public const int MaxChartChars = 100_000;
+
+    /// <summary>Chart data-point cap, summed over datasets. Mirrors <c>MAX_CHART_POINTS</c> in <c>richtext.js</c>.</summary>
+    public const int MaxChartPoints = 5_000;
+
+    /// <summary>Maximum JSON nesting depth accepted for chart, table, status and image content.</summary>
+    public const int MaxJsonDepth = 16;
+
+    /// <summary>Table rows. 200 rows x 20 columns of short cells stays well inside the content cap.</summary>
+    public const int MaxTableRows = 200;
+
+    /// <summary>Table columns.</summary>
+    public const int MaxTableColumns = 20;
+
+    /// <summary>Characters in one table cell or column header.</summary>
+    public const int MaxTableCellChars = 500;
+
+    /// <summary>Widget title length, in characters. A longer title is refused.</summary>
+    public const int MaxTitleLength = 100;
+
+    /// <summary>Canvas title length, in characters.</summary>
+    public const int MaxCanvasTitleLength = 100;
+
+    /// <summary>URL length for url and image widgets, in characters (the common browser/proxy ceiling).</summary>
+    public const int MaxUrlLength = 2048;
+
+    /// <summary>Status label length, in characters.</summary>
+    public const int MaxStatusLabelChars = 100;
+
+    /// <summary>Status detail length, in characters.</summary>
+    public const int MaxStatusDetailChars = 500;
+
+    /// <summary>
+    /// Total widget content bytes one canvas may hold in Blob: 4 MB, so even a canvas full of large widgets
+    /// stays a bounded read for the owner page. Counted on the latest content only (no history).
+    /// </summary>
+    public const long MaxTotalBlobBytesPerCanvas = 4L * 1024 * 1024;
+
+    /// <summary>Widget writes per minute per agent key. A runaway agent loop is stopped, a human-paced one is not.</summary>
+    public const int MaxWritesPerMinutePerKey = 60;
+
+    /// <summary>Grid width in columns. Positions and sizes are in grid units.</summary>
+    public const int GridColumns = 12;
+
+    /// <summary>Maximum widget height in grid units.</summary>
+    public const int MaxWidgetHeight = 40;
+
+    /// <summary>Maximum Y coordinate accepted for an explicit position.</summary>
+    public const int MaxCoordinate = 10_000;
+
+    /// <summary>Live-event (SSE) subscribers per canvas.</summary>
+    public const int MaxSseSubscribersPerCanvas = 20;
+
+    /// <summary>Live-event (SSE) subscribers per user across canvases.</summary>
+    public const int MaxSseSubscribersPerUser = 50;
+
+    /// <summary>Queued events per subscriber before a slow one is dropped (it resubscribes and re-snapshots).</summary>
+    public const int MaxSseQueueDepth = 256;
+}

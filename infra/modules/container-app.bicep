@@ -501,6 +501,9 @@ resource authConfig 'Microsoft.App/containerApps/authConfigs@2026-01-01' = {
       //                       matches the bare prefix AND its trailing-slash form, and a bare entry here
       //                       matches EXACTLY. Without the wildcard a client posting to /api/agent-mcp/ gets
       //                       the login page — the ADR 0035 failure, exactly.
+      //   • /api/canvas-mcp  — the Canvas MCP surface (ADR 0166): an external agent authenticates with its canvas
+      //     /api/canvas-mcp/*  key in X-Api-Key (its own key namespace, never a stored-agent key), enforced by
+      //                       CanvasMcpKeyGate over the prefix. Both entries for the same reason as /api/agent-mcp.
       //   • /api/local-bridge — the local-bridge WebSocket (ADR 0076): a helper on the user's own machine
       //                       authenticates with its per-server bridge key in X-Api-Key, never an Entra session.
       //                       LocalBridgeEndpoint self-enforces and fails closed. EXACT, not /*: the route has no
@@ -516,6 +519,8 @@ resource authConfig 'Microsoft.App/containerApps/authConfigs@2026-01-01' = {
         '/shared/*'
         '/api/agent-mcp'
         '/api/agent-mcp/*'
+        '/api/canvas-mcp'
+        '/api/canvas-mcp/*'
         '/api/local-bridge'
         '/api/email-in'
         '/legal/*'

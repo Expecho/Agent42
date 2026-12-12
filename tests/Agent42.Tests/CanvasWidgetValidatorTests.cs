@@ -1,0 +1,249 @@
+using Agent42.Agents;
+
+namespace Agent42.Tests;
+
+/// <summary>Canvas widget content validation (AC1): every kind valid and invalid, over-cap REFUSED never truncated.</summary>
+public sealed class CanvasWidgetValidatorTests
+{
+    public static TheoryData<CanvasWidgetKind, string> ValidContent => new()
+    {
+        { CanvasWidgetKind.Markdown, "# Heading\n- item" },
+        { CanvasWidgetKind.Text, "A short note." },
+        { CanvasWidgetKind.Status, "{\"state\":\"ok\",\"label\":\"Build\",\"detail\":\"passed\"}" },
+        { CanvasWidgetKind.Status, "{\"state\":\"unknown\",\"label\":\"x\"}" },
+        { CanvasWidgetKind.Url, "https://example.com/report" },
+        { CanvasWidgetKind.Url, "http://example.com" },
+        { CanvasWidgetKind.Table, "{\"columns\":[\"Name\",\"Count\"],\"rows\":[[\"apples\",3],[\"pears\",null]]}" },
+        { CanvasWidgetKind.Chart, "{\"type\":\"bar\",\"data\":{\"labels\":[\"a\"],\"datasets\":[{\"data\":[1,2,3]}]}}" },
+        { CanvasWidgetKind.Diagram, "flowchart TD\n  A --> B" },
+        { CanvasWidgetKind.Image, "{\"url\":\"https://example.com/p.png\"}" },
+        { CanvasWidgetKind.Image, "{\"blobId\":\"abc12345-def\"}" },
+        { CanvasWidgetKind.Html, "<h1>Hi</h1><script>1+1</script>" },
+    };
+
+    public static TheoryData<CanvasWidgetKind, string> InvalidContent => new()
+    {
+        { CanvasWidgetKind.Markdown, "   " },
+        { CanvasWidgetKind.Text, "" },
+        { CanvasWidgetKind.Html, "" },
+        { CanvasWidgetKind.Diagram, " " },
+        { CanvasWidgetKind.Status, "not json" },
+        { CanvasWidgetKind.Status, "[]" },
+        { CanvasWidgetKind.Status, "{\"state\":\"great\",\"label\":\"x\"}" },
+        { CanvasWidgetKind.Status, "{\"state\":\"ok\"}" },
+        { CanvasWidgetKind.Status, "{\"state\":\"ok\",\"label\":\"x\",\"detail\":5}" },
+        { CanvasWidgetKind.Url, "javascript:alert(1)" },
+        { CanvasWidgetKind.Url, "data:text/html,<script>1</script>" },
+        { CanvasWidgetKind.Url, "file:///etc/passwd" },
+        { CanvasWidgetKind.Url, "ftp://example.com" },
+        { CanvasWidgetKind.Url, "example.com" },
+        { CanvasWidgetKind.Url, "https://user:pw@example.com" },
+        { CanvasWidgetKind.Url, "https://exa mple.com" },
+        { CanvasWidgetKind.Table, "{\"columns\":[],\"rows\":[]}" },
+        { CanvasWidgetKind.Table, "{\"columns\":[\"a\"]}" },
+        { CanvasWidgetKind.Table, "{\"columns\":[\"a\",\"b\"],\"rows\":[[\"1\"]]}" },
+        { CanvasWidgetKind.Table, "{\"columns\":[\"a\"],\"rows\":[[[1]]]}" },
+        { CanvasWidgetKind.Table, "{\"columns\":[\"a\"],\"rows\":[[{\"x\":1}]]}" },
+        { CanvasWidgetKind.Chart, "{\"data\":{}}" },
+        { CanvasWidgetKind.Chart, "{\"type\":\"bar\"}" },
+        { CanvasWidgetKind.Chart, "[1,2]" },
+        { CanvasWidgetKind.Chart, "{\"type\":\"bar\",\"data\":{" },
+        { CanvasWidgetKind.Image, "{\"url\":\"http://example.com/p.png\"}" },
+        { CanvasWidgetKind.Image, "{\"url\":\"data:image/png;base64,AAAA\"}" },
+        { CanvasWidgetKind.Image, "{\"url\":\"javascript:alert(1)\"}" },
+        { CanvasWidgetKind.Image, "{\"url\":\"https://example.com/p.png\",\"blobId\":\"abc12345\"}" },
+        { CanvasWidgetKind.Image, "{}" },
+        { CanvasWidgetKind.Image, "{\"blobId\":\"../etc/passwd\"}" },
+        { CanvasWidgetKind.Image, "https://example.com/p.png" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ValidContent))]
+    public void Valid_Content_Is_Accepted(CanvasWidgetKind kind, string content)
+    {
+        var result = CanvasWidgetValidator.Validate(kind, content);
+
+        Assert.True(result.IsValid, result.Refusal);
+        Assert.Null(result.Refusal);
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidContent))]
+    public void Invalid_Content_Is_Refused_With_A_Message(CanvasWidgetKind kind, string content)
+    {
+        var result = CanvasWidgetValidator.Validate(kind, content);
+
+        Assert.False(result.IsValid);
+        Assert.False(string.IsNullOrWhiteSpace(result.Refusal));
+        Assert.DoesNotContain('\'', result.Refusal!);
+    }
+
+    [Fact]
+    public void Null_Content_Is_Refused()
+        => Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Text, null).IsValid);
+
+    [Fact]
+    public void Every_Kind_Has_A_Validator()
+    {
+        foreach (var kind in CanvasWidgetKinds.All)
+        {
+            var result = CanvasWidgetValidator.Validate(kind, "x");
+            Assert.DoesNotContain("unknown widget kind", result.Refusal ?? "");
+        }
+    }
+
+    [Theory]
+    [InlineData(CanvasWidgetKind.Markdown)]
+    [InlineData(CanvasWidgetKind.Html)]
+    public void Content_Over_The_Byte_Cap_Is_Refused_Not_Truncated(CanvasWidgetKind kind)
+    {
+        var atCap = new string('a', CanvasLimits.MaxContentBytes);
+        var over = atCap + "a";
+
+        Assert.True(CanvasWidgetValidator.Validate(kind, atCap).IsValid);
+        var refused = CanvasWidgetValidator.Validate(kind, over);
+        Assert.False(refused.IsValid);
+        Assert.Contains("never truncated", refused.Refusal);
+    }
+
+    [Fact]
+    public void Byte_Cap_Counts_Utf8_Bytes_Not_Characters()
+    {
+        // 2 bytes per character: half the characters already exceed the cap.
+        var content = new string('é', (CanvasLimits.MaxContentBytes / 2) + 1);
+
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Markdown, content).IsValid);
+    }
+
+    [Fact]
+    public void Text_And_Diagram_Have_Tighter_Caps()
+    {
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Text, new string('a', CanvasLimits.MaxTextBytes)).IsValid);
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Text, new string('a', CanvasLimits.MaxTextBytes + 1)).IsValid);
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Diagram, new string('a', CanvasLimits.MaxDiagramBytes)).IsValid);
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Diagram, new string('a', CanvasLimits.MaxDiagramBytes + 1)).IsValid);
+    }
+
+    [Fact]
+    public void Table_Row_And_Column_Caps_Refuse_Rather_Than_Truncate()
+    {
+        static string Table(int cols, int rows)
+        {
+            var header = string.Join(",", Enumerable.Range(0, cols).Select(i => $"\"c{i}\""));
+            var row = "[" + string.Join(",", Enumerable.Repeat("1", cols)) + "]";
+            return "{\"columns\":[" + header + "],\"rows\":[" + string.Join(",", Enumerable.Repeat(row, rows)) + "]}";
+        }
+
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Table, Table(CanvasLimits.MaxTableColumns, CanvasLimits.MaxTableRows)).IsValid);
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Table, Table(CanvasLimits.MaxTableColumns + 1, 1)).IsValid);
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Table, Table(2, CanvasLimits.MaxTableRows + 1)).IsValid);
+    }
+
+    [Fact]
+    public void Table_Cell_Over_The_Cap_Is_Refused()
+    {
+        var ok = "{\"columns\":[\"a\"],\"rows\":[[\"" + new string('x', CanvasLimits.MaxTableCellChars) + "\"]]}";
+        var over = "{\"columns\":[\"a\"],\"rows\":[[\"" + new string('x', CanvasLimits.MaxTableCellChars + 1) + "\"]]}";
+
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Table, ok).IsValid);
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Table, over).IsValid);
+    }
+
+    [Fact]
+    public void Chart_Point_Cap_Counts_All_Datasets()
+    {
+        static string Chart(int perDataset, int datasets)
+        {
+            var data = "[" + string.Join(",", Enumerable.Repeat("1", perDataset)) + "]";
+            var sets = string.Join(",", Enumerable.Repeat("{\"data\":" + data + "}", datasets));
+            return "{\"type\":\"line\",\"data\":{\"datasets\":[" + sets + "]}}";
+        }
+
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Chart, Chart(2500, 2)).IsValid);
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Chart, Chart(2501, 2)).IsValid);
+    }
+
+    [Fact]
+    public void Chart_Config_Over_The_Char_Cap_Is_Refused()
+    {
+        var huge = "{\"type\":\"bar\",\"data\":{},\"pad\":\"" + new string('a', CanvasLimits.MaxChartChars) + "\"}";
+
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Chart, huge).IsValid);
+    }
+
+    [Fact]
+    public void Deeply_Nested_Json_Is_Refused()
+    {
+        var nested = string.Concat(Enumerable.Repeat("[", 40)) + string.Concat(Enumerable.Repeat("]", 40));
+
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Chart, nested).IsValid);
+    }
+
+    [Fact]
+    public void Url_Over_The_Length_Cap_Is_Refused()
+    {
+        var url = "https://example.com/" + new string('a', CanvasLimits.MaxUrlLength);
+
+        Assert.False(CanvasWidgetValidator.Validate(CanvasWidgetKind.Url, url).IsValid);
+    }
+
+    [Theory]
+    [InlineData("https://example.com/a.png", true)]
+    [InlineData("http://example.com/a.png", false)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("//example.com/a.png", false)]
+    [InlineData(" https://example.com", false)]
+    [InlineData(null, false)]
+    public void IsAllowedUrl_HttpsOnly(string? url, bool expected)
+        => Assert.Equal(expected, CanvasWidgetValidator.IsAllowedUrl(url, httpsOnly: true));
+
+    [Theory]
+    [InlineData("abcdefgh", true)]
+    [InlineData("abc", false)]
+    [InlineData("has space 123", false)]
+    [InlineData("../../x1234567", false)]
+    [InlineData(null, false)]
+    public void IsValidBlobId(string? id, bool expected)
+        => Assert.Equal(expected, CanvasWidgetValidator.IsValidBlobId(id));
+
+    [Theory]
+    [InlineData("Revenue", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData(null, false)]
+    public void Title_Is_Required(string? title, bool expected)
+        => Assert.Equal(expected, CanvasWidgetValidator.ValidateTitle(title).IsValid);
+
+    [Fact]
+    public void Title_Over_The_Cap_Is_Refused()
+    {
+        Assert.True(CanvasWidgetValidator.ValidateTitle(new string('a', CanvasLimits.MaxTitleLength)).IsValid);
+        Assert.False(CanvasWidgetValidator.ValidateTitle(new string('a', CanvasLimits.MaxTitleLength + 1)).IsValid);
+    }
+
+    [Theory]
+    [InlineData("markdown", true, CanvasWidgetKind.Markdown)]
+    [InlineData(" HTML ", true, CanvasWidgetKind.Html)]
+    [InlineData("Chart", true, CanvasWidgetKind.Chart)]
+    [InlineData("3", false, default(CanvasWidgetKind))]
+    [InlineData("-1", false, default(CanvasWidgetKind))]
+    [InlineData("video", false, default(CanvasWidgetKind))]
+    [InlineData("", false, default(CanvasWidgetKind))]
+    [InlineData(null, false, default(CanvasWidgetKind))]
+    public void Kind_Parse(string? value, bool ok, CanvasWidgetKind expected)
+    {
+        Assert.Equal(ok, CanvasWidgetKinds.TryParse(value, out var kind));
+        Assert.Equal(expected, kind);
+    }
+
+    [Fact]
+    public void Tool_Descriptions_Carry_An_Example_For_Every_Kind()
+    {
+        foreach (var kind in CanvasWidgetKinds.All)
+        {
+            Assert.Contains(CanvasWidgetKinds.Name(kind) + ": ", CanvasToolDescriptions.CanvasAddWidget);
+        }
+
+        Assert.Contains("never from an argument", CanvasToolDescriptions.CanvasAddWidget);
+    }
+}

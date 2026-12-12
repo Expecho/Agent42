@@ -106,6 +106,16 @@ resource agentFleetContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   }
 }
 
+// Canvas widget content (plan-canvas S3): one blob per widget write under `{user}/{canvas}/{widget}/{rev}`. A fixed
+// literal, like `agent-fleet`: AzureCanvasBlobs must use the same name.
+resource canvasContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'canvas'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 // The resumable chat turn's replay log (ADR 0153): one append blob and two small JSON blobs per running turn, under
 // `{user}/{conversation}/`. Retention is the app's own ChatTurnSweeper (any provider, incognito memory too), so this
 // container carries no lifecycle rule. A fixed literal, like `agent-fleet`: AzureChatTurnBlobs.ContainerName must match

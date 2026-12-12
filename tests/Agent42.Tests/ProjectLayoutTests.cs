@@ -94,7 +94,7 @@ public sealed class ProjectLayoutTests
         {
             "Agent42.Agents",
             [
-                "Artifacts", "Attachments", "BackgroundRuns", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
+                "Artifacts", "Attachments", "BackgroundRuns", "Canvas", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
                 "Location", "MailWatch", "Mcp", "Memory", "Models", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
                 "Sharing", "Skills", "Speech", "StoredAgents", "Telemetry", "Tools", "UserSkills", "Users", "Web", "Webhooks",
             ]
@@ -102,7 +102,7 @@ public sealed class ProjectLayoutTests
         {
             "Agent42.Backend",
             [
-                "Access", "Api", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
+                "Access", "Api", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "Canvas", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
                 "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Mcp", "Memory", "Models", "Orleans", "Properties", "Push",
                 "Search", "SharedState", "Sharing", "Speech", "Storage", "StoredAgents", "Telemetry", "Tools", "UserSkills",
                 "Users", "Web", "Webhooks", "wwwroot",
@@ -199,6 +199,7 @@ public sealed class ProjectLayoutTests
         { "ChatGateway/AgentApi.ChatGateway.cs", "MapChatGatewayEndpoints" },
         { "ChatGateway/AgentApi.ChatGatewaySignal.cs", "MapChatGatewaySignalEndpoints" },
         { "BackgroundRuns/AgentApi.BackgroundRuns.cs", "MapBackgroundRunEndpoints" },
+        { "Canvas/AgentApi.Canvas.cs", "MapCanvasEndpoints" },
     };
 
     // The theory above lists exactly the parts reflection finds, so it cannot fall behind again (it once missed four).
@@ -581,7 +582,7 @@ public sealed class ProjectLayoutTests
         foreach (var later in new[]
                  {
                      "app.Use(UserTelemetryMiddleware.InvokeAsync)", "app.UseOwnerGate()", "app.UseAgentMcpKeyGate()",
-                     "app.UseLocalBridge()", "app.UseDefaultFiles()", "app.UseStaticFiles()", "app.MapAgentApi()",
+                     "app.UseCanvasMcpKeyGate()", "app.UseLocalBridge()", "app.UseDefaultFiles()", "app.UseStaticFiles()", "app.MapAgentApi()",
                  })
         {
             Assert.True(At(later) > gate, $"{later} runs before the entra gate, so it is reachable unauthenticated or reads a forged principal.");
@@ -707,7 +708,9 @@ public sealed class ProjectLayoutTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal<string>(["AgentMcpServerRegistration.cs"], callSites!);
+        // One MCP server, one MapMcp per prefix (plan-canvas S0/S6): the agent surface and the canvas surface, each in its own
+        // registration file next to its gate.
+        Assert.Equal<string>(["AgentMcpServerRegistration.cs", "CanvasMcpServerRegistration.cs"], callSites!);
     }
 
     /// <summary>
@@ -738,6 +741,33 @@ public sealed class ProjectLayoutTests
         {
             var index = program.IndexOf(later, StringComparison.Ordinal);
             Assert.True(index > gate, $"{later} runs before the MCP key gate in {relativePath}.");
+        }
+    }
+
+    /// <summary>
+    /// AC9/AC22 (plan-canvas S6): the Canvas MCP surface gets the same guard as the agent one. Both hosts install the canvas key
+    /// gate above the static-file middleware, and the single MCP server registration still happens through
+    /// <c>AddAgentMcpServer()</c> (a second <c>AddMcpServer()</c> would leak every tool onto every prefix).
+    /// </summary>
+    [Theory]
+    [InlineData("src/Agent42.Backend/Program.cs")]
+    [InlineData("tools/Agent42.DevHost/Program.cs")]
+    public void Hosts_GateTheCanvasMcpSurfaceBeforeServingIt(string relativePath)
+    {
+        var program = StrippedSource(
+            Path.Combine(RepoRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar)));
+
+        var gate = program.IndexOf("app.UseCanvasMcpKeyGate()", StringComparison.Ordinal);
+        Assert.True(gate >= 0,
+            $"{relativePath} no longer installs the canvas key gate — /api/canvas-mcp is on excludedPaths, so the surface would be anonymously reachable.");
+
+        Assert.Contains("AddAgentMcpServer()", program, StringComparison.Ordinal);
+        Assert.DoesNotContain("AddMcpServer(", program, StringComparison.Ordinal);
+
+        foreach (var later in new[] { "app.UseDefaultFiles()", "app.UseStaticFiles()", "app.MapCanvasMcpServer()" })
+        {
+            var index = program.IndexOf(later, StringComparison.Ordinal);
+            Assert.True(index > gate, $"{later} runs before the canvas MCP key gate in {relativePath}.");
         }
     }
 

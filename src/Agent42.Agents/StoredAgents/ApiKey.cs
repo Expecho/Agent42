@@ -21,14 +21,24 @@ public static class ApiKey
     // part of the hashed material — it is just the leading bytes of the string that gets hashed.
     private const string Prefix = "sk_agent_";
 
+    /// <summary>The prefix of a canvas agent's key (the Canvas feature's own credential namespace).</summary>
+    public const string CanvasPrefix = "sk_canvas_";
+
     /// <summary>
     /// Mints a fresh key: a cryptographically-random 256-bit secret behind the <c>sk_agent_</c>
     /// prefix, paired with its hash. The raw key is returned exactly once (never persisted); only
     /// the hash is stored.
     /// </summary>
-    public static (string Raw, string Hash) Generate()
+    public static (string Raw, string Hash) Generate() => Generate(Prefix);
+
+    /// <summary>
+    /// Mints a key behind a caller-chosen prefix (e.g. <see cref="CanvasPrefix"/>). The prefix is hashed with the
+    /// secret, so a key of one namespace can never equal a key of another.
+    /// </summary>
+    public static (string Raw, string Hash) Generate(string prefix)
     {
-        var raw = Prefix + Base64Url(RandomNumberGenerator.GetBytes(32));
+        ArgumentException.ThrowIfNullOrEmpty(prefix);
+        var raw = prefix + Base64Url(RandomNumberGenerator.GetBytes(32));
         return (raw, Hash(raw));
     }
 

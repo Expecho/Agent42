@@ -24,7 +24,8 @@ namespace Agent42.Backend;
 public static class AgentMcpServerRegistration
 {
     /// <summary>
-    /// Registers the MCP server, its HTTP transport and the single tool type.
+    /// Registers THE MCP server (one for the whole Backend, plan-canvas S0), its HTTP transport, the agent tool type and the
+    /// canvas tool type; <see cref="McpSurfaceScope"/> lists each only under its own prefix.
     ///
     /// <para><c>WithHttpTransport()</c> is <b>mandatory</b>, not decoration: measured on
     /// <c>ModelContextProtocol.AspNetCore</c> 2.2.0, <c>AddMcpServer()</c> alone makes <c>MapMcp</c> throw
@@ -40,7 +41,12 @@ public static class AgentMcpServerRegistration
     public static void AddAgentMcpServer(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
-        services.AddMcpServer().WithHttpTransport().WithTools<AgentMcpTools>();
+        // ONE server for both prefixes (plan-canvas S0: a second AddMcpServer leaks every tool onto every prefix). Both
+        // tool types are registered and McpSurfaceScope narrows the listing per request path, failing closed.
+        services.AddMcpServer()
+            .WithHttpTransport(o => o.ConfigureSessionOptions = McpSurfaceScope.NarrowAsync)
+            .WithTools<AgentMcpTools>()
+            .WithTools<CanvasMcpTools>();
     }
 
     /// <summary>

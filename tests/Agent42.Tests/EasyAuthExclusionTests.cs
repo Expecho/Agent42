@@ -203,6 +203,9 @@ public sealed class EasyAuthExclusionTests
     [Theory]
     [InlineData("/api/agent-mcp")]
     [InlineData("/api/agent-mcp/")]
+    // plan-canvas S6: the Canvas MCP surface is the same shape and needs both entries for the same reason.
+    [InlineData("/api/canvas-mcp")]
+    [InlineData("/api/canvas-mcp/")]
     public void Exclusions_CoverTheAgentMcpSurface(string path)
         => Assert.True(IsExcluded(ExcludedPaths(), path), Because(path, ExcludedPaths()));
 
@@ -256,6 +259,8 @@ public sealed class EasyAuthExclusionTests
     // ADR 0070: the wildcard prefix keeps its trailing slash, so it cannot bleed onto a neighbouring stem.
     [InlineData("/api/agent-mcpzzz")]
     [InlineData("/api/agent-mcp-admin")]
+    [InlineData("/api/canvas-mcpzzz")]
+    [InlineData("/canvas/")]
     [InlineData("/api/local-bridgezzz")]
     [InlineData("/api/email-inzzz")]
     [InlineData("/legalzzz")]

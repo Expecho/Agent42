@@ -1,0 +1,197 @@
+using System.ComponentModel;
+using System.Text.Json;
+using Agent42.Agents;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Agent42.Backend;
+
+/// <summary>
+/// The tool surface of <c>/api/canvas-mcp</c> (plan-canvas S6). Thin by design: every rule lives in <see cref="CanvasService"/> and
+/// the credential in <see cref="CanvasMcpKeyGate"/>. The descriptions are the shared <see cref="CanvasToolDescriptions"/> constants
+/// (the contract the calling model reads, rule 11).
+///
+/// <para><b>The author is the key's agent, never an argument</b>: every method builds its <see cref="CanvasAuthor"/> from the caller
+/// the gate published, so no parameter can name one. Refusals come back in band as <c>IsError</c> results carrying the service's
+/// message, which is identical for an unknown canvas and one the agent may not see.</para>
+///
+/// <para><b>Dependencies are resolved lazily from the request's services</b> (not as method parameters): this type is registered by
+/// <c>AddAgentMcpServer</c> in every host that serves the agent MCP, including test hosts with no <see cref="CanvasService"/>, and a
+/// service parameter the container cannot see would be read as a tool argument. It is only ever listed on
+/// <see cref="CanvasMcpLimits.RoutePrefix"/> (see <see cref="McpSurfaceScope"/>).</para>
+/// </summary>
+[McpServerToolType]
+public sealed class CanvasMcpTools
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    [McpServerTool(Name = CanvasToolDescriptions.ListName)]
+    [Description(CanvasToolDescriptions.CanvasList)]
+    public static async Task<CallToolResult> ListAsync(IHttpContextAccessor http)
+    {
+        var (caller, service) = Resolve(http);
+        var result = await service.ListCanvasesAsync(caller.UserId, caller.Author);
+        return result.Ok
+            ? Reply(new { canvases = result.Data!.Select(c => new { canvasId = c.Id, title = c.Title, url = CanvasUrl(http, c.Id) }) })
+            : Refuse(result.Message);
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.GetName)]
+    [Description(CanvasToolDescriptions.CanvasGet)]
+    public static async Task<CallToolResult> GetAsync(
+        IHttpContextAccessor http,
+        [Description("The canvasId from canvas_list or canvas_create.")] string canvasId)
+    {
+        var (caller, service) = Resolve(http);
+        var result = await service.GetCanvasAsync(caller.UserId, caller.Author, canvasId);
+        if (!result.Ok)
+        {
+            return Refuse(result.Message);
+        }
+
+        var snapshot = result.Data!;
+        var widgets = new List<object>();
+        foreach (var widget in snapshot.Widgets)
+        {
+            var content = await service.ReadWidgetContentAsync(caller.UserId, caller.Author, canvasId, widget.Id);
+            widgets.Add(WidgetView(widget, content.Ok ? content.Data!.Content : null));
+        }
+
+        return Reply(new { canvasId, title = snapshot.Title, rev = snapshot.Rev, url = CanvasUrl(http, canvasId), widgets });
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.CreateName)]
+    [Description(CanvasToolDescriptions.CanvasCreate)]
+    public static async Task<CallToolResult> CreateAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas title, at most 100 characters.")] string title)
+    {
+        var (caller, service) = Resolve(http);
+        var result = await service.CreateCanvasAsync(caller.UserId, caller.Author, title);
+        return result.Ok
+            ? Reply(new { canvasId = result.Data!.Id, title = result.Data.Title, url = CanvasUrl(http, result.Data.Id) })
+            : Refuse(result.Message);
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.AddWidgetName)]
+    [Description(CanvasToolDescriptions.CanvasAddWidget)]
+    public static async Task<CallToolResult> AddWidgetAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas to add the widget to.")] string canvasId,
+        [Description("markdown, text, status, url, table, chart, diagram, image or html.")] string kind,
+        [Description("The widget title, at most 100 characters.")] string title,
+        [Description("The widget content: a string whose shape depends on kind (see the tool description).")] string content,
+        [Description("Optional column (0-11). Omit x and y to auto-place.")] int? x = null,
+        [Description("Optional row. Omit x and y to auto-place.")] int? y = null,
+        [Description("Optional width in grid columns.")] int? w = null,
+        [Description("Optional height in grid rows.")] int? h = null)
+    {
+        var (caller, service) = Resolve(http);
+        var result = await service.AddWidgetAsync(
+            caller.UserId, caller.Author, canvasId, kind, title, content, Placement(x, y, w, h));
+        return Written(http, canvasId, result);
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.UpdateWidgetName)]
+    [Description(CanvasToolDescriptions.CanvasUpdateWidget)]
+    public static async Task<CallToolResult> UpdateWidgetAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas the widget is on.")] string canvasId,
+        [Description("The widgetId to change.")] string widgetId,
+        [Description("The complete new content, same shape as canvas_add_widget. Omit to keep the content.")] string? content = null,
+        [Description("A new title. Omit to keep it.")] string? title = null,
+        [Description("The widget revision you read. If the widget changed since, the call is refused.")] int? expectedRev = null,
+        [Description("Optional new column.")] int? x = null,
+        [Description("Optional new row.")] int? y = null,
+        [Description("Optional new width.")] int? w = null,
+        [Description("Optional new height.")] int? h = null)
+    {
+        var (caller, service) = Resolve(http);
+        var placement = Placement(x, y, w, h);
+        CanvasResult<CanvasChange>? result = null;
+
+        if (content is not null || title is not null || placement is null)
+        {
+            result = await service.UpdateWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, title, content, expectedRev);
+            if (!result.Ok)
+            {
+                return Refuse(result.Message);
+            }
+        }
+
+        if (placement is not null)
+        {
+            result = await service.MoveWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, placement);
+        }
+
+        return Written(http, canvasId, result!);
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.RemoveWidgetName)]
+    [Description(CanvasToolDescriptions.CanvasRemoveWidget)]
+    public static async Task<CallToolResult> RemoveWidgetAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas the widget is on.")] string canvasId,
+        [Description("The widgetId to remove.")] string widgetId)
+    {
+        var (caller, service) = Resolve(http);
+        var result = await service.RemoveWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId);
+        return result.Ok
+            ? Reply(new { widgetId, removed = true, canvasRev = result.Data!.Rev, url = CanvasUrl(http, canvasId) })
+            : Refuse(result.Message);
+    }
+
+    /// <summary>The caller the gate resolved and the service. A missing caller is a wiring fault (defence in depth), not a refusal.</summary>
+    private static (CanvasMcpCaller Caller, CanvasService Service) Resolve(IHttpContextAccessor http)
+    {
+        if (http.HttpContext is not { } context || context.Items[CanvasMcpKeyGate.CallerItemKey] is not CanvasMcpCaller caller)
+        {
+            // Unreachable while the gate is installed; a host that mapped the surface and forgot the middleware must not serve it.
+            throw new ModelContextProtocol.McpException(CanvasMcpKeyGate.RejectionBody);
+        }
+
+        return (caller, context.RequestServices.GetRequiredService<CanvasService>());
+    }
+
+    private static CanvasPlacement? Placement(int? x, int? y, int? w, int? h)
+        => x is null && y is null && w is null && h is null ? null : new CanvasPlacement { X = x, Y = y, W = w, H = h };
+
+    private static CallToolResult Written(IHttpContextAccessor http, string canvasId, CanvasResult<CanvasChange> result)
+        => result.Ok
+            ? Reply(new
+            {
+                widgetId = result.Data!.Widget?.Id,
+                rev = result.Data.Widget?.Rev,
+                canvasRev = result.Data.Rev,
+                canvasId,
+                url = CanvasUrl(http, canvasId),
+            })
+            : Refuse(result.Message);
+
+    private static object WidgetView(CanvasWidgetRecord widget, string? content) => new
+    {
+        widgetId = widget.Id,
+        kind = widget.Kind,
+        title = widget.Title,
+        author = new { id = widget.AuthorId, name = widget.AuthorName, kind = widget.AuthorKind },
+        x = widget.X,
+        y = widget.Y,
+        w = widget.W,
+        h = widget.H,
+        rev = widget.Rev,
+        content,
+    };
+
+    /// <summary>The owner page for a canvas, from the request's (forwarded) scheme and host.</summary>
+    private static string CanvasUrl(IHttpContextAccessor http, string canvasId)
+    {
+        var request = http.HttpContext!.Request;
+        return $"{request.Scheme}://{request.Host}/canvas/?canvas={Uri.EscapeDataString(canvasId)}";
+    }
+
+    private static CallToolResult Reply(object value)
+        => new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, Json) }], IsError = false };
+
+    private static CallToolResult Refuse(string message)
+        => new() { Content = [new TextContentBlock { Text = message }], IsError = true };
+}

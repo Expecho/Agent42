@@ -1,0 +1,44 @@
+using System.Diagnostics.Metrics;
+
+namespace Agent42.Backend;
+
+/// <summary>
+/// The canvas's metrics (AC23, ADR 0009/0010): on the app's own meter so the existing OpenTelemetry setup exports them.
+/// They feed the plan's go/no-go on whether the limits are right, so every refusal that a limit causes is counted.
+/// </summary>
+public static class CanvasMetrics
+{
+    /// <summary>Values of the <c>cap</c> tag on <see cref="CapRefused"/>.</summary>
+    public static class Caps
+    {
+        public const string Canvases = "canvases";
+        public const string Widgets = "widgets";
+        public const string Bytes = "bytes";
+        public const string SseCanvas = "sse-canvas";
+        public const string SseUser = "sse-user";
+    }
+
+    public const string RateLimitedName = "canvas.writes.rate_limited";
+    public const string CapRefusedName = "canvas.cap.refused";
+    public const string SharePollName = "canvas.share.polls";
+
+    private static readonly Meter Meter = new(LiveTelemetryCaptureExtensions.OtelSourceName);
+
+    private static readonly Counter<long> RateLimited =
+        Meter.CreateCounter<long>(RateLimitedName, unit: "{write}", description: "Canvas writes refused by the per-author write rate limit.");
+
+    private static readonly Counter<long> CapRefused =
+        Meter.CreateCounter<long>(CapRefusedName, unit: "{refusal}", description: "Canvas operations refused because a cap was reached, tagged by cap.");
+
+    private static readonly Counter<long> SharePolls =
+        Meter.CreateCounter<long>(SharePollName, unit: "{poll}", description: "Polls of a shared canvas snapshot.");
+
+    /// <summary>One write refused by the limiter.</summary>
+    public static void WriteRateLimited() => RateLimited.Add(1);
+
+    /// <summary>One operation refused by <paramref name="cap"/> (one of <see cref="Caps"/>).</summary>
+    public static void CapReached(string cap) => CapRefused.Add(1, new KeyValuePair<string, object?>("cap", cap));
+
+    /// <summary>One poll of a shared canvas (called by the public share route).</summary>
+    public static void SharePoll() => SharePolls.Add(1);
+}

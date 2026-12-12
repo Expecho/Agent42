@@ -36,6 +36,8 @@ public sealed class EntraAuthTests : IDisposable
         File.WriteAllText(Path.Combine(_wwwroot, "sw.js"), "//sw");
         File.WriteAllText(Path.Combine(_wwwroot, "logs.html"), "<html/>");
         File.WriteAllText(Path.Combine(_wwwroot, "shared", "index.html"), "<html/>");
+        Directory.CreateDirectory(Path.Combine(_wwwroot, "canvas"));
+        File.WriteAllText(Path.Combine(_wwwroot, "canvas", "index.html"), "<html/>");
 
         var settings = EntraAuthSettings.Read(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -77,6 +79,7 @@ public sealed class EntraAuthTests : IDisposable
         app.MapPost("/api/write", (HttpContext http) => http.GetUserId());
         app.MapGet("/api/share/{**rest}", (HttpContext http) => http.GetUserId());
         app.MapGet("/api/agent-run", (HttpContext http) => http.GetUserId());
+        app.MapPost("/api/canvas-mcp", (HttpContext http) => http.GetUserId());
 
         await app.StartAsync();
         var client = app.GetTestClient();
@@ -195,6 +198,24 @@ public sealed class EntraAuthTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
         Assert.Equal("local-dev", await share.Content.ReadAsStringAsync());
         Assert.Equal("local-dev", await run.Content.ReadAsStringAsync());
+    }
+
+    // AC22 (plan-canvas): the owner page /canvas/ needs a sign-in, the Canvas MCP surface does not (its key gate is its own
+    // middleware, and the public list is the shared PublicPaths one).
+    [Fact]
+    public async Task Canvas_PageIsGated_AndTheCanvasMcpPrefixIsPublic()
+    {
+        var (app, client) = await BuildAsync();
+        await using var _ = app;
+
+        var page = await client.SendAsync(Req(HttpMethod.Get, "/canvas/", accept: "text/html"));
+        var mcp = await client.SendAsync(Req(HttpMethod.Post, "/api/canvas-mcp"));
+        var mcpSlash = await client.SendAsync(Req(HttpMethod.Post, "/api/canvas-mcp/"));
+
+        Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Redirect, mcpSlash.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Unauthorized, mcpSlash.StatusCode);
     }
 
     [Fact]
