@@ -8,7 +8,7 @@ import { cacheGet, cachePut } from "./cache.js";
 import { input, newChatBtn } from "./dom.js";
 import { closeDrawer } from "./drawer.js";
 import { syncMessageActions } from "./editfork.js";
-import { defaultModel, setModel } from "./models.js";
+import { applyDefaultModel, setModel } from "./models.js";
 import { profile } from "./profile.js";
 import { attachToRunningTurn, detachPassive, isPassiveAttach, streaming, voice } from "./send.js";
 import { loadSharedState } from "./sharedstate.js";
@@ -161,7 +161,7 @@ export function startNewConversation() {
   setChatTools(profile.enabledTools ?? allToolKeys());
   // ...and from their default model, so the picker doesn't inherit whatever the last-opened
   // conversation was pinned to. `defaultModel` is the server-RESOLVED default (/api/models).
-  if (defaultModel) setModel(defaultModel);
+  applyDefaultModel();
   clearPendingAttachments();
   unlockPicker();
   // A fresh chat is where incognito can be chosen — off by default, and interactive until first send.

@@ -27,8 +27,7 @@ export async function loadModels({ pin = true } = {}) {
     const kept = modelSelect.value;
     fillModelOptions(modelSelect, { auto: true });
     // Auto as the default (ADR 0139): the server sets autoDefault only while the router still exists, so this can't pin a stale Auto.
-    if (pin && modelsData.autoDefault && modelsData.auto) setModel(AUTO_MODEL);
-    else if (pin && defaultModel) setModel(defaultModel);
+    if (pin && applyDefaultModel()) { /* default applied */ }
     else if (kept) setModel(kept);
     modelSelect.disabled = modelSelect.options.length === 0;
     applyModelAvailability();
@@ -38,6 +37,15 @@ export async function loadModels({ pin = true } = {}) {
     syncTranscriptionModelSelect();
     syncGitHubReconnect(); // GitHub rejected the Copilot token (`gitHubReconnect`): the provider row says to sign in again
   } catch { /* leave the picker disabled; chat still uses the server's default model */ }
+}
+
+// Points the composer picker at the user's default: Auto when it is the default (ADR 0139), else the resolved model.
+// Returns false when there is no default to apply. Shared by the initial load and by "new chat".
+export function applyDefaultModel() {
+  if (modelsData.autoDefault && modelsData.auto) setModel(AUTO_MODEL);
+  else if (defaultModel) setModel(defaultModel);
+  else return false;
+  return true;
 }
 
 // Gates the composer on whether ANY chat provider is configured (ADR 0019). With none, /api/models is
