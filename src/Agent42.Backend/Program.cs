@@ -162,6 +162,10 @@ builder.Services.AddCopilotAgents(builder.Configuration);
 // See FleetRegistration, and ADR 0097 for the Copilot fleet agents' trust boundary.
 builder.Services.AddAgentFleet(builder.Configuration);
 
+// Canvas widget content (plan-canvas S3): the canvas Blob container, or the file adapter AddFileStores registered first.
+builder.Services.AddCanvasBlobs();
+builder.Services.AddCanvasService();
+
 // The resumable chat turn (ADR 0153): a turn is pumped in the Backend and its replay log kept in the chat-turns Blob
 // container (files when self-hosting), so a dead socket, an F5 or a second device can rejoin a turn in flight.
 builder.Services.AddChatTurns(builder.Configuration);
@@ -314,6 +318,9 @@ app.UseOwnerGate();
 // UseStaticFiles, so it cannot be bypassed by a file later dropped under that path in wwwroot.
 app.UseAgentMcpKeyGate();
 
+// The Canvas MCP surface (plan-canvas S6): same rule, its own key namespace. /api/canvas-mcp is on excludedPaths too.
+app.UseCanvasMcpKeyGate();
+
 // The local-bridge socket (ADR 0076). Also on excludedPaths, so its endpoint self-enforces the bridge key.
 // Only its UseWebSockets half is order-sensitive (the route is an endpoint); it sits here so every public,
 // self-enforcing surface is wired in one place.
@@ -334,5 +341,6 @@ app.UseSharedViewerPreview(); // /shared/{title-slug}/ for link previews; after 
 app.MapAgentApi();
 app.MapOrleansDashboardUi();
 app.MapAgentMcpServer();
+app.MapCanvasMcpServer();
 
 await app.RunAsync();

@@ -1,0 +1,69 @@
+---
+id: 0166
+date: 2026-12-12
+status: accepted
+tags: [canvas, mcp, api-keys, public-endpoint, blob, grains, sse, single-replica, egress]
+supersedes: []
+extends: [0022, 0070, 0102]
+amends: []
+---
+
+# A user-owned Canvas that external agents write to over a keyed MCP endpoint
+
+## Context
+Chat artifacts (ADR 0084) and the fleet canvas (ADR 0102) belong to one conversation or one task. An agent that does **not**
+run inside Agent 42 (Claude Code, Copilot, a script) has nowhere to put a chart, table or status where the user looks. Decided
+with the user on 2026-12-12 (plan `plan-canvas.md`, D1-D9). This ADR covers the backend and MCP surface (MR-A); the owner
+page, html/image widgets and the share link are recorded as amendments to it when they land.
+
+## Decision
+**A user owns named canvases and named canvas agents. Each canvas agent has one API key and an access list of canvases; it
+adds widgets over MCP at `/api/canvas-mcp`. Every widget records its author, taken from the key and never from an argument.**
+
+1. **Credentials.** `sk_canvas_…` keys (`ApiKey.Generate(prefix)`), SHA-256 hash only persisted, raw key shown once. Own
+   directory grain type `CanvasKeyDirectoryGrain` (hash → `{UserId, AgentId}`) so a stored-agent key never resolves here and
+   vice versa (gotchas: one directory grain per credential namespace). Mint/regenerate/delete keep the ADR 0022 order
+   (regenerate deregisters the OLD hash first; delete writes the registry first). Header `X-Api-Key`.
+2. **One MCP server, two surfaces.** Measured on `ModelContextProtocol.AspNetCore` 2.4.1: a second `AddMcpServer()` silently
+   leaks every tool onto every `MapMcp` prefix. `AddAgentMcpServer()` stays the only `AddMcpServer()` call; the tool
+   collection is narrowed per request by an explicit three-way name-set decision (`McpSurfaceScope`: canvas path → the six
+   canvas tools, agent path → `ask_agent`, anything else → none, never fail-open). `CanvasMcpTools` resolves `CanvasService`
+   lazily from the request because a service-typed parameter missing from a host's container would be read as a tool argument.
+   Two `MapMcp(` call sites exist, pinned by name in `ProjectLayoutTests`.
+3. **Public endpoint, self-enforced.** `/api/canvas-mcp` and `/api/canvas-mcp/*` are in Bicep `excludedPaths` and
+   `PublicPaths` (equality pinned). `CanvasMcpKeyGate` runs above static files, answers one uniform 401, resolves the owner
+   from the directory (never `GetUserId()`), and an agent without access to a canvas gets the same "Canvas not found." as for an
+   unknown id.
+4. **Storage.** Metadata (widget records, positions, rev) in `CanvasGrain` on the shared `agent-state` provider (no new Cosmos
+   container); widget content in Blob container `canvas` (`ICanvasBlobs`; Azure, local file and in-memory adapters). Content is
+   under a unique key per write (`{user}/{canvas}/{widget}/{rev}`): blob put → grain commit → publish → delete the superseded
+   blob. A failed put or grain write leaves the previous content served; a stray blob is a tolerated orphan, removed with the
+   canvas (delete by prefix). Grains never touch Blob; they return `OrphanedBlobKeys`.
+5. **One writer.** `CanvasService` is the only writer; every write takes a `CanvasAuthor(Id, Name, Kind = Agent|Owner|Chat)`.
+   D9: an agent changes only its own widgets; the owner and a chat author change any. Writes are serialised per canvas by an
+   in-process lock, which keeps publish order equal to rev order and prevents `{widget}/{rev}` blob-key collisions.
+6. **Live view.** `CanvasEventHub` fans out in-process (subscribe first, then snapshot; deltas carry `Rev`, the client drops
+   `<= snapshot.Rev`; a full bounded queue detaches the subscriber and yields a `resnapshot`). Owner SSE events: `snapshot`,
+   `widget-added|updated|moved|removed`, `canvas-renamed`, `canvas-deleted`, `resnapshot`; 15 s keep-alive. Viewer cap refusal is
+   429, a data-cap refusal 409.
+7. **Limits** (`CanvasLimits`, each with its rationale in the doc comment): 50 canvases/user, 20 agents/user, 100 widgets/canvas,
+   64 KB content (8 KB text, 20 KB diagram), 1 MB image, 4 MB blobs/canvas, 60 agent writes/min/key. All sized so the index,
+   registry and canvas grain stay far under the 2 MB item limit. Over-cap content is refused, never truncated. Owner writes are
+   exempt from the rate limit so dragging is never throttled.
+8. **Wire shapes.** status `{"state","label","detail?"}`; table `{"columns","rows"}`; chart a plain-JSON Chart.js config;
+   image `{"url"}` xor `{"blobId"}` (blob upload arrives with MR-C); url/markdown/text/html/diagram are plain strings.
+
+## Alternatives considered
+- Second `AddMcpServer()` for the canvas prefix: leaks tools, rejected by measurement (spike S0).
+- Reuse the stored-agent key and directory: crosses credential namespaces; a canvas key must not run agents.
+- Whole canvas in one Cosmos item: 100 widgets × 64 KB exceeds the 2 MB limit.
+- Author as a tool argument: forgeable; the key is the only trustworthy identity.
+
+## Consequences
+- Rule 12 grows: the per-author write limiter, the SSE hub with its subscriber caps and the per-canvas write locks are
+  in-process and rely on the single replica. During a rollover overlap the grain's `ExpectedRev` and unique blob keys are the
+  cross-replica backstop.
+- Rule 13 (egress): MR-A is inbound only. `<img src=https>` and the html widget's `frame-src https:` are viewer-side third-party
+  loads, recorded when those widgets land.
+- A stray blob after a failed grain write is not swept until the canvas is deleted.
+- Metrics (`canvas.writes.rate_limited`, `canvas.cap.refused`, `canvas.share.polls`) give the data plan 3 needs.

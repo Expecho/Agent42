@@ -30,6 +30,7 @@ runs your Agent42 provides; Preferences → **Configuration** shows what is on, 
 | [Current location](current-location.md) | "Near me" answers |
 | [Scheduled reminders](scheduled-reminders.md) | Ask for a reminder or a recurring task |
 | [Background runs](background-runs.md) | Run one long prompt in its own chat and get the result back here |
+| [Canvas](canvas.md) | A board outside agents write widgets to over MCP |
 | [Skills](skills.md) | Reusable playbooks the agent follows |
 | [Code interpreter](code-interpreter.md) | Run code to calculate and analyse |
 | [Tool selection](tool-selection.md) | Choose which tools an assistant may use |

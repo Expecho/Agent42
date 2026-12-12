@@ -71,6 +71,14 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         // The per-user background-run index (ADR 0165).
         "Agent42.Agents.BackgroundRunRegistryState",
         "Agent42.Agents.BackgroundRunIndexEntry",
+        // The canvas (plan-canvas S2): canvas, per-user index, per-user agent registry, key directory.
+        "Agent42.Agents.CanvasState",
+        "Agent42.Agents.CanvasWidgetRecord",
+        "Agent42.Agents.CanvasIndexState",
+        "Agent42.Agents.CanvasIndexEntry",
+        "Agent42.Agents.CanvasAgentRegistryState",
+        "Agent42.Agents.CanvasAgent",
+        "Agent42.Agents.CanvasKeyDirectoryState",
     ];
 
     // The type name a document is keyed on must keep resolving. Hard-coded literals, deliberately: a
@@ -327,6 +335,88 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
 
         var row = Assert.Single(restored.Runs);
         Assert.Equal(("r1", "o", "t", BackgroundRunStatus.Completed, started, (DateTimeOffset?)started.AddMinutes(1)), (row.RunId, row.OriginConversationId, row.Title, row.Status, row.StartedUtc, row.FinishedUtc));
+    }
+
+    // AC3 (plan-canvas S2): the canvas grain state round-trips on the Cosmos JSON path with its widgets, in order.
+    [Fact]
+    public void CanvasState_RoundTrips_WidgetsInOrder_WithAuthorFields()
+    {
+        var created = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<CanvasState>(Serializer().Serialize(new CanvasState
+        {
+            Title = "Board",
+            Created = created,
+            Rev = 7,
+            Widgets =
+            [
+                new CanvasWidgetRecord
+                {
+                    Id = "w1", Kind = "chart", AuthorId = "a1", AuthorName = "Scout", AuthorKind = nameof(CanvasAuthorKind.Agent),
+                    Title = "t", X = 1, Y = 2, W = 4, H = 3, Z = 5, Rev = 2, ContentBlobKey = "u/c/w1/2", ContentBytes = 321,
+                },
+                new CanvasWidgetRecord { Id = "w2", Kind = "text", AuthorId = "o", AuthorName = "Me", AuthorKind = nameof(CanvasAuthorKind.Owner), Rev = 1 },
+            ],
+        }));
+
+        Assert.Equal(("Board", created, 7), (restored.Title, restored.Created, restored.Rev));
+        Assert.Equal(["w1", "w2"], restored.Widgets.Select(w => w.Id));
+        var w1 = restored.Widgets[0];
+        Assert.Equal(("chart", 1, 2, 4, 3, 5, 2, "u/c/w1/2", 321), (w1.Kind, w1.X, w1.Y, w1.W, w1.H, w1.Z, w1.Rev, w1.ContentBlobKey, w1.ContentBytes));
+        Assert.Equal(new CanvasAuthor("a1", "Scout", CanvasAuthorKind.Agent), w1.Author);
+        Assert.Equal(CanvasAuthorKind.Owner, restored.Widgets[1].Author.Kind);
+
+        // An empty canvas keeps non-null lists (Cosmos omits defaults).
+        var empty = Serializer().Deserialize<CanvasState>(Serializer().Serialize(new CanvasState()));
+        Assert.NotNull(empty.Widgets);
+        Assert.Equal(default, empty.Created);
+    }
+
+    [Fact]
+    public void CanvasIndex_RoundTrips_AndAnEmptyIndexKeepsAList()
+    {
+        var created = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState
+        {
+            Canvases = [new CanvasIndexEntry { Id = "c1", Title = "One", Created = created }],
+        }));
+
+        var row = Assert.Single(restored.Canvases);
+        Assert.Equal(("c1", "One", created), (row.Id, row.Title, row.Created));
+        Assert.NotNull(Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState())).Canvases);
+    }
+
+    // AC3: no default-true bool, so the two flags survive Cosmos omitting defaults: false stays false, true stays true.
+    [Fact]
+    public void CanvasAgentRegistry_RoundTrips_AccessFlagsAndIds()
+    {
+        var created = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<CanvasAgentRegistryState>(Serializer().Serialize(new CanvasAgentRegistryState
+        {
+            Agents =
+            [
+                new CanvasAgent { Id = "a1", Name = "All", KeyHash = "h1", AllCanvases = true, CanCreate = true, Created = created },
+                new CanvasAgent { Id = "a2", Name = "Some", KeyHash = "h2", CanvasIds = ["c1", "c2"], Created = created },
+            ],
+        }));
+
+        var (all, some) = (restored.Agents[0], restored.Agents[1]);
+        Assert.Equal(("a1", "All", "h1", true, true, created), (all.Id, all.Name, all.KeyHash, all.AllCanvases, all.CanCreate, all.Created));
+        Assert.Empty(all.CanvasIds);
+        Assert.False(some.AllCanvases);
+        Assert.False(some.CanCreate);
+        Assert.Equal(["c1", "c2"], some.CanvasIds);
+        Assert.NotNull(Serializer().Deserialize<CanvasAgentRegistryState>(Serializer().Serialize(new CanvasAgentRegistryState())).Agents);
+    }
+
+    [Fact]
+    public void CanvasKeyDirectory_RoundTrips_AndAnEmptyOneStaysNull()
+    {
+        var restored = Serializer().Deserialize<CanvasKeyDirectoryState>(Serializer().Serialize(new CanvasKeyDirectoryState { UserId = "u", AgentId = "a" }));
+        Assert.Equal(("u", "a"), (restored.UserId, restored.AgentId));
+
+        var empty = Serializer().Deserialize<CanvasKeyDirectoryState>(Serializer().Serialize(new CanvasKeyDirectoryState()));
+        Assert.Null(empty.UserId);
+        Assert.Null(empty.AgentId);
     }
 
     [Fact]

@@ -18,6 +18,8 @@ public static class PublicPaths
         "/shared/*",
         "/api/agent-mcp",
         "/api/agent-mcp/*",
+        "/api/canvas-mcp",
+        "/api/canvas-mcp/*",
         "/api/local-bridge",
         "/api/email-in",
         "/legal/*",

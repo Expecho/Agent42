@@ -1,0 +1,323 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Agent42.Agents;
+using Agent42.Backend;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Agent42.Tests;
+
+/// <summary>
+/// A <see cref="SharedApiFixture"/> with the canvas registrations a production host has (the plain fixture has none, which is
+/// why the routes resolve the service optionally). The hub takes a cap of 2 live views per canvas so the cap test is cheap.
+/// </summary>
+public sealed class CanvasApiFixture : SharedApiFixture
+{
+    public CanvasService Canvases => App.Services.GetRequiredService<CanvasService>();
+
+    protected override void Configure(WebApplicationBuilder builder)
+    {
+        builder.Services.AddSingleton<ICanvasBlobs, InMemoryCanvasBlobs>();
+        builder.Services.AddSingleton(new CanvasEventHub(new CanvasEventHubLimits(PerCanvas: 2)));
+        builder.Services.AddCanvasService();
+    }
+}
+
+/// <summary>
+/// The owner API of the Canvas (plan-canvas S7): CRUD, owner scoping, the agent key lifecycle (shown once, regenerate and delete
+/// revoke) and the SSE contract (snapshot, then deltas).
+/// </summary>
+public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTests<CanvasApiFixture>(fixture)
+{
+    private const string IdHeader = "X-MS-CLIENT-PRINCIPAL-ID";
+
+    private HttpClient Client => Fixture.Client;
+
+    private Task<HttpResponseMessage> Send(HttpMethod method, string uri, string user, object? body = null, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead, CancellationToken ct = default)
+    {
+        var request = new HttpRequestMessage(method, uri);
+        request.Headers.Add(IdHeader, user);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        return Client.SendAsync(request, option, ct);
+    }
+
+    private async Task<T> Json<T>(HttpResponseMessage response)
+        => (await response.Content.ReadFromJsonAsync<T>(new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
+
+    private async Task<string> NewCanvas(string user, string title = "Board")
+    {
+        var response = await Send(HttpMethod.Post, "/api/canvases", user, new { title });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await Json<CanvasSummaryResponse>(response)).Id;
+    }
+
+    private async Task<string> AddWidget(string user, string canvasId, CanvasAuthor? author = null)
+    {
+        var added = await Fixture.Canvases.AddWidgetAsync(user, author ?? new CanvasAuthor(user, "Owner", CanvasAuthorKind.Owner), canvasId, "text", "T", "hello");
+        Assert.True(added.Ok, added.Message);
+        return added.Data!.Widget!.Id;
+    }
+
+    private async Task<CanvasAgentSaveResponse> NewAgent(string user, string name = "bot", bool all = true, params string[] canvases)
+    {
+        var response = await Send(HttpMethod.Post, "/api/canvas-agents", user, new { name, allCanvases = all, canvasIds = canvases, canCreate = false });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await Json<CanvasAgentSaveResponse>(response);
+    }
+
+    [Fact]
+    public async Task Canvas_Crud_RoundTrips()
+    {
+        const string User = "canvas-api-crud";
+        var id = await NewCanvas(User, "First");
+
+        var list = await Json<List<CanvasSummaryResponse>>(await Send(HttpMethod.Get, "/api/canvases", User));
+        Assert.Contains(list, c => c.Id == id && c.Title == "First");
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/canvases/{id}", User, new { title = "Renamed" })).StatusCode);
+        var snapshot = await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User));
+        Assert.Equal("Renamed", snapshot.Title);
+        Assert.Empty(snapshot.Widgets);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"/api/canvases/{id}", User)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"/api/canvases/{id}", User)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithoutTitle_Is400()
+    {
+        var response = await Send(HttpMethod.Post, "/api/canvases", "canvas-api-bad", new { title = "" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(string.IsNullOrEmpty((await Json<CanvasErrorResponse>(response)).Error));
+    }
+
+    // AC14: another user's canvas id is a 404 on every route, never a 403 and never the data.
+    [Fact]
+    public async Task AnotherUsersCanvas_Is404_OnEveryRoute()
+    {
+        var id = await NewCanvas("canvas-api-owner-a");
+        var widget = await AddWidget("canvas-api-owner-a", id);
+        const string Other = "canvas-api-owner-b";
+
+        var routes = new (HttpMethod Method, string Uri, object? Body)[]
+        {
+            (HttpMethod.Get, $"/api/canvases/{id}", null),
+            (HttpMethod.Patch, $"/api/canvases/{id}", new { title = "x" }),
+            (HttpMethod.Delete, $"/api/canvases/{id}", null),
+            (HttpMethod.Get, $"/api/canvases/{id}/events", null),
+            (HttpMethod.Get, $"/api/canvases/{id}/widgets/{widget}/content", null),
+            (HttpMethod.Put, $"/api/canvases/{id}/widgets/{widget}/content", new { content = "x" }),
+            (HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", new { x = 1 }),
+            (HttpMethod.Delete, $"/api/canvases/{id}/widgets/{widget}", null),
+        };
+        foreach (var (method, uri, body) in routes)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await Send(method, uri, Other, body)).StatusCode);
+        }
+
+        var theirs = await Json<List<CanvasSummaryResponse>>(await Send(HttpMethod.Get, "/api/canvases", Other));
+        Assert.DoesNotContain(theirs, c => c.Id == id);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"/api/canvases/{id}", "canvas-api-owner-a")).StatusCode);
+    }
+
+    // AC7: the owner may move, retitle, edit and delete a widget an agent authored.
+    [Fact]
+    public async Task Owner_CanEditAndDelete_AnAgentAuthoredWidget()
+    {
+        const string User = "canvas-api-agentwidget";
+        var id = await NewCanvas(User);
+        var agent = await NewAgent(User);
+        var widget = await AddWidget(User, id, new CanvasAuthor(agent.Agent.Id, "bot", CanvasAuthorKind.Agent));
+
+        var snapshot = await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User));
+        var shown = Assert.Single(snapshot.Widgets);
+        Assert.Equal((agent.Agent.Id, "bot", "Agent", "text", 5), (shown.AuthorId, shown.AuthorName, shown.AuthorKind, shown.Kind, shown.ContentBytes));
+
+        var moved = await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { title = "Mine", x = 2, y = 3, w = 4, h = 5, z = 9 });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var widgetNow = (await Json<CanvasChangeResponse>(moved)).Widget!;
+        Assert.Equal(("Mine", 2, 3, 4, 5, 9), (widgetNow.Title, widgetNow.X, widgetNow.Y, widgetNow.W, widgetNow.H, widgetNow.Z));
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"/api/canvases/{id}/widgets/{widget}/content", User, new { content = "edited" })).StatusCode);
+        var content = await Send(HttpMethod.Get, $"/api/canvases/{id}/widgets/{widget}/content", User);
+        Assert.Equal("edited", await content.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"/api/canvases/{id}/widgets/{widget}", User)).StatusCode);
+        Assert.Empty((await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User))).Widgets);
+    }
+
+    [Fact]
+    public async Task PatchWidget_WithNothing_Is400_AndOutOfGrid_Is400()
+    {
+        const string User = "canvas-api-patch";
+        var id = await NewCanvas(User);
+        var widget = await AddWidget(User, id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { x = -5 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/nope", User, new { x = 1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task AgentKey_IsShownOnce_NeverListed_AndResolvesViaTheDirectory()
+    {
+        const string User = "canvas-api-key";
+        var minted = await NewAgent(User, "writer", all: false, "c1");
+        Assert.StartsWith("sk_canvas_", minted.ApiKey, StringComparison.Ordinal);
+        Assert.False(minted.Agent.AllCanvases);
+        Assert.Equal(["c1"], minted.Agent.CanvasIds);
+
+        var resolved = await Cluster.GrainFactory.GetGrain<ICanvasKeyDirectoryGrain>(ApiKey.Hash(minted.ApiKey!)).ResolveAsync();
+        Assert.Equal((User, minted.Agent.Id), (resolved!.UserId, resolved.AgentId));
+
+        var listResponse = await Send(HttpMethod.Get, "/api/canvas-agents", User);
+        var text = await listResponse.Content.ReadAsStringAsync();
+        Assert.Contains(minted.Agent.Id, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(minted.ApiKey!, text, StringComparison.Ordinal);
+        Assert.DoesNotContain("keyHash", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(ApiKey.Hash(minted.ApiKey!), text, StringComparison.Ordinal);
+
+        var update = await Send(HttpMethod.Patch, $"/api/canvas-agents/{minted.Agent.Id}", User, new { name = "renamed", allCanvases = true, canCreate = true });
+        var updated = await Json<CanvasAgentSaveResponse>(update);
+        Assert.Null(updated.ApiKey);
+        Assert.Equal(("renamed", true, true), (updated.Agent.Name, updated.Agent.AllCanvases, updated.Agent.CanCreate));
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Patch, "/api/canvas-agents/nope", User, new { name = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "/api/canvas-agents", User, new { name = " " })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Regenerate_InvalidatesTheOldKey_AndShowsTheNewOneOnce()
+    {
+        const string User = "canvas-api-regen";
+        var minted = await NewAgent(User);
+        var response = await Send(HttpMethod.Post, $"/api/canvas-agents/{minted.Agent.Id}/regenerate-key", User);
+        var fresh = await Json<CanvasAgentSaveResponse>(response);
+
+        Assert.NotNull(fresh.ApiKey);
+        Assert.NotEqual(minted.ApiKey, fresh.ApiKey);
+        Assert.Null(await Cluster.GrainFactory.GetGrain<ICanvasKeyDirectoryGrain>(ApiKey.Hash(minted.ApiKey!)).ResolveAsync());
+        Assert.NotNull(await Cluster.GrainFactory.GetGrain<ICanvasKeyDirectoryGrain>(ApiKey.Hash(fresh.ApiKey!)).ResolveAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, "/api/canvas-agents/nope/regenerate-key", User)).StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteAgent_RevokesItsKey_AndOnlyTheOwnersAgentsAreListed()
+    {
+        const string User = "canvas-api-delagent";
+        var minted = await NewAgent(User);
+        Assert.Empty(await Json<List<CanvasAgentResponse>>(await Send(HttpMethod.Get, "/api/canvas-agents", "canvas-api-delagent-other")));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"/api/canvas-agents/{minted.Agent.Id}", User)).StatusCode);
+        Assert.Null(await Cluster.GrainFactory.GetGrain<ICanvasKeyDirectoryGrain>(ApiKey.Hash(minted.ApiKey!)).ResolveAsync());
+        Assert.Empty(await Json<List<CanvasAgentResponse>>(await Send(HttpMethod.Get, "/api/canvas-agents", User)));
+    }
+
+    [Fact]
+    public async Task WidgetCap_IsRefusedWith409()
+    {
+        const string User = "canvas-api-cap";
+        var id = await NewCanvas(User);
+        for (var i = 0; i < CanvasLimits.MaxWidgetsPerCanvas; i++)
+        {
+            await AddWidget(User, id);
+        }
+
+        var over = await Fixture.Canvases.AddWidgetAsync(User, new CanvasAuthor(User, "Owner", CanvasAuthorKind.Owner), id, "text", "T", "x");
+        Assert.Equal(CanvasOutcome.LimitReached, over.Status);
+
+        // The owner API maps the same refusal (a canvas cap here: the per-user limit of canvases).
+        var user2 = "canvas-api-cap2";
+        for (var i = 0; i < CanvasLimits.MaxCanvasesPerUser; i++)
+        {
+            await NewCanvas(user2);
+        }
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "/api/canvases", user2, new { title = "one too many" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Events_SendSnapshotThenALiveDelta()
+    {
+        const string User = "canvas-api-sse";
+        var id = await NewCanvas(User);
+        using var cts = new CancellationTokenSource(TestWait.DefaultTimeout);
+        using var response = await Send(HttpMethod.Get, $"/api/canvases/{id}/events", User, option: HttpCompletionOption.ResponseHeadersRead, ct: cts.Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/event-stream", response.Content.Headers.ContentType!.MediaType);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(cts.Token));
+
+        var (name, data) = await ReadEventAsync(reader, cts.Token);
+        Assert.Equal("snapshot", name);
+        var snapshot = JsonDocument.Parse(data).RootElement;
+        var snapshotRev = snapshot.GetProperty("rev").GetInt32();
+        Assert.Equal(0, snapshot.GetProperty("widgets").GetArrayLength());
+
+        var widgetId = await AddWidget(User, id);
+        var (deltaName, deltaData) = await ReadEventAsync(reader, cts.Token);
+        var delta = JsonDocument.Parse(deltaData).RootElement;
+        Assert.Equal("widget-added", deltaName);
+        Assert.True(delta.GetProperty("rev").GetInt32() > snapshotRev);
+        Assert.Equal(widgetId, delta.GetProperty("widget").GetProperty("id").GetString());
+        Assert.False(delta.GetProperty("widget").TryGetProperty("contentBlobKey", out _));
+    }
+
+    [Fact]
+    public async Task Events_OverTheViewerCap_Is429()
+    {
+        const string User = "canvas-api-ssecap";
+        var id = await NewCanvas(User);
+        using var cts = new CancellationTokenSource(TestWait.DefaultTimeout);
+        var open = new List<HttpResponseMessage>();
+        try
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var ok = await Send(HttpMethod.Get, $"/api/canvases/{id}/events", User, option: HttpCompletionOption.ResponseHeadersRead, ct: cts.Token);
+                open.Add(ok);
+                Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+            }
+
+            var refused = await Send(HttpMethod.Get, $"/api/canvases/{id}/events", User, option: HttpCompletionOption.ResponseHeadersRead, ct: cts.Token);
+            Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        }
+        finally
+        {
+            open.ForEach(r => r.Dispose());
+        }
+    }
+
+    // Reads one SSE frame (skipping keep-alive comments) as (event name, data line).
+    private static async Task<(string Name, string Data)> ReadEventAsync(StreamReader reader, CancellationToken ct)
+    {
+        string? name = null;
+        string? data = null;
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (line.Length == 0)
+            {
+                if (name is not null)
+                {
+                    return (name, data ?? "");
+                }
+
+                continue;
+            }
+
+            if (line.StartsWith("event: ", StringComparison.Ordinal))
+            {
+                name = line["event: ".Length..];
+            }
+            else if (line.StartsWith("data: ", StringComparison.Ordinal))
+            {
+                data = line["data: ".Length..];
+            }
+        }
+
+        throw new InvalidOperationException("The stream ended before an event arrived.");
+    }
+}

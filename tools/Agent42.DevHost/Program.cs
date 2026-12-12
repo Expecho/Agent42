@@ -195,6 +195,8 @@ builder.Services.AddSingleton<ICopilotAgentFactory, ChatClientCopilotAgentFactor
 // The agent fleet offline (ADR 0097): the in-memory store, so tasks run on the canned client and are gone on restart.
 // Copilot fleet agents are off: there is no Copilot runtime here, and a planner that asks for one gets a load error.
 builder.Services.AddAgentFleetInMemory(builder.Configuration);
+builder.Services.AddSingleton<ICanvasBlobs, InMemoryCanvasBlobs>();
+builder.Services.AddCanvasService();
 
 // The resumable chat turn offline (ADR 0153): the replay log in memory, so a reload mid-reply rejoins the turn.
 builder.Services.AddChatTurnsInMemory(builder.Configuration);
@@ -284,6 +286,7 @@ var app = builder.Build();
 
 app.UseOwnerGate();
 app.UseAgentMcpKeyGate();
+app.UseCanvasMcpKeyGate();
 
 // The local-bridge socket (ADR 0076). Also on excludedPaths, so its endpoint self-enforces the bridge key.
 // Only its UseWebSockets half is order-sensitive (the route is an endpoint); it sits here so every public,
@@ -297,6 +300,7 @@ app.UseSharedViewerPreview();
 app.MapAgentApi();
 app.MapOrleansDashboardUi();
 app.MapAgentMcpServer();
+app.MapCanvasMcpServer();
 
 // StartAsync + WaitForShutdownAsync rather than Run(), because the seed below is a GRAIN CALL: it needs the
 // silo running, and calling it before the runtime is up NREs inside Orleans' InsideRuntimeClient.
