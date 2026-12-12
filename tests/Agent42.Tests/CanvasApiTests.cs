@@ -146,6 +146,7 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"/api/canvases/{id}/widgets/{widget}/content", User, new { content = "edited" })).StatusCode);
         var content = await Send(HttpMethod.Get, $"/api/canvases/{id}/widgets/{widget}/content", User);
         Assert.Equal("edited", await content.Content.ReadAsStringAsync());
+        Assert.Equal("nosniff", Assert.Single(content.Headers.GetValues("X-Content-Type-Options")));
 
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"/api/canvases/{id}/widgets/{widget}", User)).StatusCode);
         Assert.Empty((await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User))).Widgets);

@@ -2008,7 +2008,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `/api/share/fleet/*`, rides the same wildcard and resolves userId+task from its own directory), `/shared` +
   `/shared/*` (ADR 0035, the static viewer page and its assets, self-contained so they carry no data; ADR 0120's
   `fleet.html` is one more page under it), and
-  `/api/agent-mcp` + `/api/agent-mcp/*` (ADR 0070, the server-side MCP surface; fails closed **401** on the
+  `/api/canvas-mcp` + `/api/canvas-mcp/*` (ADR 0166, the same shape as the next entry, on a canvas key from its own directory grain), `/api/agent-mcp` + `/api/agent-mcp/*` (ADR 0070, the server-side MCP surface; fails closed **401** on the
   per-agent key, enforced by **middleware over the prefix** because one endpoint serves `initialize`,
   `tools/list` and `tools/call` alike), and `/api/local-bridge` (ADR 0076, the local-bridge WebSocket; an
   **exact** entry; fails closed **401** on the per-server bridge key before the upgrade is even looked at), and

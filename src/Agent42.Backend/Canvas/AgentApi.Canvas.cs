@@ -114,6 +114,8 @@ public static partial class AgentApi
         }
 
         var result = await canvases.ReadWidgetContentAsync(http.GetUserId(), CanvasOwner(http), id, widgetId);
+        // Agent-authored text on our own origin: nosniff keeps a sniffing client from rendering it (html widgets exist).
+        http.Response.Headers.XContentTypeOptions = "nosniff";
         return result.Ok
             ? Results.Text(result.Data!.Content, "text/plain; charset=utf-8")
             : CanvasFailure(result.Status, result.Message);
