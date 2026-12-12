@@ -166,6 +166,10 @@ builder.Services.AddAgentFleet(builder.Configuration);
 // container (files when self-hosting), so a dead socket, an F5 or a second device can rejoin a turn in flight.
 builder.Services.AddChatTurns(builder.Configuration);
 
+// Single-agent background runs (ADR 0165): one prompt detached to run in its own chat through the resumable-turn runner above, with
+// its result posted back to the origin. After AddChatTurns, before AddAgent42Silo (it is the grain's launcher port).
+builder.Services.AddBackgroundRuns(builder.Configuration);
+
 // Web Push notifications (ADR 0028): a push when an agent replies on an async path (a fired reminder or an
 // agent-run) while the user is away. Optional, off without the VAPID key; see WebPushRegistration.
 builder.Services.AddWebPush(builder.Configuration);

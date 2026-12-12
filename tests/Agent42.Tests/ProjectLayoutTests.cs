@@ -94,7 +94,7 @@ public sealed class ProjectLayoutTests
         {
             "Agent42.Agents",
             [
-                "Artifacts", "Attachments", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
+                "Artifacts", "Attachments", "BackgroundRuns", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
                 "Location", "MailWatch", "Mcp", "Memory", "Models", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
                 "Sharing", "Skills", "Speech", "StoredAgents", "Telemetry", "Tools", "UserSkills", "Users", "Web", "Webhooks",
             ]
@@ -102,7 +102,7 @@ public sealed class ProjectLayoutTests
         {
             "Agent42.Backend",
             [
-                "Access", "Api", "Artifacts", "Attachments", "Auth", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
+                "Access", "Api", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
                 "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Mcp", "Memory", "Models", "Orleans", "Properties", "Push",
                 "Search", "SharedState", "Sharing", "Speech", "Storage", "StoredAgents", "Telemetry", "Tools", "UserSkills",
                 "Users", "Web", "Webhooks", "wwwroot",
@@ -198,6 +198,7 @@ public sealed class ProjectLayoutTests
         { "Copilot/AgentApi.GitHubCopilot.cs", "MapGitHubCopilotEndpoints" },
         { "ChatGateway/AgentApi.ChatGateway.cs", "MapChatGatewayEndpoints" },
         { "ChatGateway/AgentApi.ChatGatewaySignal.cs", "MapChatGatewaySignalEndpoints" },
+        { "BackgroundRuns/AgentApi.BackgroundRuns.cs", "MapBackgroundRunEndpoints" },
     };
 
     // The theory above lists exactly the parts reflection finds, so it cannot fall behind again (it once missed four).
@@ -365,6 +366,7 @@ public sealed class ProjectLayoutTests
         { "profile.js", "wireProfile" },
         { "providers.js", "wireProviders" },
         { "push.js", "initPush" },
+        { "background.js", "wireBackground" },
         { "pwa.js", "wirePwa" },
         { "send.js", "wireSend" },
         { "sharedstate.js", "wireSharedState" },

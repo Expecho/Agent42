@@ -66,6 +66,7 @@ public static partial class AgentApi
         MapFleetSettingsEndpoints(app);
         MapChatGatewayEndpoints(app);
         MapChatGatewaySignalEndpoints(app);
+        MapBackgroundRunEndpoints(app);
 
         return app;
     }

@@ -197,7 +197,7 @@ public static class AgentMcpRunner
     /// <summary>
     /// The agent's tool selection with <see cref="ToolCatalog.Memory"/> (ADR 0056/0057),
     /// <see cref="ToolCatalog.PushNotification"/> (ADR 0075), <see cref="ToolCatalog.PastChats"/> (ADR 0112) and
-    /// <see cref="ToolCatalog.Fleet"/> (ADR 0115) removed.
+    /// <see cref="ToolCatalog.Fleet"/> (ADR 0115) and <see cref="ToolCatalog.Background"/> (ADR 0165) removed.
     ///
     /// <para><b>Exclusion happens at BIND time, deliberately, and not per run.</b> A per-run value lives in the
     /// run's <c>TurnContext</c> (ADR 0106) and is gone when the run ends. A binding is materialised into grain
@@ -228,6 +228,9 @@ public static class AgentMcpRunner
     /// Copilot agents by itself, shell commands included. A key holder must not be able to drive the owner's agent
     /// into an auto-approved shell in the owner's container.</para>
     ///
+    /// <para>Background runs (ADR 0165) are excluded for the same reason: a run is the owner's tools running unattended for up to
+    /// half an hour, and a key holder must not be able to start one.</para>
+    ///
     /// <para><b>It only ever NARROWS.</b> The keys are dropped from whatever the owner selected; nothing
     /// is added, and an owner who never enabled them sees no change.</para>
     /// </summary>
@@ -237,7 +240,7 @@ public static class AgentMcpRunner
             .ToList();
 
     private static readonly HashSet<string> ExcludedFromAskAgent =
-        new([ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet], StringComparer.Ordinal);
+        new([ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background], StringComparer.Ordinal);
 }
 
 /// <summary>

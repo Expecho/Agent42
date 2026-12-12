@@ -33,6 +33,31 @@ public interface IAgentGrain : IGrainWithStringKey
     Task ReceiveFleetResultAsync(string taskId, string message);
 
     /// <summary>
+    /// Delivers the result of a single-agent background run this conversation started (ADR 0165) as a background turn: the same
+    /// body as <see cref="ReceiveFleetResultAsync"/>, with <paramref name="message"/> already framed as untrusted data. The turn
+    /// can't start another run, and its own away-reply push is suppressed (the service sends the one push). A deleted
+    /// conversation drops the result.
+    /// </summary>
+    [Alias("ReceiveBackgroundResultAsync")]
+    [OneWay]
+    Task ReceiveBackgroundResultAsync(string runId, string message);
+
+    /// <summary>Records on THIS (the run's own) conversation that it is a background run (ADR 0165). Write-once.</summary>
+    [Alias("StartBackgroundRunAsync")]
+    Task StartBackgroundRunAsync(BackgroundRunRecord record);
+
+    /// <summary>This conversation's background-run record, or null when it is not one.</summary>
+    [Alias("GetBackgroundRunAsync")]
+    Task<BackgroundRunRecord?> GetBackgroundRunAsync();
+
+    /// <summary>
+    /// Moves a RUNNING background run to a terminal status and returns the record, or returns null when it was not running
+    /// (already finished, or not a run). Idempotent, so the one caller that gets a record back delivers the result.
+    /// </summary>
+    [Alias("FinishBackgroundRunAsync")]
+    Task<BackgroundRunRecord?> FinishBackgroundRunAsync(string status, string? reason, DateTimeOffset finishedUtc);
+
+    /// <summary>
     /// Sends a message to the agent and streams the turn back as typed events:
     /// reply-text deltas, tool-call start/end notifications, and a closing
     /// <see cref="AgentStreamEventType.Done"/> event with the turn's token usage.
@@ -64,6 +89,10 @@ public interface IAgentGrain : IGrainWithStringKey
     /// honour the user's any-public-URL switch (ADR 0164) although <paramref name="interactive"/> is false. Default false: the MCP
     /// surface, agent-run and inbound email never pass it, so they stay strict.
     ///
+    /// <paramref name="backgroundRunMaxToolIterations"/> marks a single-agent background run (ADR 0165) and carries its model-call
+    /// cap: the turn is non-interactive (no client tools, suggestions, elicitation, hosted-search switch) but still publishes the
+    /// stop handle, so <see cref="StopAsync"/> and the duration watchdog work. Null for every other caller.
+    ///
     /// <paramref name="replacesLastTurn"/> says this turn re-runs one <see cref="TruncateLastTurnAsync"/> just
     /// removed (ADR 0092), so the outbound webhook event is marked as superseding the previous one (ADR 0094). A
     /// parameter, never a field the truncate sets: the two are separate calls, and a background turn running between
@@ -74,7 +103,7 @@ public interface IAgentGrain : IGrainWithStringKey
         string message, string? model, IReadOnlyList<AttachmentRef>? attachments = null,
         bool ephemeral = false, bool interactive = true,
         IReadOnlyList<string>? clientTools = null, bool replacesLastTurn = false, string? appContext = null,
-        bool userDriven = false);
+        bool userDriven = false, int? backgroundRunMaxToolIterations = null);
 
     /// <summary>
     /// Completes a client tool call or an MCP elicitation (ADR 0095, by its <c>elicit_…</c> id) the interactive turn

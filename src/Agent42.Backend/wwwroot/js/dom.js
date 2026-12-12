@@ -272,6 +272,8 @@ export const mcpTabResult = document.getElementById("mcpTabResult");
 export const agentToolChecks = document.getElementById("agentToolChecks");
 export const profileToolChecks = document.getElementById("profileToolChecks");
 export const toolsBtn = document.getElementById("toolsBtn");
+// Run in background (ADR 0165): the composer toggle that detaches the next prompt to its own chat.
+export const bgBtn = document.getElementById("bgBtn");
 export const incognitoBtn = document.getElementById("incognitoBtn");
 export const toolsDialog = document.getElementById("toolsDialog");
 export const chatToolChecks = document.getElementById("chatToolChecks");

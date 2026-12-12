@@ -58,7 +58,7 @@ public sealed class ToolSelectionApiTests(SharedApiFixture fixture) : SharedClus
             new[]
             {
                 "web_search", "location", "scheduling", "code_interpreter", "read_web_document",
-                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet",
+                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background",
             }.Order(),
             keys.Order());
 

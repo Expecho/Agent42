@@ -7,6 +7,7 @@ import { clearPendingAttachments, pendingAttachments } from "./attachments.js";
 import { CLIENT_TOOLS, closeClientToolDialogs, resumePendingClientTools } from "./clienttools.js";
 import { cachePut } from "./cache.js";
 import { autosize } from "./composer.js";
+import { backgroundArmed, startBackgroundRun } from "./background.js";
 import { activeAgentId, activeId, pendingAgentId, setPendingAgentId } from "./conversations.js";
 import { form, incognitoBtn, input, modelSelect, stopBtn, thread } from "./dom.js";
 import { syncMessageActions } from "./editfork.js";
@@ -163,6 +164,11 @@ export async function stopGeneration({ abortLocally = false } = {}) {
 // regenerate (editfork.js, ADR 0092) is a replay with `replaceLastTurn` and the concurrency token: the server
 // removes the last exchange before this turn runs, and if the turn then fails the text goes back in the composer.
 export async function send(prompt, replay = null) {
+  // Run in background (ADR 0165): the toggle hands this prompt to the server instead of streaming it. A replay never does.
+  if (!replay && backgroundArmed()) {
+    await startBackgroundRun(prompt);
+    return;
+  }
   reconnectWatch?.cancel(); // a newer turn: the previous one is no longer worth re-sending
   reconnectWatch = null;
   deferredResend = null;

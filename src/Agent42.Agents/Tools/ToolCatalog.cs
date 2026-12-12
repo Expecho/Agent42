@@ -191,6 +191,14 @@ public static class ToolCatalog
     public const string Fleet = "fleet";
 
     /// <summary>
+    /// <c>run_in_background</c> (ADR 0165): detach one prompt to run as a single-agent turn in its own chat. Appended LAST for the
+    /// order-stability reason <see cref="PushNotification"/> gives, and like every key added after the fact it <b>lands OFF for anyone
+    /// who has ever pressed Save</b> (ADR 0021). An <c>ask_agent</c> binding strips it (ADR 0070, 0165): a key holder must not
+    /// be able to start the owner's tools running unattended.
+    /// </summary>
+    public const string Background = "background";
+
+    /// <summary>
     /// The agent-skills <b>wildcard</b> ("all skills") meta-key (per-skill selectable tools, amends 0021).
     /// Each skill is individually selectable as a per-skill key <c>skill:{name}</c> (see
     /// <see cref="SkillKey"/>) — both the ones shipped in <see cref="SkillCatalog"/> and the ones the user
@@ -242,7 +250,7 @@ public static class ToolCatalog
     public static IReadOnlyList<string> AllSelectableToolKeys { get; } =
         [
             WebSearch, Location, Scheduling, Skills, CodeInterpreter, Mcp, Memory, ReadWebDocument, PushNotification,
-            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet,
+            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background,
         ];
 
     // Maps a REGISTERED tool's Name to its logical key. get_date is deliberately absent (always-on).
@@ -274,6 +282,7 @@ public static class ToolCatalog
         [FleetToolLimits.HistoryToolName] = Fleet,
         [FleetToolLimits.EventsToolName] = Fleet,
         [FleetToolLimits.FilesToolName] = Fleet,
+        [BackgroundRunToolLimits.StartToolName] = Background,
         [CodeInterpreter] = CodeInterpreter,
         [ClientToolLimits.GetCurrentLocation] = Location,
         ["schedule_prompt"] = Scheduling,
@@ -353,6 +362,10 @@ public static class ToolCatalog
         // own, with its Copilot agents' actions approved automatically.
         new(Fleet, "Agent fleet", RequiresHostedTools: false,
             Description: "Lets the assistant hand long jobs to the agent fleet, which runs them on its own and approves its agents' actions by itself. It can also list your fleet tasks and read their files and logs."),
+        // Background (ADR 0165) is LAST for the same order-stability reason. RequiresHostedTools is false: the run is a normal
+        // turn on the user's own models, driven in Agent42.
+        new(Background, "Background runs", RequiresHostedTools: false,
+            Description: "Lets the assistant run one long prompt in the background, in its own chat, and post the result back here when it finishes."),
     ];
 
     /// <summary>The logical key for a registered tool name, or null (e.g. <c>get_date</c>, or an unmapped tool).</summary>

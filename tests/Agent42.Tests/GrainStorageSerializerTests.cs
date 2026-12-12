@@ -66,6 +66,11 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.SignalNumberDirectoryState",
         // Nested in AgentGrainState (ADR 0111): the conversation's chat origin.
         "Agent42.Agents.ChatOrigin",
+        // Nested in AgentGrainState (ADR 0165): a background run's record.
+        "Agent42.Agents.BackgroundRunRecord",
+        // The per-user background-run index (ADR 0165).
+        "Agent42.Agents.BackgroundRunRegistryState",
+        "Agent42.Agents.BackgroundRunIndexEntry",
     ];
 
     // The type name a document is keyed on must keep resolving. Hard-coded literals, deliberately: a
@@ -283,6 +288,45 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
             Serializer().Serialize(new AgentGrainState { RetentionMinutes = 10080 }));
 
         Assert.Equal(10080, restored.RetentionMinutes);
+    }
+
+    // AC13 (ADR 0165): the background-run record round-trips on the Cosmos JSON path, and state written before the field
+    // existed (the committed goldens) reads it as null.
+    [Fact]
+    public void BackgroundRun_RoundTrips()
+    {
+        var started = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(new AgentGrainState
+        {
+            BackgroundRun = new BackgroundRunRecord
+            {
+                RunId = "run1",
+                OriginConversationId = "origin",
+                StartedUtc = started,
+                FinishedUtc = started.AddMinutes(5),
+                Status = BackgroundRunStatus.Interrupted,
+                Reason = "restart",
+            },
+        }));
+
+        var run = Assert.IsType<BackgroundRunRecord>(restored.BackgroundRun);
+        Assert.Equal(("run1", "origin", started, started.AddMinutes(5)), (run.RunId, run.OriginConversationId, run.StartedUtc, run.FinishedUtc));
+        Assert.Equal((BackgroundRunStatus.Interrupted, "restart"), (run.Status, run.Reason));
+        Assert.Null(Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(new AgentGrainState())).BackgroundRun);
+    }
+
+    // AC20 (ADR 0165): the run index round-trips on the Cosmos JSON path, with its rows.
+    [Fact]
+    public void BackgroundRunRegistry_RoundTrips()
+    {
+        var started = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<BackgroundRunRegistryState>(Serializer().Serialize(new BackgroundRunRegistryState
+        {
+            Runs = [new BackgroundRunIndexEntry { RunId = "r1", OriginConversationId = "o", Title = "t", Status = BackgroundRunStatus.Completed, StartedUtc = started, FinishedUtc = started.AddMinutes(1) }],
+        }));
+
+        var row = Assert.Single(restored.Runs);
+        Assert.Equal(("r1", "o", "t", BackgroundRunStatus.Completed, started, (DateTimeOffset?)started.AddMinutes(1)), (row.RunId, row.OriginConversationId, row.Title, row.Status, row.StartedUtc, row.FinishedUtc));
     }
 
     [Fact]

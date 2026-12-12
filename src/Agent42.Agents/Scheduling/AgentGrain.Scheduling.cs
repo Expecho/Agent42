@@ -300,10 +300,11 @@ public sealed partial class AgentGrain
 
         // Durable reminders must each be unregistered explicitly, or they keep firing
         // after the state is cleared (same reason PurgeAsync iterates them).
-        // Except the retention sweep (ADR 0140) and the mail-watch tick (ADR 0162): they are not the model's to cancel.
+        // Except the retention sweep (ADR 0140), the mail-watch tick (ADR 0162) and a background run's crash backstop (ADR 0165): they are not the model's to cancel.
         foreach (var reminder in await this.GetReminders())
         {
-            if (reminder.ReminderName != RetentionLimits.SweepReminderName && reminder.ReminderName != MailWatchLimits.ReminderName)
+            if (reminder.ReminderName != RetentionLimits.SweepReminderName && reminder.ReminderName != MailWatchLimits.ReminderName
+                && reminder.ReminderName != BackgroundRunLimits.ReminderName)
             {
                 await this.UnregisterReminder(reminder);
             }

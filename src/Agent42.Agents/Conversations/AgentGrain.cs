@@ -107,6 +107,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     private ChatDeliveryRelay _chatRelay = null!;
     private ReadDocumentTool _readDocument = null!;
     private readonly IFleetLauncher _fleet;
+    private readonly IBackgroundRunLauncher _backgroundRunLauncher;
 
     private readonly ILogger<AgentGrain> _logger;
 
@@ -153,6 +154,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     private PastChatTools _pastChats = null!;
     private PushTools _push = null!;
     private FleetTools _fleetTools = null!;
+    private BackgroundRunTools _backgroundRunTools = null!;
     private FleetAnalyzerTools _fleetAnalyzerTools = null!;
 
     // The web tools and the fetchable-URL port they write through (plan cc-12). The port reads _state.State live.
@@ -258,8 +260,10 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         ILogger<AgentGrain> logger,
         TimeProvider? timeProvider = null,
         ClientToolTimeouts? clientToolTimeouts = null,
-        IUserModelRouterProvider? modelRouterProvider = null)
+        IUserModelRouterProvider? modelRouterProvider = null,
+        IBackgroundRunLauncher? backgroundRunLauncher = null)
     {
+        _backgroundRunLauncher = backgroundRunLauncher ?? new DisabledBackgroundRunLauncher();
         _modelRouterProvider = modelRouterProvider;
         _state = state;
         _chatClientFactoryProvider = chatClientFactoryProvider;
@@ -319,6 +323,9 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             ConversationIdFromGrainKey(this.GetPrimaryKeyString()), _chatRelay.DeliverNotificationAsync);
         _fleetTools = new FleetTools(
             _fleet, _logger, this.GetPrimaryKeyString(), _userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()),
+            () => _modelId);
+        _backgroundRunTools = new BackgroundRunTools(
+            _backgroundRunLauncher, _logger, this.GetPrimaryKeyString(), _userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()),
             () => _modelId);
         _fleetAnalyzerTools = new FleetAnalyzerTools(_fleet, _logger, this.GetPrimaryKeyString(), _userId);
         _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId, cancellationToken);
@@ -476,8 +483,12 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         string message, string? model, IReadOnlyList<AttachmentRef>? attachments = null,
         bool ephemeral = false, bool interactive = true,
         IReadOnlyList<string>? clientTools = null, bool replacesLastTurn = false, string? appContext = null,
-        bool userDriven = false)
+        bool userDriven = false, int? backgroundRunMaxToolIterations = null)
     {
+        // A single-agent background run (ADR 0165) is never interactive: nobody can answer a client tool, an elicitation
+        // or a suggestion. It still publishes the stop handle (PublishStopHandle reads turn.BackgroundRun).
+        interactive = interactive && backgroundRunMaxToolIterations is null;
+
         // This turn's client-tool broker (ADR 0089), or null when no browser of this turn runs client tools. Owned
         // by THIS call and registered by identity, never a turn-scoped field: see AgentGrain.ClientTools.cs.
         var broker = OpenClientToolBroker(interactive, clientTools);
@@ -485,7 +496,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // This run's context (ADR 0106). A caller that DRAINS this stream rather than streaming it to a browser
         // passes interactive false: the MCP surface (ADR 0070) takes the reply text and discards every other
         // event, so a follow-up call would be a second model call whose result nothing can ever read.
-        var turn = TurnContext.ForChat(ephemeral, interactive, broker);
+        var turn = TurnContext.ForChat(ephemeral, interactive, broker, backgroundRunMaxToolIterations);
         // A browser that advertised the mcp_app capability (ADR 0133) is sent each app tool's raw result beside the
         // text; every other run (and every browser without it) stays text-only.
         turn.SetAppsSupported(broker?.Supports(ClientToolLimits.McpApp) == true);
@@ -589,7 +600,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // no `tag`, so a model-authored "Build finished" followed by the generic "Replied while you
             // were away." would stack as two entries in the shade for one reply. The model's own text is
             // the better of the two, so this generic one yields. The _modelId gate above is untouched.
-            if (!string.IsNullOrEmpty(_modelId) && turn.PushesSent == 0)
+            // A background run's result turn (ADR 0165) is suppressed too: the service sends the ONE push for the run.
+            if (!string.IsNullOrEmpty(_modelId) && turn.PushesSent == 0 && !turn.BackgroundResultTurn)
             {
                 await SendAwayReplyPushAsync();
             }
@@ -742,7 +754,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // publishing never steals one that is already there — see the _turnCts remarks for why identity
         // rather than assignment is the whole safety argument.
         using var turnCts = new CancellationTokenSource();
-        PublishStopHandle(turnCts, interactive);
+        PublishStopHandle(turnCts, interactive || turn.BackgroundRun);
 
         // A research-kind chat runs the loop (ADR 0082): this resets its todos and hides the turn from history until
         // it ends. Null for every other chat, and every research call below is then a no-op.
@@ -903,7 +915,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             ? new AgentStreamEvent(AgentStreamEventType.Error, Text: "The model returned an empty reply.")
             : null;
 
-    // Makes this turn stoppable from outside, for a browser turn only. `??=` rather than `=`: if a turn is
+    // Makes this turn stoppable from outside, for a browser turn or a single-agent background run (ADR 0165) only. `??=` rather than `=`: if a turn is
     // already published, THIS turn is the one that started while that one was suspended at a yield, and
     // overwriting would hand the user's stop button to the wrong turn.
     private void PublishStopHandle(CancellationTokenSource turnCts, bool interactive)
@@ -1784,6 +1796,13 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         if (reminderName == MailWatchLimits.ReminderName)
         {
             await MailWatchTickAsync();
+            return;
+        }
+
+        // The background run's crash backstop (ADR 0165): a reserved reminder too, decided from durable turn state, no model.
+        if (reminderName == BackgroundRunLimits.ReminderName)
+        {
+            await BackgroundRunTickAsync();
             return;
         }
 

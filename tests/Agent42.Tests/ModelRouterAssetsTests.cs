@@ -32,7 +32,7 @@ public sealed class ModelRouterAssetsTests(StaticAssetsServerFixture fixture)
     {
         var models = await Js("models.js");
 
-        Assert.Contains("if (pin && modelsData.autoDefault && modelsData.auto) setModel(AUTO_MODEL);", models);
+        Assert.Contains("if (modelsData.autoDefault && modelsData.auto) setModel(AUTO_MODEL);", models);
     }
 
     // Embedding, speech and transcription models can't chat, so no chat-model picker may list them.
