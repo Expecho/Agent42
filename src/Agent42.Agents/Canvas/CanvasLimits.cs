@@ -116,6 +116,27 @@ public static class CanvasLimits
     /// </summary>
     public const int MaxSharePollsPerMinutePerToken = 60;
 
+    /// <summary>
+    /// Live share streams per share token (ADR 0166 live share amendment). One per open tab: three covers a second tab and a
+    /// reload whose old socket the server has not yet noticed as dead (up to one keep-alive), and no more.
+    /// </summary>
+    public const int MaxShareLiveStreamsPerToken = 3;
+
+    /// <summary>Live share streams across all tokens, in this process. The route is public and unauthenticated, so the sum is bounded too.</summary>
+    public const int MaxShareLiveStreamsTotal = 100;
+
+    /// <summary>How often an open live share stream re-resolves its token, in seconds: the longest a revoke, rotate or switch change takes to end it.</summary>
+    public const int ShareLiveRecheckSeconds = 5;
+
+    /// <summary>A live share stream re-resolves its token before writing a frame unless it did so this recently, in seconds: the longest a frame can follow a revoke (bar one write in flight).</summary>
+    public const int ShareLiveResolveCacheSeconds = 1;
+
+    /// <summary>Longest a live share stream lives, in seconds, before it ends with a resnapshot and the viewer reconnects (also bounds a stalled client).</summary>
+    public const int ShareLiveMaxAgeSeconds = 600;
+
+    /// <summary>One frame write may block this long, in seconds, before the stream is dropped (a client that stops reading, the slow-loris case).</summary>
+    public const int ShareLiveWriteTimeoutSeconds = 10;
+
     /// <summary>Grid width in columns. Positions and sizes are in grid units.</summary>
     public const int GridColumns = 12;
 

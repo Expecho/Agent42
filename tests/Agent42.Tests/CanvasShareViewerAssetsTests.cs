@@ -38,7 +38,7 @@ public sealed class CanvasShareViewerAssetsTests(StaticAssetsServerFixture fixtu
     }
 
     [Fact]
-    public async Task ViewerScript_PollsOnlyTheShareRoutes_NeverOpensAStream_AndSendsNoCredentials()
+    public async Task ViewerScript_PollsOnlyTheShareRoutes_AndSendsNoCredentials()
     {
         var script = await _client.GetStringAsync("/shared/canvas-viewer.js");
 
@@ -47,14 +47,39 @@ public sealed class CanvasShareViewerAssetsTests(StaticAssetsServerFixture fixtu
         // Every API literal is under the public share routes, never the owner's authenticated /api/canvases.
         Assert.DoesNotContain("/api/canvases", script, StringComparison.Ordinal);
         Assert.DoesNotContain("/api/canvas-", script, StringComparison.Ordinal);
-        // D8: polling, not SSE (a public stream through Easy Auth is unmeasured), paused while hidden, backing off.
-        Assert.DoesNotContain("EventSource", script, StringComparison.Ordinal);
+        // Polling is the floor: paused while hidden, backing off.
         Assert.Contains("visibilitychange", script, StringComparison.Ordinal);
         Assert.Contains("document.hidden", script, StringComparison.Ordinal);
         Assert.Contains("res.status === 429", script, StringComparison.Ordinal);
         Assert.Contains("credentials: \"omit\"", script, StringComparison.Ordinal);
         // Read only: no write verb anywhere.
         Assert.DoesNotMatch("method:\\s*[\"'](POST|PUT|PATCH|DELETE)", script);
+    }
+
+    [Fact]
+    public async Task ViewerScript_OpensTheLiveStreamOnlyWhenTheSnapshotAdvertisesIt_AndFallsBackToPolling()
+    {
+        var script = await _client.GetStringAsync("/shared/canvas-viewer.js");
+
+        // One EventSource, on the public events route (a literal, so EasyAuthExclusionTests can check it), and only when the
+        // server advertised it: with the flag off the snapshot has no `live`, so the viewer never tries.
+        Assert.Single(Regex.Matches(script, @"new EventSource\("));
+        Assert.Contains("`/api/share/canvas/${enc}/events`", script, StringComparison.Ordinal);
+        Assert.Contains("if (snapshot.live === true) startLive();", script, StringComparison.Ordinal);
+        // Fallback: any error, a stream silent for the first-event window, and a resnapshot all return to polling; two failures stick.
+        Assert.Contains("es.onerror = () => leaveLive(true);", script, StringComparison.Ordinal);
+        Assert.Contains("LIVE_FIRST_EVENT_MS", script, StringComparison.Ordinal);
+        // A stall watchdog re-armed by EVERY event (ping and snapshot included): EventSource hides comment keep-alives.
+        Assert.Contains("addEventListener(\"ping\", () => armWatchdog(LIVE_STALL_MS))", script, StringComparison.Ordinal);
+        Assert.Contains("LIVE_STALL_MS", script, StringComparison.Ordinal);
+        Assert.Matches(@"function onLive\(event, handler\) \{\s*armWatchdog\(LIVE_STALL_MS\);", script);
+        Assert.Contains("addEventListener(\"resnapshot\"", script, StringComparison.Ordinal);
+        Assert.Contains("S.liveFailures >= LIVE_MAX_FAILURES", script, StringComparison.Ordinal);
+        // Deltas apply by revision, and a hidden tab gives its stream slot back.
+        Assert.Contains("d.rev <= S.rev", script, StringComparison.Ordinal);
+        Assert.Contains("closeLive()", script, StringComparison.Ordinal);
+        // The live handlers add no second HTML sink (the single-innerHTML guard below still holds) and send nothing.
+        Assert.DoesNotMatch(@"EventSource\([^)]*,\s*\{\s*withCredentials", script);
     }
 
     [Fact]

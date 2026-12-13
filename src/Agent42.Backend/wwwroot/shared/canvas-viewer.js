@@ -1,6 +1,9 @@
 // Public read-only canvas viewer (ADR 0166, MR-D). Loads a shared canvas by the token in the URL fragment and POLLS its
-// snapshot (D8: a public SSE stream through Easy Auth is unmeasured, so this page never opens one). Self-contained like
-// viewer.js and fleet-viewer.js: it depends on nothing from the authenticated app, makes no write, and sends no cookie.
+// snapshot. When the snapshot says `live: true` (the operator turned on Canvas:ShareLive:Enabled, ADR 0166 live share
+// amendment) it also tries a server-sent-events stream and applies the deltas by revision; polling stays the floor, and the page
+// falls back to it on any error, a 404 or 429, a stream silent for 10 s, or a resnapshot, and stays on polling after two failed
+// attempts. Self-contained like viewer.js and fleet-viewer.js: it depends on nothing from the authenticated app, makes no write,
+// and the polls send no cookie (an EventSource on the same origin may; the public routes ignore it).
 //
 // Agent-authored content is UNTRUSTED. It is set as textContent everywhere, except markdown, which goes only through
 // DOMPurify.sanitize(marked.parse(...)). html and image widgets appear only when the server includes them in the snapshot
@@ -14,6 +17,7 @@
 
   const COLUMNS = 12, COL = 72, ROW = 36, INSET = 4;
   const POLL_MS = 5000, MAX_BACKOFF_MS = 60000, RATE_LIMITED_MS = 30000;
+  const LIVE_FIRST_EVENT_MS = 10000, LIVE_STALL_MS = 40000, LIVE_MAX_FAILURES = 2, LIVE_QUICK_CLOSE_MS = 5000;
 
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
@@ -30,6 +34,7 @@
   const enc = encodeURIComponent(token);
 
   const snapshotUrl = () => `/api/share/canvas/${enc}`;
+  const eventsUrl = () => `/api/share/canvas/${enc}/events`;
   const widgetUrl = (id, tail) => `/api/share/canvas/${enc}/widgets/${encodeURIComponent(id)}/${tail}`;
 
   if (typeof marked !== "undefined") {
@@ -45,6 +50,10 @@
     stopped: false,
     polling: false,
     timer: null,
+    es: null,             // the open EventSource, or null while polling
+    esTimer: null,        // the first-event watchdog
+    esOpenedAt: 0,
+    liveFailures: 0,      // failed or abandoned streams; at LIVE_MAX_FAILURES the page polls for the rest of its life
   };
 
   // Element builder. Text is always textContent; there is no HTML path.
@@ -100,20 +109,91 @@
         S.failures = 0;
         showState("");
         if (snapshot.rev !== S.rev || snapshot.includesHtmlAndImages !== S.includes) apply(snapshot);
+        if (snapshot.live === true) startLive();
       }
     } catch {
       next = backoff();
       showState("Couldn't reach the server. Retrying.");
     } finally {
       S.polling = false;
-      if (!S.stopped) schedule(next);
+      if (!S.stopped && !S.es) schedule(next);
     }
+  }
+
+  // ---------- live (server-sent events) ----------
+
+  function startLive() {
+    if (S.es || S.stopped || document.hidden || S.liveFailures >= LIVE_MAX_FAILURES || typeof EventSource === "undefined") return;
+    clearTimeout(S.timer);
+    const es = new EventSource(eventsUrl());
+    S.es = es;
+    S.esOpenedAt = Date.now();
+    armWatchdog(LIVE_FIRST_EVENT_MS);
+    // The server sends a named "ping" every ~15 s (EventSource never exposes comment lines), so ANY event, ping included, proves
+    // the stream is alive; silence for LIVE_STALL_MS means a dead socket the browser has not noticed, and the page polls again.
+    es.addEventListener("ping", () => armWatchdog(LIVE_STALL_MS));
+    es.addEventListener("snapshot", (e) => { showState(""); onLive(e, apply); });
+    for (const name of ["widget-added", "widget-updated", "widget-moved"]) es.addEventListener(name, (e) => onLive(e, applyWidget));
+    es.addEventListener("widget-removed", (e) => onLive(e, applyRemoved));
+    es.addEventListener("canvas-renamed", (e) => onLive(e, applyRenamed));
+    // The server asks for a fresh snapshot (stream aged out, fell behind, or the link's switch changed). Not a failure unless it
+    // happens right after opening, which would be a loop.
+    es.addEventListener("resnapshot", () => leaveLive(Date.now() - S.esOpenedAt < LIVE_QUICK_CLOSE_MS));
+    es.onerror = () => leaveLive(true);
+  }
+
+  function armWatchdog(ms) {
+    clearTimeout(S.esTimer);
+    S.esTimer = setTimeout(() => leaveLive(true), ms);
+  }
+
+  // Drops the stream and returns to polling (an immediate poll, which re-opens the stream when the page may still use it).
+  function leaveLive(failed) {
+    closeLive();
+    if (failed) S.liveFailures++;
+    if (!S.stopped && !document.hidden) void poll();
+  }
+
+  function closeLive() {
+    clearTimeout(S.esTimer);
+    if (S.es) { S.es.close(); S.es = null; }
+  }
+
+  function onLive(event, handler) {
+    armWatchdog(LIVE_STALL_MS);
+    let data;
+    try { data = JSON.parse(event.data); } catch { leaveLive(true); return; }
+    handler(data);
+  }
+
+  // A delta at or below the revision on screen is already there (the server also drops those it sent before the snapshot).
+  function applyWidget(d) {
+    if (d.rev <= S.rev || !d.widget) return;
+    S.rev = d.rev;
+    const rec = S.widgets.get(d.widget.id);
+    upsert(d.widget, !rec || rec.contentRev !== d.widget.rev);
+    layout();
+  }
+
+  function applyRemoved(d) {
+    if (d.rev <= S.rev) return;
+    S.rev = d.rev;
+    removeWidget(d.widgetId);
+    layout();
+  }
+
+  function applyRenamed(d) {
+    if (d.rev <= S.rev) return;
+    S.rev = d.rev;
+    titleEl.textContent = d.title || "Canvas";
+    document.title = (d.title || "Canvas") + " — Agent 42";
   }
 
   // A revoked link also removes what was shown: the content is no longer the viewer's to keep on screen.
   function stop(message) {
     S.stopped = true;
     clearTimeout(S.timer);
+    closeLive();
     for (const rec of [...S.widgets.values()]) removeWidget(rec.w.id);
     head.hidden = true;
     showState(message);
@@ -121,7 +201,7 @@
 
   // No polling while the tab is hidden; coming back refreshes at once.
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) clearTimeout(S.timer);
+    if (document.hidden) { clearTimeout(S.timer); closeLive(); }
     else if (!S.stopped) { clearTimeout(S.timer); void poll(); }
   });
 

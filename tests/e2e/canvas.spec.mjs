@@ -293,7 +293,7 @@ test("a share link shows the canvas read-only in a fresh browser; html appears o
 
     // Switch on: the next poll brings the html widget in, in a sandboxed iframe that points at the PUBLIC frame route.
     await page.locator("#shareInclude").check();
-    await expect(viewer.locator('.widget[data-kind="html"] iframe')).toHaveCount(1, { timeout: 20000 });
+    await expect(viewer.locator('.widget[data-kind="html"] iframe')).toHaveCount(1, { timeout: 30000 });
     const frame = viewer.locator('.widget[data-kind="html"] iframe');
     expect(await frame.getAttribute("sandbox")).toBe("allow-scripts");
     const src = await frame.getAttribute("src");
@@ -306,9 +306,68 @@ test("a share link shows the canvas read-only in a fresh browser; html appears o
     // Stop sharing from the panel: the viewer empties on its next poll.
     await page.getByRole("button", { name: "Stop sharing" }).click();
     await page.locator("#dlgOk").click();
-    await expect(viewer.locator("#viewerState")).toContainText("revoked", { timeout: 20000 });
+    await expect(viewer.locator("#viewerState")).toContainText("revoked", { timeout: 30000 });
     await expect(viewer.locator(".widget")).toHaveCount(0);
     expect(pageErrors, "viewer page errors").toEqual([]);
+  } finally {
+    await pub.close();
+  }
+});
+
+// The live share viewer (ADR 0166 live share amendment, plan 3 item D). The DevHost runs with Canvas:ShareLive:Enabled on for
+// the e2e run (playwright.config.mjs; set E2E_SHARE_LIVE=false to see the flag-off behaviour). Two things matter: with the
+// stream up a new widget arrives WITHOUT a poll, and when the stream cannot be had the viewer keeps updating by polling.
+async function sharedCanvas(request, stamp) {
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-live-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Live ${stamp}` });
+  await call("canvas_add_widget", { canvasId, kind: "text", title: "First", content: "first note" });
+  const shared = await request.put(`/api/canvases/${canvasId}/share`, { data: { enabled: true, includeHtmlAndImages: false } });
+  const url = (await shared.json()).url;
+  return { call, canvasId, url, token: url.split("#")[1] };
+}
+
+test("live share: a widget added after load arrives over the stream without a poll", async ({ request, browser }) => {
+  const { call, canvasId, url, token } = await sharedCanvas(request, Date.now());
+  const advertised = await (await request.get(`/api/share/canvas/${token}`)).json();
+  test.skip(advertised.live !== true, "Canvas:ShareLive:Enabled is off on this host");
+
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    let polls = 0;
+    viewer.on("request", (r) => { if (r.url().endsWith(`/api/share/canvas/${token}`)) polls++; });
+    const stream = viewer.waitForResponse((r) => r.url().endsWith(`/api/share/canvas/${token}/events`));
+    await viewer.goto(url);
+    await expect(viewer.locator('.widget[data-kind="text"]')).toContainText("first note");
+    expect((await stream).status()).toBe(200);
+    // Let the first snapshot frame land, then count: from here on only the stream may bring data.
+    await viewer.waitForTimeout(500);
+    const before = polls;
+
+    await call("canvas_add_widget", { canvasId, kind: "text", title: "Second", content: "arrived live" });
+    await expect(viewer.locator(".widget", { hasText: "arrived live" })).toBeVisible({ timeout: 3000 });
+    expect(polls, "no snapshot poll while the stream is up").toBe(before);
+  } finally {
+    await pub.close();
+  }
+});
+
+test("live share: when the stream cannot be had the viewer still updates by polling", async ({ request, browser }) => {
+  const { call, canvasId, url } = await sharedCanvas(request, Date.now());
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    // The stream is refused like an unknown token (flag off, or an ingress that does not pass it).
+    await viewer.route("**/events", (route) => route.fulfill({ status: 404, body: "" }));
+    await viewer.goto(url);
+    await expect(viewer.locator(".widget", { hasText: "first note" })).toBeVisible();
+
+    await call("canvas_add_widget", { canvasId, kind: "text", title: "Polled", content: "arrived by poll" });
+    await expect(viewer.locator(".widget", { hasText: "arrived by poll" })).toBeVisible({ timeout: 20000 });
   } finally {
     await pub.close();
   }

@@ -5391,3 +5391,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** With history, a widget keeps its current content plus up to N-1 retained revision blobs. `CanvasWidgetRecord.StoredBytes()` is the sum; summing `ContentBytes` undercounts the per-canvas cap, the per-user counter, `ReconcileBytesAsync` and the frees on remove and canvas delete. A restore is a new Owner-authored write, so it also makes the owner the widget's author (D9: the agent that wrote it can no longer update it).
 - **Evidence:** `src/Agent42.Agents/Canvas/CanvasGrainModels.cs`, `src/Agent42.Backend/Canvas/CanvasService.Quota.cs`, `tests/Agent42.Tests/CanvasHistoryTests.cs`
 - **Verified:** 2026-12-13
+
+### A public SSE route must re-check the share token before every write, and cancel its pending hub read when it ends itself (ADR 0166, live share)
+
+- **Claim:** A stream that only re-resolves its token on a timer keeps sending data after a revoke, and `Task.WhenAny` returns the first completed task in argument order, so a full hub backlog starves the recheck branch. `PumpAsync` re-resolves before each data frame (cache `ShareLiveResolveCacheSeconds`, 1 s) and decides the periodic recheck from elapsed time. A stream that ends itself (revoked) must cancel its lifetime token before awaiting the parked hub read, or it hangs until the max age. EventSource never exposes SSE comments, so the heartbeat is a named `ping` event and the viewer re-arms a stall watchdog on every event. The route is off by default (`Canvas:ShareLive:Enabled`, bare 404 when off) because SSE through the Container Apps ingress is unmeasured (M2).
+- **Evidence:** `src/Agent42.Backend/Canvas/AgentApi.CanvasShareLive.cs`, `src/Agent42.Backend/wwwroot/shared/canvas-viewer.js`, `tests/Agent42.Tests/CanvasShareSseTests.cs`
+- **Verified:** 2026-12-13

@@ -27,6 +27,8 @@ public static class CanvasRegistration
         services.TryAddSingleton<CanvasWriteLimiter>();
         services.TryAddSingleton<CanvasUserWriteBudget>();
         services.TryAddSingleton<CanvasShareLimiter>();
+        services.TryAddSingleton(new CanvasShareLiveSettings());
+        services.TryAddSingleton<CanvasShareLiveGate>();
         services.TryAddSingleton<CanvasService>();
 
         // The chat tools' port (plan canvas-chat-push): the grain resolves it optionally, so a host without it says "unavailable".
