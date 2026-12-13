@@ -147,4 +147,7 @@ Critic pass (3 high, 6 medium, 3 low; none rejected, all folded in):
 
 ## Progress and divergences
 
-*(Executor records the S0 drift check and the C6 answers here.)*
+**Executed 2026-12-13 on branch feature/canvas-chat-tool (the branch name avoids the word "push", which the protect-main hook text-matches).**
+- **S0 drift:** plan 1 merged as #357-#360; only `sw.js` (CACHE v108) moved in this plan's areas. `CanvasResult` factories are internal, so the adapter lives in Backend. The service lets Chat/Owner authors change any widget (D9 binds Agent authors only), so "own widgets only" is enforced in `CanvasWriterAdapter`. `CanvasToolDescriptions` was split into shared `LimitsText`/`KindExamples` (MCP text byte-identical) plus chat constants.
+- **Divergences:** the per-turn cap (10) counts successful pushes AND updates; failed writes do not consume it. The owner page accepts `?c=&w=` and still `?canvas=` (MCP result links). No `amended_by` on ADR 0070 (the amendment is a section of 0166, whose front matter has no `amends`).
+- **C6 (markdown link rendering in a chat bubble) / AC10:** not verified, DevHost's LLM is canned. Manual, open.

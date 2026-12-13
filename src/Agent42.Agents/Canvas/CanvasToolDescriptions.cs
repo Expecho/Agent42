@@ -39,21 +39,60 @@ public static class CanvasToolDescriptions
         "Create a new empty canvas and return its canvasId. Title is at most 100 characters. " +
         "A user may hold a limited number of canvases; over the limit the call is refused.";
 
-    /// <summary>Adds a widget. Carries one JSON example per kind.</summary>
-    public const string CanvasAddWidget =
-        "Add one widget to a canvas and return its widgetId. The author is taken from the API key you call with, never from an argument. " +
-        "Position (x, y) and size (w, h, in 12-column grid units) are optional: omit them and the widget is auto-placed without overlap. " +
+    /// <summary>The content limits, shared by the MCP and the chat add tools.</summary>
+    public const string LimitsText =
         "Content over the limit is REFUSED, never truncated (64 KB in general; text 8 KB; diagram 20 KB; table at most 200 rows x 20 columns, " +
-        "cells at most 500 characters; chart at most 5000 data points; title at most 100 characters). " +
-        "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, image, html, " +
-        "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
+        "cells at most 500 characters; chart at most 5000 data points; title at most 100 characters). ";
+
+    /// <summary>One content example per kind the chat may push (no image, no html). The MCP add description continues from it.</summary>
+    public const string KindExamples =
         "markdown: \"# Heading\\n- item\" (GitHub-flavoured markdown, sanitised). " +
         "text: \"A short plain note.\" (plain text, 8 KB). " +
         "status: {\"state\":\"ok\",\"label\":\"Build\",\"detail\":\"passed in 2m\"} (state is ok, warn, error, info or unknown; label required; detail optional). " +
         "url: \"https://example.com/report\" (one http or https URL; javascript:, data: and file: are refused). " +
         "table: {\"columns\":[\"Name\",\"Count\"],\"rows\":[[\"apples\",3],[\"pears\",5]]} (every row has one cell per column; cells are strings, numbers, booleans or null). " +
         "chart: {\"type\":\"bar\",\"data\":{\"labels\":[\"Mon\",\"Tue\"],\"datasets\":[{\"label\":\"Visits\",\"data\":[12,19]}]}} (a plain-JSON Chart.js config: no functions, no callbacks). " +
-        "diagram: \"flowchart TD\\n  A[Start] --> B[Done]\" (Mermaid source, 20 KB). " +
+        "diagram: \"flowchart TD\\n  A[Start] --> B[Done]\" (Mermaid source, 20 KB). ";
+
+    /// <summary>The chat tool names (the chat's <c>canvas</c> selectable key; <see cref="ListName"/> is shared with the MCP surface).</summary>
+    public const string ChatPushName = "canvas_push";
+
+    /// <inheritdoc cref="ChatPushName"/>
+    public const string ChatUpdateName = "canvas_update";
+
+    /// <summary>The chat's list tool.</summary>
+    public const string ChatList =
+        "List the user's canvases (canvasId and title). Call this first to find the canvasId to push to. A canvas is a board the user " +
+        "keeps beside this chat for charts, tables, status and notes.";
+
+    /// <summary>
+    /// The chat's push tool. The chat may NOT push image or html widgets (they are refused in the tool, nothing is written), so the
+    /// example list is <see cref="KindExamples"/> alone.
+    /// </summary>
+    public static readonly string ChatPush =
+        "Put one widget on one of the user's canvases and return its widgetId, revision and a link /canvas/?c=...&w=... that you can " +
+        "give the user in your reply as a Markdown link. Use it when the user asks you to put, pin or keep something on their canvas. " +
+        "Do NOT paste the same content in your reply as well: say what you pushed and give the link. Position is automatic. " +
+        LimitsText +
+        "kind is one of markdown, text, status, url, table, chart, diagram (NOT image or html: those are refused here), " +
+        "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
+        KindExamples +
+        $"The widget is attributed to this chat. At most {CanvasToolLimits.MaxPushesPerTurn} pushes per turn.";
+
+    /// <summary>The chat's update tool.</summary>
+    public const string ChatUpdate =
+        "Replace the content (and optionally the title) of a widget THIS chat pushed earlier, e.g. to refresh a status or a table. " +
+        "Send the COMPLETE new content, not a diff; the content shape per kind is the same as canvas_push and validated the same way. " +
+        "A widget written by anyone else (another chat, an agent, the user) is refused: push a new widget instead.";
+
+    /// <summary>Adds a widget. Carries one JSON example per kind.</summary>
+    public const string CanvasAddWidget =
+        "Add one widget to a canvas and return its widgetId. The author is taken from the API key you call with, never from an argument. " +
+        "Position (x, y) and size (w, h, in 12-column grid units) are optional: omit them and the widget is auto-placed without overlap. " +
+        LimitsText +
+        "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, image, html, " +
+        "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
+        KindExamples +
         "image: {\"url\":\"https://example.com/photo.png\"} (an https URL; http and data: are refused). To upload an image instead, leave content out and pass the file as the " +
         "imageBase64 argument, e.g. imageBase64: \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==\" " +
         "(PNG, JPEG, GIF or WebP only, checked by its bytes; at most 1 MB; SVG is refused; counts toward the canvas's 4 MB total). " +

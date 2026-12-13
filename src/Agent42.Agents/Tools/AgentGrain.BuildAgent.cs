@@ -338,6 +338,8 @@ public sealed partial class AgentGrain
             .. _fleetTools.Functions(),
             // run_in_background (ADR 0165): the in-process run service, which no hosted tool provides.
             .. _backgroundRunTools.Functions(),
+            // canvas_list + canvas_push + canvas_update (plan canvas-chat-push): the user's canvas store through a port, which no hosted tool provides.
+            .. _canvasTools.Functions(),
         ];
         if (hostedTools)
         {

@@ -26,6 +26,7 @@
     revealed: null,          // { name, key }: a raw key, held ONLY until the owner dismisses it
     editing: null,           // null | "new" | agent id
     share: null,             // { enabled, url, includeHtmlAndImages } of the open canvas, while the share panel is open
+    focusId: null,           // a widget id from ?w=, focused once after the first snapshot of the linked canvas
   };
 
   // ---------- helpers ----------
@@ -236,6 +237,7 @@
   function dropCanvas(id) {
     S.canvases = S.canvases.filter(c => c.id !== id);
     if (S.current === id) {
+      S.focusId = null;
       closeShare();
       closeStream();
       clearWidgets();
@@ -343,6 +345,26 @@
     }
     growWorld();
     refreshBadges();
+    focusLinked();
+  }
+
+  // A chat link (/canvas/?c={canvas}&w={widget}): pan the widget into view and highlight it once. A widget that is gone
+  // (deleted since the link was written) is a notice, not an error: the canvas stays open. fitWidth already fits all 12
+  // columns, so only the vertical position changes.
+  function focusLinked() {
+    const id = S.focusId;
+    if (!id) return;
+    S.focusId = null;
+    const rec = S.widgets.get(id);
+    if (!rec) { toast("That widget no longer exists."); return; }
+    const vp = $("#viewport").getBoundingClientRect();
+    const k = S.view.k;
+    const top = rec.w.y * ROW, height = rec.w.h * ROW;
+    const target = height * k > vp.height ? 12 - top * k : vp.height / 2 - (top + height / 2) * k;
+    S.view.y = Math.min(8, target);
+    applyView();
+    rec.el.classList.add("focus");
+    setTimeout(() => rec.el.classList.remove("focus"), 3500);
   }
 
   function removeWidget(id) {
@@ -897,7 +919,10 @@
 
     const ok = await loadCanvases();
     // /canvas/?canvas={id} is the link the MCP tools hand out: it opens that canvas (a gone one is dropped by the stream).
-    const linked = new URLSearchParams(location.search).get("canvas");
+    // /canvas/?c={id}&w={widgetId} is the link a chat writes (ADR 0166 amendment); ?canvas= stays for the MCP links.
+    const query = new URLSearchParams(location.search);
+    const linked = query.get("c") || query.get("canvas");
+    S.focusId = linked ? query.get("w") : null;
     const first = linked ? { id: linked } : S.canvases.find(c => c.id === recall()) || S.canvases[0];
     renderPicker();
     if (ok && first) openCanvas(first.id);

@@ -5361,3 +5361,15 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `CanvasShareDirectoryGrain` (hash → owner, canvas, include switch) is its own grain type; the raw token lives only in `UserCanvasSharesGrain`. Revoke, rotate and narrowing the switch write the directory FIRST, and a canvas delete removes the link before clearing the canvas. Public routes resolve everything from the directory and answer a bare 404 on any miss. The snapshot is an allowlist: html, image and unknown kinds are omitted unless the owner ticked the switch, so a new widget kind is hidden from the share view until it is added to `IsShownToViewer`. A rotate whose directory register fails leaves a dead URL until the owner re-enables.
 - **Evidence:** `src/Agent42.Agents/Canvas/UserCanvasSharesGrain.cs`, `src/Agent42.Backend/Canvas/AgentApi.CanvasSharing.cs`, `tests/Agent42.Tests/CanvasShareApiTests.cs`
 - **Verified:** 2026-12-13
+
+### A new selectable tool's names must all map to its key, or the selection never turns them off
+
+- **Claim:** `ToolCatalog.IsToolEnabled` returns **true** for a tool name that is not in `ToolNameToKey`, so a new key whose tool names are not mapped is never gated: it stays on for a user who saved a selection without it and after they deselect it. Append the key last in `AllSelectableToolKeys`/`Descriptors` and map every tool name to it. `CanvasKey_IsAppendedLast_Described_AndMapsEveryTool` pins this for `canvas`, and `CanvasKey_IsOnForNull_AndOffForAnOlderSavedSelection` pins the `null == all` half (ADR 0021).
+- **Evidence:** `src/Agent42.Agents/Tools/ToolCatalog.cs`, `src/Agent42.Agents/Canvas/CanvasToolLimits.cs`, `tests/Agent42.Tests/ToolCatalogTests.cs`
+- **Verified:** 2026-12-13
+
+### `CanvasService` lets Chat and Owner authors change any widget, so a Chat-author writer must add its own ownership check
+
+- **Claim:** `CanvasService` limits only `Agent` authors to their own widgets; a `Chat` or `Owner` author may update, move or remove any widget. The chat's `canvas_update` therefore goes through `CanvasWriterAdapter`, which refuses a widget whose author id is not the chat's own (`chat:{conversationId}`) before it calls the service. Any new `ICanvasWriter` for a Chat author needs the same check, and a test that a chat cannot touch an owner's or an agent's widget.
+- **Evidence:** `src/Agent42.Backend/Canvas/CanvasWriterAdapter.cs`, `src/Agent42.Agents/Canvas/CanvasTools.cs`, `tests/Agent42.Tests/CanvasWriterAdapterTests.cs`
+- **Verified:** 2026-12-13

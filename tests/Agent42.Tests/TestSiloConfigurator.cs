@@ -135,6 +135,10 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             // start_fleet_task asked for. Every AgentGrain host needs one registered or activation fails.
             services.AddSingleton<FakeFleetLauncher>();
             services.AddSingleton<IFleetLauncher>(sp => sp.GetRequiredService<FakeFleetLauncher>());
+            // The canvas writer port (plan canvas-chat-push): the recording stand-in, registered as its concrete type so a test can read
+            // what canvas_push asked for. The grain resolves it optionally; this host registers it so the tools can be driven.
+            services.AddSingleton<FakeCanvasWriter>();
+            services.AddSingleton<ICanvasWriter>(sp => sp.GetRequiredService<FakeCanvasWriter>());
             // Long-term memory (ADR 0056): the recording stand-in, registered as its concrete type too so a
             // test can read which bank recalled and retained. Every AgentGrain host must register a
             // HindsightIntegration or activation fails; a null Client means no provider is attached at all.

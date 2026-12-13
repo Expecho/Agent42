@@ -224,11 +224,11 @@ public class ToolCatalogTests
     public void BrowserToolsAndSharedState_AreAppendedLast_AndMapTheirTools()
     {
         Assert.Equal(
-            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background],
-            ToolCatalog.AllSelectableToolKeys.TakeLast(5));
+            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas],
+            ToolCatalog.AllSelectableToolKeys.TakeLast(6));
         Assert.Equal(
-            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background],
-            ToolCatalog.Descriptors.TakeLast(5).Select(d => d.Key));
+            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas],
+            ToolCatalog.Descriptors.TakeLast(6).Select(d => d.Key));
 
         foreach (var tool in BrowserToolNames)
         {
@@ -243,8 +243,8 @@ public class ToolCatalogTests
     public void ReadDocument_SitsBeforeBrowserTools_AndIsDescribed()
     {
         // Counted from the end, so each key appended after it (fleet, background runs) moves it one further in.
-        Assert.Equal(ToolCatalog.ReadDocument, ToolCatalog.AllSelectableToolKeys[^6]);
-        var descriptor = ToolCatalog.Descriptors[^6];
+        Assert.Equal(ToolCatalog.ReadDocument, ToolCatalog.AllSelectableToolKeys[^7]);
+        var descriptor = ToolCatalog.Descriptors[^7];
         Assert.Equal(ToolCatalog.ReadDocument, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -271,8 +271,8 @@ public class ToolCatalogTests
     [Fact]
     public void PastChats_IsSelectable_Described_AndMapsBothTools()
     {
-        Assert.Equal(ToolCatalog.PastChats, ToolCatalog.AllSelectableToolKeys[^3]);
-        var descriptor = ToolCatalog.Descriptors[^3];
+        Assert.Equal(ToolCatalog.PastChats, ToolCatalog.AllSelectableToolKeys[^4]);
+        var descriptor = ToolCatalog.Descriptors[^4];
         Assert.Equal(ToolCatalog.PastChats, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -301,9 +301,9 @@ public class ToolCatalogTests
     [Fact]
     public void Fleet_IsAppendedLast_Described_AndMapsEveryTool()
     {
-        // Background runs (ADR 0165) came after it, so fleet is now second to last in both lists.
-        Assert.Equal(ToolCatalog.Fleet, ToolCatalog.AllSelectableToolKeys[^2]);
-        var descriptor = ToolCatalog.Descriptors[^2];
+        // Background runs (ADR 0165) and canvas came after it, so fleet is now third to last in both lists.
+        Assert.Equal(ToolCatalog.Fleet, ToolCatalog.AllSelectableToolKeys[^3]);
+        var descriptor = ToolCatalog.Descriptors[^3];
         Assert.Equal(ToolCatalog.Fleet, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -315,12 +315,12 @@ public class ToolCatalogTests
         Assert.Contains("read their files and logs", descriptor.Description, StringComparison.Ordinal);
     }
 
-    // AC3 (ADR 0165) — appended LAST in both lists, described, not a hosted tool, and the key for run_in_background.
+    // AC3 (ADR 0165) — appended in both lists (last until canvas came after it), described, not a hosted tool, and the key for run_in_background.
     [Fact]
     public void BackgroundKey_IsAppendedLast_Described_AndMapsItsTool()
     {
-        Assert.Equal(ToolCatalog.Background, ToolCatalog.AllSelectableToolKeys[^1]);
-        var descriptor = ToolCatalog.Descriptors[^1];
+        Assert.Equal(ToolCatalog.Background, ToolCatalog.AllSelectableToolKeys[^2]);
+        var descriptor = ToolCatalog.Descriptors[^2];
         Assert.Equal(ToolCatalog.Background, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -336,6 +336,36 @@ public class ToolCatalogTests
 
         Assert.True(ToolCatalog.IsToolEnabled(BackgroundRunToolLimits.StartToolName, all));
         Assert.False(ToolCatalog.IsToolEnabled(BackgroundRunToolLimits.StartToolName, saved));
+    }
+
+    // AC5 (plan canvas-chat-push) — appended LAST in both lists, described, not a hosted tool, and the key for ALL THREE tools. An unmapped
+    // tool name always passes the picker filter, so each name is pinned to the key here (the unmapped-name trap).
+    [Fact]
+    public void CanvasKey_IsAppendedLast_Described_AndMapsEveryTool()
+    {
+        Assert.Equal(ToolCatalog.Canvas, ToolCatalog.AllSelectableToolKeys[^1]);
+        var descriptor = ToolCatalog.Descriptors[^1];
+        Assert.Equal(ToolCatalog.Canvas, descriptor.Key);
+        Assert.False(descriptor.RequiresHostedTools);
+        Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
+        Assert.Equal(3, CanvasToolLimits.ToolNames.Count);
+        Assert.All(CanvasToolLimits.ToolNames, name => Assert.Equal(ToolCatalog.Canvas, ToolCatalog.KeyFor(name)));
+    }
+
+    // AC5 — ON for the null (== all) selection, OFF for a selection saved before the key existed (ADR 0021); deselecting removes all three.
+    [Fact]
+    public void CanvasKey_IsOnForNull_AndOffForAnOlderSavedSelection()
+    {
+        var all = ToolCatalog.AllSelectableToolKeys.ToHashSet();
+        var saved = new HashSet<string> { ToolCatalog.WebSearch, ToolCatalog.Background };
+        var withoutCanvas = all.Where(k => k != ToolCatalog.Canvas).ToHashSet();
+
+        foreach (var tool in CanvasToolLimits.ToolNames)
+        {
+            Assert.True(ToolCatalog.IsToolEnabled(tool, all), tool);
+            Assert.False(ToolCatalog.IsToolEnabled(tool, saved), tool);
+            Assert.False(ToolCatalog.IsToolEnabled(tool, withoutCanvas), tool);
+        }
     }
 
     // AC11 — ON for the null (== all) selection, OFF for a selection saved before the key existed (ADR 0021).
@@ -384,7 +414,7 @@ public class ToolCatalogTests
         Assert.Equal(
             [
                 "web_search", "location", "scheduling", "skills", "code_interpreter", "mcp", "memory", "read_web_document",
-                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background",
+                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background", "canvas",
             ],
             ToolCatalog.AllSelectableToolKeys);
     }

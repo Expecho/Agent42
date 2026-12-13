@@ -360,6 +360,24 @@ public sealed class TurnContext
         }
     }
 
+    private int _canvasWrites;
+
+    /// <summary>
+    /// Canvas pushes and updates the chat made during this run, bounded by <see cref="CanvasToolLimits.MaxPushesPerTurn"/>. Per run, so
+    /// two runs in flight on one activation each have their own budget, and a background run counts the same way.
+    /// <see cref="int.MaxValue"/> (exhausted) when closed.
+    /// </summary>
+    public int CanvasWrites => IsClosed ? int.MaxValue : Volatile.Read(ref _canvasWrites);
+
+    /// <summary>Counts a canvas write that succeeded. Ignored when closed.</summary>
+    public void RecordCanvasWrite()
+    {
+        if (!IsClosed)
+        {
+            Interlocked.Increment(ref _canvasWrites);
+        }
+    }
+
     /// <summary>Counts a started fleet task. Ignored when closed.</summary>
     public void RecordFleetStart()
     {
