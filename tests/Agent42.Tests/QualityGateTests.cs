@@ -93,10 +93,14 @@ public sealed class QualityGateTests
     {
         var declared = int.Parse(
             Regex.Match(Gates(), $@"^\s*{gateKey}:\s*(\d+)", RegexOptions.Multiline).Groups[1].Value);
+        // `.claude/worktrees/*` holds other checkouts of this repo (agent worktrees): each carries its own SonarLint.xml,
+        // which is not part of THIS build, so counting it would report a phantom second override.
+        var worktrees = $"{Path.DirectorySeparatorChar}.claude{Path.DirectorySeparatorChar}worktrees{Path.DirectorySeparatorChar}";
         var configured = Directory
             .EnumerateFiles(RepoRoot(), "SonarLint.xml", SearchOption.AllDirectories)
             .Where(p => !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                && !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                && !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !p.Contains(worktrees, StringComparison.Ordinal))
             .Select(p => Regex.Match(
                 File.ReadAllText(p),
                 $@"<Key>{rule}</Key>\s*<Parameters>\s*<Parameter>\s*<Key>{parameter}</Key>\s*<Value>(\d+)</Value>",
