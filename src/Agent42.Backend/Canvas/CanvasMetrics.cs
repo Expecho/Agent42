@@ -17,12 +17,14 @@ public static class CanvasMetrics
         public const string SseCanvas = "sse-canvas";
         public const string SseUser = "sse-user";
         public const string UserBytes = "user-bytes";
+        public const string ShareLive = "share-live";
     }
 
     public const string RateLimitedName = "canvas.writes.rate_limited";
     public const string CapRefusedName = "canvas.cap.refused";
     public const string UserBudgetRejectedName = "canvas.writes.user_budget_rejected";
     public const string SharePollName = "canvas.share.polls";
+    public const string ShareLiveConnectionsName = "canvas.share.live.connections";
     public const string RetentionDeletedName = "canvas.retention.deleted";
     public const string HistoryRestoredName = "canvas.history.restored";
 
@@ -39,6 +41,9 @@ public static class CanvasMetrics
 
     private static readonly Counter<long> SharePolls =
         Meter.CreateCounter<long>(SharePollName, unit: "{poll}", description: "Polls of a shared canvas snapshot.");
+
+    private static readonly UpDownCounter<long> ShareLiveConnections =
+        Meter.CreateUpDownCounter<long>(ShareLiveConnectionsName, unit: "{connection}", description: "Open live (SSE) streams of shared canvases.");
 
     private static readonly Counter<long> RetentionDeleted =
         Meter.CreateCounter<long>(RetentionDeletedName, unit: "{canvas}", description: "Canvases the idle retention sweep removed, tagged by reason (idle, dangling).");
@@ -60,6 +65,9 @@ public static class CanvasMetrics
 
     /// <summary>One operation refused by <paramref name="cap"/> (one of <see cref="Caps"/>).</summary>
     public static void CapReached(string cap) => CapRefused.Add(1, new KeyValuePair<string, object?>("cap", cap));
+
+    /// <summary>A live share stream opened (+1) or closed (-1).</summary>
+    public static void ShareLiveChanged(int delta) => ShareLiveConnections.Add(delta);
 
     /// <summary>One poll of a shared canvas (called by the public share route).</summary>
     public static void SharePoll() => SharePolls.Add(1);

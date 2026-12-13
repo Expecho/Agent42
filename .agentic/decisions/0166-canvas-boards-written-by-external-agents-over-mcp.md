@@ -328,3 +328,74 @@ measurements**. `MaxRevisionsPerWidget = 10` is a default, unmeasured; revisit i
   While there the badge code was fixed to compare the author kind case-insensitively: the API sends the enum name ("Owner") and the
   page compared with "owner", so an owner badge had shown "Owner · name" and missed its colour.
 - **Not built.** Agent-visible history, per-revision diffs, restoring a deleted widget, and pruning history under the per-user cap.
+
+## Amendment: live share viewer (plan 3, item D)
+
+- **Built OFF, without the M2 measurement.** Whether the ingress passes an SSE GET on an excluded path is still unmeasured (the M2 note
+  in the MR-D amendment measured a snapshot GET, not a stream). The user decided to build it anyway, so it ships behind
+  `Canvas:ShareLive:Enabled` (env `Canvas__ShareLive__Enabled=true`; default false, read per request from `IConfiguration`).
+  Off, `GET /api/share/canvas/{token}/events` answers the same bare 404 as an unknown token (same body, same headers) and the snapshot JSON
+  has no `live` member at all. On, the snapshot carries `live: true` and the viewer tries the stream.
+- **The viewer falls back to polling, so enabling is safe.** `canvas-viewer.js` opens one `EventSource` only when the snapshot says
+  `live: true`. Any error, a 404 or 429, no first event within 10 s, or a `resnapshot` that arrives within 5 s of opening returns it to
+  the 5 s poll loop (which stays intact), and after two failed attempts the page polls for the rest of its life. A hidden tab closes its
+  stream. A `resnapshot` later in a stream's life (age cap, overflow, switch change) is not a failure: the page polls once and reconnects.
+  Deltas apply only above the revision on screen.
+- **The route.** Inside the already excluded `/api/share/*` wildcard: no `excludedPaths` or public-path change (`EasyAuthExclusionTests`
+  and the viewer's literal URL guard pass). It self-enforces like its siblings: the token resolves through the share directory
+  (`ResolveShareAsync`, never `GetUserId()`), the service is resolved with `GetService`, every miss is a bare 404, and a connect counts
+  against the per-token poll limiter. It subscribes to the same `CanvasEventHub` as the owner stream (subscribe first, then snapshot,
+  drop deltas at or below the snapshot revision), so exactly-once is the hub's, not new logic. Headers: `Cache-Control: no-cache`,
+  `X-Accel-Buffering: no`, `text/event-stream`.
+- **Same allowlist as the snapshot.** Frames use `SharedCanvasWidgetResponse` (author name and kind, no author id, no blob key, no byte
+  count). html, image and unknown kinds are dropped from the snapshot and from every delta unless the link's switch is on; the stream
+  tracks which widget ids it showed so a `widget-removed` for a hidden widget is not sent either. A canvas delete ends the stream
+  without a frame (the viewer's reconnect finds the 404).
+- **Caps and timeouts (public, unauthenticated, so a slow-loris surface).** `CanvasShareLiveGate`: 3 streams per token
+  (`CanvasLimits.MaxShareLiveStreamsPerToken`: a second tab plus a reload whose old socket is not yet noticed as dead) and 100 overall
+  (`MaxShareLiveStreamsTotal`), over either a 429 with `Retry-After` and `canvas.cap.refused{cap=share-live}`; the hub's per-canvas
+  and per-user caps still apply (a refusal there is the same 429). A stream lives at most 10 minutes (`ShareLiveMaxAgeSeconds`), then
+  ends with a `resnapshot` and the viewer reconnects; every frame write has a 10 s deadline (`ShareLiveWriteTimeoutSeconds`), so a client
+  that stops reading cannot hold the socket; a comment line every 15 s keeps the ingress from dropping a quiet stream. There is no
+  separate idle timeout: a quiet canvas is a legitimate idle viewer, and the age cap plus the write deadline already bound both abuse
+  shapes. `canvas.share.live.connections` (an up-down counter) shows the open streams.
+- **Revoke closes open streams.** Chosen over a registry of live streams signalled from `CanvasService.Share`: every 5 s
+  (`ShareLiveRecheckSeconds`) the stream re-resolves its token. A token that no longer resolves (stopped, rotated, canvas deleted, directory
+  gone) ends the stream silently, so the viewer's reconnect gets the 404 and shows "revoked"; a changed html/image switch (narrowed or
+  widened) sends `resnapshot` and ends, so the viewer refetches with the new shaping. Revocation still removes the directory entry first,
+  so new connections fail at once; open ones end within 5 s. No code in the owner paths changed.
+- **Rule 12.** The per-token and global counters and the hub subscriptions are process-local state and join the list of single-replica
+  state beside the poll limiter; a restart only costs viewers a reconnect (the store stays the truth).
+- **Enabling it.** Run the M2 probe against the real host with the flag on, then set the variable. The probe for a stream:
+  `curl -sN -H "Accept: text/event-stream" -D - "https://<host>/api/share/canvas/<token>/events"` should answer `200`, `content-type:
+  text/event-stream`, a `snapshot` event at once and a `: keep-alive` line about every 15 s (with no sign-in redirect and no buffering
+  until the connection closes). If it buffers or redirects, leave the flag off: the viewer polls. That check (AC7) is manual and
+  post-deploy; record the result in the plan's Progress.
+- **Not built.** An explicit registry-based close (the recheck is simpler and bounded), a per-IP limit (the host sits behind the ingress,
+  and the caps are per token and global), and a stream for the owner-less polling of other share kinds.
+
+### Live share viewer: review corrections (same amendment)
+
+These supersede the revoke and keep-alive wording above where they differ; the earlier text stays as the history of the first cut.
+
+- **Revoke guarantee, as implemented.** The 5 s recheck alone was not enough: a hub backlog could starve it (`Task.WhenAny` favours its first
+  argument) and frames could still go out for up to 5 s after a revoke. Now every hub item is preceded by a re-resolve of the token, reused
+  for at most `CanvasLimits.ShareLiveResolveCacheSeconds` (1 s), and the periodic recheck is decided from elapsed time on every loop
+  iteration, not from which task finished first. Guarantee: **no data frame is written more than 1 s after a stop, rotate, canvas delete or
+  switch change committed, except a write already in flight**; with the cache at zero (the tests) no frame follows at all. A stopped, rotated
+  or deleted link ends the stream silently; a changed switch writes one `resnapshot` and ends it. An idle stream notices within the 5 s
+  recheck. Cost: two grain calls per frame at most once a second, plus two per recheck per stream.
+- **Heartbeat and watchdog.** `EventSource` never exposes comment lines, so the comment keep-alive could not tell the viewer its stream was dead
+  (polling is off while a stream is up). The server now sends a named `ping` event (`data: {}`, nothing else) after 15 s without a write,
+  and the viewer re-arms a 40 s stall watchdog on every event (ping and snapshot included). When it fires the stream is dropped, counted as a
+  failure toward the 2-failure stickiness, and polling resumes. (The `: keep-alive` comment is no longer sent; a ping is a real chunk for
+  the ingress too.)
+- **Default-deny shaping.** Only `widget-added`, `widget-updated` and `widget-moved` are shaped into widget frames; any other event type is
+  dropped. A widget the viewer shows that becomes hidden (a kind change) is sent as `widget-removed` and forgotten, so the page cannot keep a
+  stale widget.
+- **Public viewers count against the owner's hub caps.** They subscribe through the same `CanvasEventHub` under the owner's user id, so they use
+  the canvas's 20 slots and the owner's 50 across canvases. The per-token cap (3) bounds that for one link; the owner's own live views on the
+  same canvas can be refused (a 429) when public streams fill the 20, and a link shared on many canvases can use up the owner's 50.
+- **Process-local state (rule 12 list, for the parent to carry into CLAUDE.md).** `CanvasShareLiveGate` (per-token and global stream counters,
+  the `canvas.share.live.connections` gauge) and the hub subscriptions of public streams join the single-replica list beside the share poll
+  limiter. A restart only costs viewers a reconnect.

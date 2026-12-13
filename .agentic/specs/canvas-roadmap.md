@@ -8,7 +8,7 @@ earlier plan creates (its Context section cites paths that do not exist until th
 |---|------|------------|----------|--------|
 | 1 | [`plan-canvas.md`](completed/plan-canvas.md) | nothing | Canvases, named canvas agents + API keys, external-agent MCP endpoint, owner page (infinite canvas, live SSE), html + image widgets, read-only share link | **merged 2026-12-13** (MR-A #357, MR-B #358, MR-C #359, MR-D); M1, M2 and AC21 still manual |
 | 2 | [`plan-canvas-chat-push.md`](completed/plan-canvas-chat-push.md) | plan 1 fully merged (uses `CanvasService`, `CanvasAuthor`, the shared tool descriptions and the `/canvas/` page) | A selectable chat tool that pushes output to a canvas, and a link to it in the chat | **merged 2026-12-13**; AC10 (link renders in a chat bubble) still manual |
-| 3 | [`plan-canvas-hardening.md`](plan-canvas-hardening.md) | plan 2 merged; plan 1 **deployed** with post-deploy checks M1 and M2 recorded | Things that need production measurement first: live share viewer, widget history/undo, quotas, retention | approved 2026-12-12; starts after plan 2 is merged and plan 1 is deployed; gated on measurements |
+| 3 | [`plan-canvas-hardening.md`](completed/plan-canvas-hardening.md) | plan 2 merged; plan 1 **deployed** with post-deploy checks M1 and M2 recorded | Things that need production measurement first: live share viewer, widget history/undo, quotas, retention | **built 2026-12-13 without the measurements** at the user's instruction (A-C unmeasured defaults; D ships off behind a flag until M2 is run) |
 
 ## Order inside plan 1 (its MRs)
 

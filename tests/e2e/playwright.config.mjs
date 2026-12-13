@@ -34,6 +34,9 @@ export default defineConfig({
   webServer: only === "selfhost" ? undefined : {
     command: "dotnet run --project tools/Agent42.DevHost",
     cwd: repoRoot,
+    // The live canvas share stream is off by default (ADR 0166 live share amendment); the e2e run turns it on so canvas.spec.mjs
+    // can prove it. E2E_SHARE_LIVE=false runs the flag-off behaviour (the live test then skips itself).
+    env: { ...process.env, Canvas__ShareLive__Enabled: process.env.E2E_SHARE_LIVE ?? "true" },
     url: devhostUrl,
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,

@@ -77,6 +77,23 @@ public sealed partial class CanvasService
     public Task<CanvasSnapshot> ReadSharedSnapshotAsync(CanvasShareTarget target)
         => grains.Canvas(target.UserId, target.CanvasId).GetAsync();
 
+    /// <summary>
+    /// Attaches a public live-stream subscriber to the shared canvas (subscribe first, then snapshot, like the owner stream). The
+    /// hub's per-canvas and per-user caps still apply (the owner's own views count too); a refusal is counted as <c>share-live</c>.
+    /// </summary>
+    public async Task<CanvasResult<CanvasSubscription>> SubscribeSharedAsync(CanvasShareTarget target, CancellationToken cancellationToken = default)
+    {
+        var canvas = grains.Canvas(target.UserId, target.CanvasId);
+        var result = await hub.SubscribeAsync(StreamKey(target.UserId, target.CanvasId), target.UserId, _ => canvas.GetAsync(), cancellationToken);
+        if (result.Ok)
+        {
+            return CanvasResult<CanvasSubscription>.Success(result.Subscription!);
+        }
+
+        CanvasMetrics.CapReached(CanvasMetrics.Caps.ShareLive);
+        return CanvasResult<CanvasSubscription>.Fail(CanvasOutcome.LimitReached, "Too many live views are open.");
+    }
+
     private async Task<bool> ExistsAsync(string userId, string canvasId)
         => IsSafeId(userId) && IsSafeId(canvasId) && (await grains.Canvas(userId, canvasId).GetAsync()).Exists;
 }

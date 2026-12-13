@@ -84,6 +84,7 @@ GET /api/providers/github/start [HttpMethodMetadata,ParameterBindingMetadata,Rou
 GET /api/push/config [HttpMethodMetadata,NullableContextAttribute,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/search [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/share/canvas/{token} [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+GET /api/share/canvas/{token}/events [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/share/canvas/{token}/widgets/{widgetId}/content [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/share/canvas/{token}/widgets/{widgetId}/frame [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/share/canvas/{token}/widgets/{widgetId}/image [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Agent42.Agents;
 
 namespace Agent42.Backend;
@@ -15,8 +16,12 @@ public sealed record CanvasShareRequest(bool Enabled, bool IncludeHtmlAndImages)
 public sealed record SharedCanvasWidgetResponse(
     string Id, string Kind, string Title, string AuthorName, string AuthorKind, int X, int Y, int W, int H, int Z, int Rev);
 
-/// <summary>What a share link's viewer gets of a canvas: title, revision, widgets. No canvas id, no agents, no keys.</summary>
-public sealed record SharedCanvasResponse(string Title, int Rev, bool IncludesHtmlAndImages, IReadOnlyList<SharedCanvasWidgetResponse> Widgets);
+/// <summary>
+/// What a share link's viewer gets of a canvas: title, revision, widgets. No canvas id, no agents, no keys. <see cref="Live"/> is true
+/// only when the operator turned the live stream on (ADR 0166 live share amendment); off, the field says nothing the old shape did not.
+/// </summary>
+public sealed record SharedCanvasResponse(string Title, int Rev, bool IncludesHtmlAndImages, IReadOnlyList<SharedCanvasWidgetResponse> Widgets,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Live = false);
 
 /// <summary>
 /// Read-only share links for canvases (ADR 0166 MR-D), the twin of ADR 0035's and ADR 0120's. The owner routes sit behind Easy
@@ -40,6 +45,7 @@ public static partial class AgentApi
         // The literal "canvas" segment makes these distinct from /api/share/{token}: literals win over parameters, and a
         // conversation token resolves in another directory, so it finds nothing here (CanvasShareApiTests pins both ways).
         app.MapGet("/api/share/canvas/{token}", GetSharedCanvas);
+        app.MapGet("/api/share/canvas/{token}/events", StreamSharedCanvasEvents);
         app.MapGet("/api/share/canvas/{token}/widgets/{widgetId}/content", GetSharedCanvasWidgetContent);
         app.MapGet("/api/share/canvas/{token}/widgets/{widgetId}/frame", GetSharedCanvasWidgetFrame);
         app.MapGet("/api/share/canvas/{token}/widgets/{widgetId}/image", GetSharedCanvasWidgetImage);
@@ -102,7 +108,8 @@ public static partial class AgentApi
             return CanvasFailure(CanvasOutcome.RateLimited, "Too many requests. Wait a moment and try again.");
         }
 
-        return Results.Json(ToSharedCanvasResponse(await canvases.ReadSharedSnapshotAsync(target), target.IncludeHtmlAndImages));
+        return Results.Json(ToSharedCanvasResponse(
+            await canvases.ReadSharedSnapshotAsync(target), target.IncludeHtmlAndImages, CanvasShareLiveEnabled(services)));
     }
 
     private static async Task<IResult> GetSharedCanvasWidgetContent(string token, string widgetId, IServiceProvider services, HttpContext http)
@@ -165,12 +172,13 @@ public static partial class AgentApi
         };
     }
 
-    private static SharedCanvasResponse ToSharedCanvasResponse(CanvasSnapshot snapshot, bool includeHtmlAndImages)
+    private static SharedCanvasResponse ToSharedCanvasResponse(CanvasSnapshot snapshot, bool includeHtmlAndImages, bool live = false)
         => new(
             snapshot.Title,
             snapshot.Rev,
             includeHtmlAndImages,
             [.. snapshot.Widgets
                 .Where(w => IsShownToViewer(w.Kind, includeHtmlAndImages))
-                .Select(w => new SharedCanvasWidgetResponse(w.Id, w.Kind, w.Title, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev))]);
+                .Select(w => new SharedCanvasWidgetResponse(w.Id, w.Kind, w.Title, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev))],
+            live);
 }
