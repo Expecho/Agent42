@@ -96,6 +96,15 @@ public static class CanvasLimits
     /// <summary>Checklist title, in characters.</summary>
     public const int MaxChecklistTitleChars = 100;
 
+    /// <summary>Log lines kept. 500 lines is a screenful of scrollback; an append rolls the oldest off beyond it.</summary>
+    public const int MaxLogLines = 500;
+
+    /// <summary>Characters in one log line. A longer line is refused, never cut.</summary>
+    public const int MaxLogLineChars = 500;
+
+    /// <summary>Log size, in UTF-8 bytes. Well under the global 64 KB so one append never nears it.</summary>
+    public const int MaxLogBytes = 32 * 1024;
+
     /// <summary>Status detail length, in characters.</summary>
     public const int MaxStatusDetailChars = 500;
 

@@ -64,6 +64,29 @@ public sealed class CanvasQuotaTests(SharedClusterFixture fixture) : SharedClust
     }
 
     [Fact]
+    public async Task ReplacingALog_ChecksTheNetDelta_NotTheWholeNewSize()
+    {
+        var h = NewHarness();
+        // 400 lines of 80 characters: about 32 KB, a log at its cap.
+        string Log(char c) => string.Join('\n', Enumerable.Repeat(new string(c, 80), 400));
+        var logCanvas = await h.NewCanvasAsync();
+        var log = (await h.Service.AddWidgetAsync(h.User, Owner, logCanvas, "log", "w", Log('a'))).Data!.Widget!;
+        var fill = await h.NewCanvasAsync();
+        Assert.True((await h.AddAsync(fill, 30_000)).Ok);
+        Assert.True((await h.AddAsync(fill, 30_000)).Ok);
+        // Leave the user 100 bytes under the cap.
+        var rest = (int)(Cap - log.ContentBytes - 60_000 - 100);
+        Assert.True((await h.AddAsync(fill, rest)).Ok);
+        Assert.Equal(Cap - 100, await h.Index.GetTotalBytesAsync());
+
+        var replaced = await h.Service.UpdateWidgetAsync(h.User, Owner, logCanvas, log.Id, null, Log('b'));
+
+        Assert.True(replaced.Ok, replaced.Message);
+        Assert.Equal(Cap - 100, await h.Index.GetTotalBytesAsync());
+        Assert.Equal(4, h.Blobs.Keys.Count);
+    }
+
+    [Fact]
     public async Task DeletingAWidgetOrACanvas_FreesQuota()
     {
         var h = NewHarness();

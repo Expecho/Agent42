@@ -124,6 +124,9 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .mt-flat { color: var(--muted); }
 .mt-spark { width: 100%; height: 36px; margin-top: 4px; }
 .mt-spark polyline { stroke: var(--accent); stroke-width: 2; }
+.log { font: 12px/1.45 var(--mono, ui-monospace, monospace); }
+.lg-line { white-space: pre-wrap; word-break: break-word; min-height: 1.45em; }
+.lg-line + .lg-line { border-top: 1px solid var(--line-soft, transparent); }
 .checklist { display: grid; gap: 8px; }
 .cl-title { font-weight: 600; word-break: break-word; }
 .cl-progress { display: flex; align-items: center; gap: 8px; }

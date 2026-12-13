@@ -14,6 +14,7 @@ public enum CanvasWidgetKind
     Html,
     Metric,
     Checklist,
+    Log,
 }
 
 /// <summary>Parsing, wire names and default sizes for <see cref="CanvasWidgetKind"/>.</summary>
@@ -44,6 +45,13 @@ public static class CanvasWidgetKinds
         return Enum.TryParse(trimmed, ignoreCase: true, out kind) && Enum.IsDefined(kind);
     }
 
+    /// <summary>
+    /// False for a kind that keeps no revisions (a log: it is rewritten by every append, a history of it would be a copy per line).
+    /// The grain orphans the superseded blob for such a kind instead of retaining it. Takes the stored wire name; an unknown name
+    /// keeps history like any other.
+    /// </summary>
+    public static bool KeepsHistory(string kindName) => !(TryParse(kindName, out var kind) && kind == CanvasWidgetKind.Log);
+
     /// <summary>The default (width, height) in grid units, used when the caller gives none.</summary>
     public static (int W, int H) DefaultSize(CanvasWidgetKind kind) => kind switch
     {
@@ -58,6 +66,7 @@ public static class CanvasWidgetKinds
         CanvasWidgetKind.Html => (6, 8),
         CanvasWidgetKind.Metric => (3, 2),
         CanvasWidgetKind.Checklist => (4, 5),
+        CanvasWidgetKind.Log => (6, 5),
         _ => (4, 4),
     };
 }

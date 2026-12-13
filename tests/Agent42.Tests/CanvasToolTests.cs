@@ -108,6 +108,20 @@ public sealed class CanvasToolTests
     }
 
     [Fact]
+    public async Task Push_ALog_IsAcceptedFromAChat()
+    {
+        var writer = new FakeCanvasWriter();
+        const string content = "started build\ntests 120/400";
+
+        var result = await CallAsync(Tools(writer), Chat(), "canvas_push",
+            new { canvasId = "canvas-1", kind = "log", title = "Run", content });
+
+        var push = Assert.Single(writer.Pushes);
+        Assert.Equal(("log", content), (push.Kind, push.Content));
+        Assert.Contains("/canvas/?c=canvas-1&w=widget-1", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Author_FallsBackToChat_WhenTheAgentHasNoName()
     {
         var writer = new FakeCanvasWriter();

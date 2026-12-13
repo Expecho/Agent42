@@ -439,7 +439,7 @@
     rec.parts.title.textContent = w.title || w.kind;
     rec.parts.kind.textContent = w.kind;
     place(rec);
-    if (isNew || refetch) loadContent(rec);
+    if (isNew || refetch) refreshContent(rec);
     growWorld();
     refreshBadges();
     if (refetch && S.history && S.history.id === w.id) loadHistory();
@@ -575,6 +575,17 @@
   }
 
   // ---------- content ----------
+
+  // A log is appended to as fast as an agent narrates: refetch it at most once a second, with one trailing fetch for what arrived meanwhile.
+  function refreshContent(rec) {
+    if (rec.w.kind !== "log") { void loadContent(rec); return; }
+    if (rec.logTimer) { rec.logDirty = true; return; }
+    void loadContent(rec);
+    rec.logTimer = setTimeout(() => {
+      rec.logTimer = 0;
+      if (rec.logDirty) { rec.logDirty = false; refreshContent(rec); }
+    }, 1000);
+  }
 
   async function loadContent(rec) {
     const token = ++rec.token;
@@ -756,6 +767,24 @@
         c.title ? h("div", { class: "cl-title", text: String(c.title) }) : null,
         h("div", { class: "cl-progress" }, bar, h("span", { class: "cl-count", text: label })),
         list));
+    },
+
+    // log: one entry per line (ADR 0166 amendment). Each line is its own element via textContent, never innerHTML. The widget body is the
+    // scroller: it follows the newest line while it is at the bottom and keeps the reader's place once they scroll up, across the
+    // replaceChildren() a refetch does (the scroll state lives on the body, which survives it).
+    log(body, text) {
+      const follow = body._logTail !== false, top = body._logTop || 0;
+      if (!body._logBound) {
+        body._logBound = true;
+        body.addEventListener("scroll", () => {
+          body._logTail = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
+          body._logTop = body.scrollTop;
+        }, { passive: true });
+      }
+      const lines = String(text).split("\n");
+      if (lines.length && lines[lines.length - 1] === "") lines.pop();
+      body.append(h("div", { class: "log", role: "log" }, ...lines.map(l => h("div", { class: "lg-line", text: l }))));
+      body.scrollTop = follow ? body.scrollHeight : top;
     },
 
     url(body, text) {
