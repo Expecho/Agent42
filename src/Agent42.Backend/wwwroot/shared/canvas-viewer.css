@@ -1,0 +1,77 @@
+/* ————————————————————————————————————————————————
+   Agent 42 · public read-only canvas viewer (ADR 0166 MR-D)
+   Palette tokens come from themes.css (ADR 0129); nothing here hard-codes a colour.
+   Light is the default for a recipient; the toggle in canvas.html sets data-theme.
+   ———————————————————————————————————————————————— */
+
+:root {
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 10px;
+  --panel: var(--bg-raised);
+  --panel-2: var(--bg-inset);
+  --line-2: var(--line);
+  --text: var(--ink);
+  --muted: var(--ink-dim);
+  --faint: var(--ink-faint);
+  --accent: var(--amber);
+  --ok: var(--green);
+  --bad: var(--red);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px/1.5 var(--mono); min-height: 100vh; }
+a { color: var(--accent); }
+
+.cv-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line-soft); background: var(--bg-raised); }
+.cv-brand { font-weight: 600; letter-spacing: .08em; font-size: 12px; }
+.cv-mark { color: var(--accent); margin-right: 6px; }
+.cv-badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.cv-theme { margin-left: auto; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); border-radius: var(--radius); min-width: 32px; min-height: 32px; cursor: pointer; font: inherit; }
+.cv-theme:hover { border-color: var(--amber-deep); color: var(--accent); }
+
+.cv-main { padding: 14px 14px 40px; }
+.cv-head { max-width: 864px; margin: 0 auto 10px; }
+.cv-title { margin: 0; font-size: 18px; }
+.cv-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.cv-state { max-width: 864px; margin: 24px auto; color: var(--muted); text-align: center; }
+
+/* The 12-column world (72 x 36 px cells), scaled to fit by canvas-viewer.js. */
+#stage { max-width: 864px; margin: 0 auto; overflow: hidden; position: relative; }
+#world { position: relative; transform-origin: 0 0; }
+
+/* ————— widgets (read-only twin of /canvas/) ————— */
+.widget { position: absolute; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 0 var(--line-soft); }
+.w-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line-soft); flex: none; min-height: 30px; }
+.w-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 3.5em; flex: 1 1 auto; }
+.w-kind { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; flex: none; }
+.w-badge { flex: 0 1 auto; margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; }
+.w-badge[data-kind="owner"] { color: var(--accent); border-color: var(--amber-deep); }
+.w-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; overscroll-behavior: contain; }
+.w-note { color: var(--muted); font-style: italic; margin: 0; }
+
+.w-text { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
+.w-link { word-break: break-all; }
+.w-img { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; object-fit: contain; }
+.w-body.framed { padding: 0; overflow: hidden; }
+.w-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+.w-body.md > :first-child { margin-top: 0; }
+.w-body.md > :last-child { margin-bottom: 0; }
+.w-body.md pre { background: var(--panel-2); padding: 8px; border-radius: 7px; overflow: auto; }
+.w-body.md code { font-family: var(--mono); }
+.w-body .rich-chart { position: relative; max-width: 100%; }
+.w-body .rich-diagram { max-width: 100%; overflow: auto; }
+.w-body .rich-diagram svg { max-width: 100%; height: auto; }
+.w-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.w-table th, .w-table td { border: 1px solid var(--line-2); padding: 4px 8px; text-align: left; vertical-align: top; word-break: break-word; }
+.w-table th { background: var(--panel-2); }
+.status { display: flex; align-items: center; gap: 8px; }
+.status .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--faint); flex: none; }
+.status .st-label { font-size: 15px; }
+.status .st-state { margin-left: auto; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.st-ok .dot { background: var(--ok); }
+.st-warn .dot { background: var(--warn); }
+.st-error .dot { background: var(--bad); }
+.st-info .dot { background: var(--accent); }
+.st-detail { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }

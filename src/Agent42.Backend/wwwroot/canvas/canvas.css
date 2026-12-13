@@ -107,7 +107,7 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .st-detail { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
 
 /* ————— agents drawer ————— */
-#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -8px 0 24px var(--shadow); display: flex; flex-direction: column; z-index: 200000; }
+#drawer, #sharePanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -8px 0 24px var(--shadow); display: flex; flex-direction: column; z-index: 200000; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 .drawer-body { flex: 1; overflow: auto; padding: 14px; display: grid; gap: 12px; align-content: start; }
 .drawer-body p { margin: 0; }
@@ -122,6 +122,7 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .grants { display: grid; gap: 4px; max-height: 180px; overflow: auto; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 7px; }
 .copy-row { display: flex; gap: 6px; }
 .copy-row input { flex: 1; min-width: 0; }
+.warn-note { margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); border-radius: 7px; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); font-size: 12px; }
 
 /* ————— dialog and toast ————— */
 .dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 18px 22px; width: min(440px, calc(100vw - 32px)); }
@@ -140,5 +141,5 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
   .spacer { display: none; }
   .w-head { min-height: 36px; }
   .w-grip { width: 28px; height: 28px; }
-  #drawer { width: 100vw; border-left: 0; }
+  #drawer, #sharePanel { width: 100vw; border-left: 0; }
 }

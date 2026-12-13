@@ -328,6 +328,7 @@ public sealed class PwaAssetsTests
     [Theory]
     [InlineData("/shared/index.html")]
     [InlineData("/shared/fleet.html")]
+    [InlineData("/shared/canvas.html")]
     [InlineData("/legal/privacy.html")]
     [InlineData("/legal/terms.html")]
     public async Task PublicPages_DoNotReadTheUsersPalette(string page)
@@ -340,6 +341,7 @@ public sealed class PwaAssetsTests
     [Theory]
     [InlineData("/shared/index.html")]
     [InlineData("/shared/fleet.html")]
+    [InlineData("/shared/canvas.html")]
     public async Task SharedPages_LoadThemesCss(string page)
         => Assert.Contains("href=\"themes.css\"", await _client.GetStringAsync(page));
 

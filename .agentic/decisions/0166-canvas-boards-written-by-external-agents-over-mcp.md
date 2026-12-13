@@ -120,4 +120,59 @@ adds widgets over MCP at `/api/canvas-mcp`. Every widget records its author, tak
   from them at serve time (never stored or client-supplied), `nosniff`, `Cache-Control: private, no-store` and a
   `sandbox; default-src 'none'` CSP in case it is opened top-level. A url image, another kind, another canvas or another user is a 404.
 - **Not changed.** The artifact routes, their tests and the share routes. The public canvas share (MR-D) must put the html frame and
-  image routes behind the "include html and images" switch and serve the same headers.
+  image routes behind the "include html and images" switch and serve the same headers (done, see the MR-D amendment).
+
+## Amendment (MR-D, 2026-12-13): the read-only share link
+
+- **Shape.** The owner can share one canvas as a read-only link, the twin of ADR 0035 (chats) and ADR 0120 (fleet tasks).
+  `CanvasShareDirectoryGrain` (token hash to `{UserId, CanvasId, IncludeHtmlAndImages}`) is a directory of its own: a chat or
+  fleet token never resolves in it and the reverse (`CanvasShareApiTests` pins both directions). `UserCanvasSharesGrain`, one per
+  user, holds the links (canvas id, RAW token, created, the switch) and keeps the directory in step in ADR 0035's orders:
+  enabling writes state first and registers second, and enabling again re-registers the same token (heals a crash); **revoke,
+  rotate and narrowing the switch go to the directory first** (gotchas: share link), so a crash leaves a dead or narrower link,
+  never a live revoked one. Deleting a canvas removes its link first (`CanvasService.DeleteCoreAsync`), so no token outlives it and
+  the directory keeps no residue. Both grains ride the shared `agent-state` provider (state names `canvas-shares`,
+  `canvas-share-directory`), no new container. The switch is a plain `bool` defaulting to **false**: Cosmos omits false, so a
+  document that lost the field reads as the safe value (proved in `GrainStorageSerializerTests`).
+- **Owner routes** (Easy Auth default-deny, `GetUserId()`): `GET /api/canvases/{id}/share`, `PUT` (`{enabled, includeHtmlAndImages}`;
+  the switch defaults to false when omitted), `POST .../share/rotate`, `DELETE .../share`. The URL is
+  `{scheme}://{host}/shared/canvas.html#{token}`: the token rides the fragment, as in ADR 0035/0120.
+- **Public routes** at the fixed prefix `/api/share/canvas/{token}`: the snapshot, `.../widgets/{id}/content`, `.../frame`,
+  `.../image`. They are inside the `/api/share/*` wildcard Easy Auth already excludes, so there is **no Bicep, `PublicPaths` or
+  `excludedPaths` change** (`PublicPathsTests` passes unchanged, and `EasyAuthExclusionTests` gained the new routes as cases). They
+  SELF-ENFORCE: the token is the only credential, the owner and canvas come from the directory (never `GetUserId()`: a signed-in
+  stranger sees exactly what an anonymous caller sees), and every miss is a bare 404 (unknown or revoked token, a deleted canvas,
+  another canvas's widget, the switch off). The literal `canvas` segment beats the `{token}` parameter of `/api/share/{token}`,
+  and the directories are disjoint, so neither route family can shadow the other. The service is resolved through
+  `IServiceProvider.GetService` (gotchas: route matcher); a host without it answers 404.
+- **D7 threat model: html and images are off by default.** A public link puts agent-authored content in front of a third party on
+  the app's own domain. An html widget is arbitrary script under the sandbox: it cannot read the app or call out by script, but it
+  can render a convincing lookalike (a "sign in again" page) and embed https pages (`frame-src https:`). An image widget makes the
+  recipient's browser fetch an address the agent chose, which is a tracking pixel. So the snapshot **omits html and image widgets
+  entirely** (and any kind this build does not know) unless the owner ticked "include html and images", and their `frame`, `image`
+  and `content` routes 404 even when guessed. The html *source* is never served as text (only the frame route, only with the
+  switch on). With the switch on, the frame carries `ArtifactCsp` verbatim through the same helpers as the owner route
+  (`CanvasFrameResult`, `AddCanvasImageHeaders`), so the policy has one definition. The owner page words the risk next to the box.
+  Turning the switch off takes effect at once (directory first).
+- **What the snapshot carries.** An allowlist, never `CanvasWidgetRecord`: widget id, kind, title, author NAME and kind, geometry
+  and rev; the canvas title, rev and whether html/images are included. No author id (an internal agent handle), no agent list, no
+  key or hash, no blob key, no canvas id, no other canvas.
+- **Polling, not SSE (D8, M2).** The viewer (`src/Agent42.Backend/wwwroot/shared/canvas.html` with `canvas-viewer.js` and `canvas-viewer.css`, a classic
+  script like the fleet viewer, outside `SHELL` so no `CACHE` bump) polls the snapshot every 5 s with a revision check, pauses while
+  the tab is hidden, backs off on errors and 429, and stops with a message on 404. A public SSE stream through Easy Auth and the
+  ingress is **unmeasured** (ADR 0070 measured POST only), so the share page does not depend on one. It sends no cookie
+  (`credentials: "omit"`), and `no-referrer` is correct here because it never writes. Markdown goes through DOMPurify with images,
+  styles and forms forbidden; everything else is `textContent`; html is an iframe with `sandbox="allow-scripts"` and no same-origin
+  grant.
+- **Rate limit (rule 12).** `CanvasShareLimiter` is an in-process sliding window of 60 snapshot polls a minute per token hash
+  (`CanvasLimits.MaxSharePollsPerMinutePerToken`), keyed only by a token that RESOLVED (an unknown token never creates an entry) and
+  swept of empty windows; over it the route answers 429 with `Retry-After`. Each resolved poll is counted by
+  `canvas.share.polls`. The content, frame and image routes are not limited: a first load fetches one per widget, and they are
+  token-gated reads like ADR 0035's. It joins rule 12's process-local list beside the write limiter and the SSE hub.
+- **Egress (rule 13).** Nothing is sent from the server. With the switch on, the recipient's browser loads whatever https URLs the
+  agent chose, as the owner's does (MR-C).
+- **Manual, post-deploy (M1, M2; the user runs them and records the result in the plan's Progress).** M1: open a share link in a
+  private window and see the canvas. M2, whether a GET with `Accept: text/event-stream` streams through the ingress on an excluded
+  path (the precondition for any future public SSE): the share routes are not an event stream, so this only measures headers and
+  buffering on an excluded GET, e.g. `curl -sN -H "Accept: text/event-stream" -D - "https://<host>/api/share/canvas/<token>"` should
+  return the snapshot JSON promptly with no sign-in redirect. A true stream needs a purpose-built probe route and is out of scope here.

@@ -345,3 +345,15 @@ Roadmap: this plan is step 1 of 3, see `.agentic/specs/canvas-roadmap.md`.
 - Consequence for S6: the agent-MCP registration file owns the single server, so `MapMcp(` call sites stay in the registration
   file(s); check `ProjectLayoutTests.cs:705-710` before widening.
 - Not measured: stateful mode, Easy Auth interaction (K11 c still open, post-deploy M1/M2).
+
+## Implementation divergences (closed 2026-12-13, MR-A #357, MR-B #358, MR-C #359, MR-D this MR)
+
+- **MCP package version:** the repo pins `ModelContextProtocol.AspNetCore` 2.4.1, not 2.2.0. S0 chose one `AddMcpServer()` narrowed per path (`McpSurfaceScope`); there is no `AddCanvasMcpServer`, and `CanvasMcpTools` resolves `CanvasService` lazily.
+- **Widget record:** `AuthorId/AuthorName/AuthorKind` instead of `AuthorAgentId`; `Kind` and `AuthorKind` are stored as strings.
+- **Service:** `CanvasService` takes an `ICanvasGrains` seam (for failure injection) and adds an `Unavailable` outcome. Writes are serialised per canvas by an in-process lock. Owner writes are exempt from the write rate limit. An agent that creates a canvas is added to its own access list.
+- **Owner API:** `SubscribeAsync` does not check existence for an Owner author, so the SSE endpoint checks `Snapshot.Exists`. Owner content route sends `nosniff` (critic finding, MR-A).
+- **Canvas URL in MCP results** is `/canvas/?canvas={id}`; the owner page reads it.
+- **S9:** helper extraction was a no-op (the artifact helpers are members of the same `AgentApi` partial). Uploaded images are stored as the widget's content blob under an `.img` suffix; `content` became optional on `canvas_add_widget`.
+- **S10:** share state is a per-user grain (`UserCanvasSharesGrain`) instead of fields on `CanvasGrain`; the public limiter covers snapshot polls only; share routes are their own `AgentApi` partial (`AgentApi.CanvasSharing.cs`).
+- **Gates:** full suite 5361 passed; only the 3 `LiveCopilotTests` fail (Copilot SDK `MissingMethodException`, outside this plan). New-code coverage 92.9% (MR-A), 94.8% (MR-C), MR-D below.
+- **Still open (manual):** AC21 (self-host `docker compose` run), M1 (Easy Auth passes a keyed `/api/canvas-mcp` POST in production; share viewer loads anonymously), M2 (a GET `text/event-stream` through the ingress on an excluded path; probe route out of scope, see the ADR 0166 MR-D amendment).

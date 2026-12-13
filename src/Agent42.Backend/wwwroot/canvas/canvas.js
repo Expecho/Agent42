@@ -25,6 +25,7 @@
     agents: [],              // GET /api/canvas-agents
     revealed: null,          // { name, key }: a raw key, held ONLY until the owner dismisses it
     editing: null,           // null | "new" | agent id
+    share: null,             // { enabled, url, includeHtmlAndImages } of the open canvas, while the share panel is open
   };
 
   // ---------- helpers ----------
@@ -180,6 +181,7 @@
     if (S.current) sel.value = S.current;
     const none = !S.current;
     $("#renameBtn").disabled = none;
+    $("#shareBtn").disabled = none;
     $("#deleteBtn").disabled = none;
     sel.disabled = S.canvases.length === 0;
     $("#empty").hidden = !none;
@@ -234,6 +236,7 @@
   function dropCanvas(id) {
     S.canvases = S.canvases.filter(c => c.id !== id);
     if (S.current === id) {
+      closeShare();
       closeStream();
       clearWidgets();
       S.current = null;
@@ -250,6 +253,7 @@
   }
 
   function openCanvas(id) {
+    closeShare();
     closeStream();
     clearWidgets();
     S.current = id;
@@ -783,6 +787,89 @@
     await loadAgents();
   }
 
+  // ---------- share link (ADR 0166 MR-D) ----------
+
+  // A read-only link anyone can open without signing in. html and image widgets stay OUT of it unless the owner ticks the
+  // box: an html widget is code an outside agent wrote, an image is a load from an address it chose, and both would be shown
+  // to a stranger on this app's own domain (a lookalike page, a tracking pixel).
+  const SHARE_WARNING = "Html widgets run code an outside agent wrote, and image widgets load from addresses an agent chose. "
+    + "On a public link that lets a stranger be shown a lookalike login page or be tracked by an image, under this app's domain. "
+    + "Tick this only for links you give to people you trust.";
+
+  function closeShare() {
+    $("#sharePanel").hidden = true;
+    $("#shareBtn").setAttribute("aria-expanded", "false");
+    S.share = null;
+  }
+
+  async function openShare() {
+    if (!S.current) return;
+    $("#sharePanel").hidden = false;
+    $("#shareBtn").setAttribute("aria-expanded", "true");
+    const id = S.current;
+    const r = await api("GET", `/api/canvases/${encodeURIComponent(id)}/share`);
+    if (S.current !== id || $("#sharePanel").hidden) return;
+    if (!r.ok) { toast(errorOf(r)); closeShare(); return; }
+    S.share = r.data;
+    renderShare();
+  }
+
+  // PUT /share is the one write for enabling and for the switch (the token stays when it is already shared).
+  async function saveShare(enabled, includeHtmlAndImages) {
+    const r = await api("PUT", `/api/canvases/${encodeURIComponent(S.current)}/share`, { enabled, includeHtmlAndImages });
+    if (!r.ok) { toast(errorOf(r)); renderShare(); return; }
+    S.share = r.data;
+    renderShare();
+  }
+
+  async function rotateShare() {
+    const yes = await ask({
+      title: "Make a new link?",
+      text: "The current link stops working at once. Anyone you gave it to needs the new one.",
+      confirm: "New link", danger: true,
+    });
+    if (!yes) return;
+    const r = await api("POST", `/api/canvases/${encodeURIComponent(S.current)}/share/rotate`);
+    if (!r.ok) { toast(errorOf(r)); return; }
+    S.share = r.data;
+    renderShare();
+  }
+
+  async function stopShare() {
+    const yes = await ask({
+      title: "Stop sharing?",
+      text: "The link stops working at once. You can share the canvas again later, with a new link.",
+      confirm: "Stop sharing", danger: true,
+    });
+    if (!yes) return;
+    await saveShare(false, false);
+  }
+
+  function renderShare() {
+    const share = S.share || { enabled: false, url: null, includeHtmlAndImages: false };
+    const include = h("input", { type: "checkbox", id: "shareInclude" });
+    include.checked = !!share.includeHtmlAndImages;
+    const kids = [
+      h("p", { class: "muted", text: share.enabled
+        ? "Anyone with this link can view the canvas, read-only, without signing in. The page refreshes itself every few seconds."
+        : "Create a link anyone can open without signing in. They can look but not change anything, and see the widgets as they update." }),
+    ];
+    if (share.enabled) kids.push(copyRow("Share link", share.url));
+    kids.push(
+      h("label", { class: "check" }, include, h("span", { text: "Include html and image widgets" })),
+      h("p", { class: "warn-note", text: SHARE_WARNING }));
+    if (share.enabled) {
+      include.addEventListener("change", () => saveShare(true, include.checked));
+      kids.push(h("div", { class: "agent-actions" },
+        h("button", { class: "btn", type: "button", text: "New link", onclick: rotateShare }),
+        h("button", { class: "btn danger", type: "button", text: "Stop sharing", onclick: stopShare })));
+    } else {
+      kids.push(h("div", { class: "agent-actions" },
+        h("button", { class: "btn primary", type: "button", text: "Create link", onclick: () => saveShare(true, include.checked) })));
+    }
+    $("#shareBody").replaceChildren(...kids);
+  }
+
   // ---------- boot ----------
 
   async function boot() {
@@ -799,7 +886,13 @@
     $("#deleteBtn").onclick = deleteCanvas;
     $("#agentsBtn").onclick = () => ($("#drawer").hidden ? openDrawer() : closeDrawer());
     $("#drawerClose").onclick = closeDrawer;
-    document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#drawer").hidden && !$("#dlg").open) closeDrawer(); });
+    $("#shareBtn").onclick = () => ($("#sharePanel").hidden ? openShare() : closeShare());
+    $("#shareClose").onclick = closeShare;
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape" || $("#dlg").open) return;
+      if (!$("#drawer").hidden) closeDrawer();
+      else if (!$("#sharePanel").hidden) closeShare();
+    });
     window.addEventListener("pagehide", closeStream);
 
     const ok = await loadCanvases();

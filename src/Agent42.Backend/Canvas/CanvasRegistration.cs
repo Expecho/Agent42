@@ -25,6 +25,7 @@ public static class CanvasRegistration
         services.TryAddSingleton<ICanvasGrains, CanvasGrains>();
         services.TryAddSingleton<CanvasEventHub>();
         services.TryAddSingleton<CanvasWriteLimiter>();
+        services.TryAddSingleton<CanvasShareLimiter>();
         services.TryAddSingleton<CanvasService>();
     }
 }

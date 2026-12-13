@@ -138,7 +138,12 @@ public static partial class AgentApi
             return CanvasUnavailable();
         }
 
-        var result = await canvases.ReadWidgetContentAsync(http.GetUserId(), CanvasOwner(http), id, widgetId);
+        return CanvasFrameResult(await canvases.ReadWidgetContentAsync(http.GetUserId(), CanvasOwner(http), id, widgetId), http);
+    }
+
+    /// <summary>The page of an html widget (the owner route and the public share route both end here), or a 404 for any other kind.</summary>
+    private static IResult CanvasFrameResult(CanvasResult<CanvasWidgetContent> result, HttpContext http)
+    {
         if (!result.Ok || !CanvasWidgetKinds.TryParse(result.Data!.Widget.Kind, out var kind) || kind != CanvasWidgetKind.Html)
         {
             return CanvasFailure(CanvasOutcome.NotFound, CanvasMessages.WidgetNotFound);
@@ -149,6 +154,14 @@ public static partial class AgentApi
             "text/html; charset=utf-8");
     }
 
+    /// <summary>The headers of every image response, failures included (the owner route and the public share route).</summary>
+    private static void AddCanvasImageHeaders(HttpResponse response)
+    {
+        response.Headers.XContentTypeOptions = "nosniff";
+        response.Headers.CacheControl = "private, no-store";
+        response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
+    }
+
     /// <summary>
     /// The bytes of an UPLOADED image widget, with the content type sniffed from them (never one the client sent), nosniff and
     /// <c>private, no-store</c>. A url image, any other kind, another canvas or another user is a 404. The CSP is belt and braces
@@ -156,9 +169,7 @@ public static partial class AgentApi
     /// </summary>
     private static async Task<IResult> GetCanvasWidgetImage(string id, string widgetId, IServiceProvider services, HttpContext http)
     {
-        http.Response.Headers.XContentTypeOptions = "nosniff";
-        http.Response.Headers.CacheControl = "private, no-store";
-        http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
+        AddCanvasImageHeaders(http.Response);
         if (services.GetService<CanvasService>() is not { } canvases)
         {
             return CanvasUnavailable();

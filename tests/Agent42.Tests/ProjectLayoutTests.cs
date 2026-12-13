@@ -200,6 +200,7 @@ public sealed class ProjectLayoutTests
         { "ChatGateway/AgentApi.ChatGatewaySignal.cs", "MapChatGatewaySignalEndpoints" },
         { "BackgroundRuns/AgentApi.BackgroundRuns.cs", "MapBackgroundRunEndpoints" },
         { "Canvas/AgentApi.Canvas.cs", "MapCanvasEndpoints" },
+        { "Canvas/AgentApi.CanvasSharing.cs", "MapCanvasSharingEndpoints" },
     };
 
     // The theory above lists exactly the parts reflection finds, so it cannot fall behind again (it once missed four).

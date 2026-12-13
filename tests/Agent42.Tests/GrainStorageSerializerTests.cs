@@ -79,6 +79,10 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.CanvasAgentRegistryState",
         "Agent42.Agents.CanvasAgent",
         "Agent42.Agents.CanvasKeyDirectoryState",
+        // The canvas share link (ADR 0166 MR-D): per-user links and the public token directory.
+        "Agent42.Agents.UserCanvasSharesState",
+        "Agent42.Agents.CanvasShareLink",
+        "Agent42.Agents.CanvasShareDirectoryState",
     ];
 
     // The type name a document is keyed on must keep resolving. Hard-coded literals, deliberately: a
@@ -406,6 +410,37 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.False(some.CanCreate);
         Assert.Equal(["c1", "c2"], some.CanvasIds);
         Assert.NotNull(Serializer().Deserialize<CanvasAgentRegistryState>(Serializer().Serialize(new CanvasAgentRegistryState())).Agents);
+    }
+
+    // ADR 0166 MR-D: the html/image switch has no default-true: Cosmos omits false, and a missing value must read as OFF.
+    [Fact]
+    public void CanvasShareLinks_RoundTrip_WithTheSwitchOffUnlessSet()
+    {
+        var created = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<UserCanvasSharesState>(Serializer().Serialize(new UserCanvasSharesState
+        {
+            Links =
+            [
+                new CanvasShareLink { CanvasId = "c1", Token = "shr_a", Created = created },
+                new CanvasShareLink { CanvasId = "c2", Token = "shr_b", Created = created, IncludeHtmlAndImages = true },
+            ],
+        }));
+
+        Assert.Equal(("c1", "shr_a", created, false), (restored.Links[0].CanvasId, restored.Links[0].Token, restored.Links[0].Created, restored.Links[0].IncludeHtmlAndImages));
+        Assert.True(restored.Links[1].IncludeHtmlAndImages);
+        Assert.NotNull(Serializer().Deserialize<UserCanvasSharesState>(Serializer().Serialize(new UserCanvasSharesState())).Links);
+    }
+
+    [Fact]
+    public void CanvasShareDirectory_RoundTrips_AndAnEmptyOneStaysNullAndOff()
+    {
+        var restored = Serializer().Deserialize<CanvasShareDirectoryState>(
+            Serializer().Serialize(new CanvasShareDirectoryState { UserId = "u", CanvasId = "c", IncludeHtmlAndImages = true }));
+        Assert.Equal(("u", "c", true), (restored.UserId, restored.CanvasId, restored.IncludeHtmlAndImages));
+
+        var empty = Serializer().Deserialize<CanvasShareDirectoryState>(Serializer().Serialize(new CanvasShareDirectoryState { UserId = "u", CanvasId = "c" }));
+        Assert.False(empty.IncludeHtmlAndImages);
+        Assert.Null(Serializer().Deserialize<CanvasShareDirectoryState>(Serializer().Serialize(new CanvasShareDirectoryState())).UserId);
     }
 
     [Fact]
