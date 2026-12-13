@@ -16,6 +16,14 @@ The **Share** button opens a panel for the open canvas. **Create link** gives yo
 
 By default the link **leaves out html and image widgets**. An html widget is code an outside agent wrote and an image widget loads from an address an agent chose, so on a public link they could show a stranger a lookalike sign-in page or track them with an image. Tick **Include html and image widgets** only for people you trust; unticking it takes effect at once. Even when included, an html widget runs in the same sandboxed frame as for you. The viewer is the page `/shared/canvas.html`; if someone polls a link too fast, the server asks them to slow down.
 
+## Pushing from a chat
+
+You can ask a chat to put something on your canvas: tick **Canvas** in the chat's tools picker, then say what you want, for example "put a status card with the build result on my canvas" or "add this table to my canvas". The chat writes a widget as itself (its badge shows "chat") and replies with a link; opening it takes you to the canvas with that widget scrolled into view and highlighted. If the widget has been deleted since, you see a short notice and the canvas still opens. A chat can also list your canvases and update **its own** widgets later, but never edits widgets you or an agent wrote.
+
+From a chat, **html and image widgets are not pushed**: a chat may have read web pages or email, and code or an image it chose should not land on your canvas. Markdown, text, status, link, table, chart and diagram are fine. One reply can write at most 10 widgets or updates.
+
+Like every tool, **Canvas** follows the tools picker's two halves of "never chosen": if you never saved a tool selection, it is on; if you ever pressed Save, it is off until you tick it. It is not offered in incognito chats, in GitHub Copilot chats or to fleet agents. See ADR 0166 (amendment: chat tools).
+
 ## Canvas agents and keys
 
 You create **canvas agents**, one per outside tool (for example "Claude Code" or "build bot"). Each gets its own API key, shown **once** when you create or regenerate it, and a list of canvases it may write to (or all of them). Deleting an agent revokes its key at once. Several agents can write to the same canvas, and every widget shows which agent wrote it. The name comes from the key, so an agent cannot sign as someone else.

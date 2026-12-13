@@ -338,6 +338,41 @@ public sealed class AgentMcpServerTests(AgentMcpFixture fixture) : SharedCluster
             .GetRequiredService<FakeFleetLauncher>().Reruns));
     }
 
+    // Plan canvas-chat-push AC6: an ask_agent binding has no canvas tools (the external MCP surface must not gain a canvas writer),
+    // asserted as an EFFECT: the agent has a NULL selection (null == all, which includes canvas) and no push reaches the writer. The
+    // control below runs the same scripted call from a browser chat, so this cannot pass against a cluster whose writer is unwired.
+    [Fact]
+    public async Task AskAgent_BindingExcludesCanvas()
+    {
+        var (_, key) = await CreateExposedAgentAsync("No-canvas agent");
+
+        var reply = await AskAgentAsync(key, FakeChatClient.CallToolPrompt(CanvasToolLimits.PushToolName, CanvasPushArgs));
+
+        Assert.False(reply.IsError, reply.Text);
+        Assert.Empty(CanvasWriters().SelectMany(w => w.Pushes));
+    }
+
+    [Fact]
+    public async Task AskAgent_CanvasExclusionIsThisSurfaceOnly()
+    {
+        var prompt = FakeChatClient.CallToolPrompt(CanvasToolLimits.PushToolName, CanvasPushArgs);
+
+        using (var chat = await Client.PostAsJsonAsync("/api/chat/mcp-canvas-control-conversation", new ChatRequest(prompt, null)))
+        {
+            chat.EnsureSuccessStatusCode();
+            await chat.Content.ReadAsStringAsync();
+        }
+
+        var push = Assert.Single(CanvasWriters().SelectMany(w => w.Pushes));
+        Assert.Equal(Owner, push.UserId);
+        Assert.Equal(CanvasAuthorKind.Chat, push.Author.Kind);
+    }
+
+    private static readonly object CanvasPushArgs = new { canvasId = "canvas-1", kind = "text", title = "t", content = "from a chat" };
+
+    private IEnumerable<FakeCanvasWriter> CanvasWriters()
+        => Cluster.Silos.Select(silo => Cluster.GetSiloServiceProvider(silo.SiloAddress).GetRequiredService<FakeCanvasWriter>());
+
     // The control for AC9: a normal browser turn on this same cluster DOES recall and retain. Without it,
     // AC9 passes just as well against a cluster whose memory recorder is never wired at all.
     [Fact]

@@ -278,6 +278,19 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         Assert.All(FleetToolLimits.ChatReadToolNames, name => Assert.DoesNotContain(name, tools));
     }
 
+    // Plan canvas-chat-push P4/AC6: the canvas tools never reach a Copilot chat, even with every key selected (its shell runs unasked).
+    // The fleet start tool is the control that the same list does reach it.
+    [Fact]
+    public async Task CopilotFunctions_ExcludeTheCanvasTools()
+    {
+        await CopilotChatAsync("copilot-canvas", tools: ToolCatalog.AllSelectableToolKeys);
+
+        var tools = LastRequest("copilot-canvas").Tools.Select(t => t.Name).ToList();
+        Assert.Contains(FleetToolLimits.StartToolName, tools);
+        Assert.Equal(3, CanvasToolLimits.ToolNames.Count);
+        Assert.All(CanvasToolLimits.ToolNames, name => Assert.DoesNotContain(name, tools));
+    }
+
     // AC10: a copilot agent on a no-tools model is a plain chat: no Copilot agent is built, and the turn still runs.
     [Fact]
     public async Task CopilotKind_NoToolsModel_IsPlainAgent()

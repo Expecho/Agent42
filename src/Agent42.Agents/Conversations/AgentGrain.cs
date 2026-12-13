@@ -155,6 +155,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     private PushTools _push = null!;
     private FleetTools _fleetTools = null!;
     private BackgroundRunTools _backgroundRunTools = null!;
+    private CanvasTools _canvasTools = null!;
     private FleetAnalyzerTools _fleetAnalyzerTools = null!;
 
     // The web tools and the fetchable-URL port they write through (plan cc-12). The port reads _state.State live.
@@ -327,6 +328,11 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _backgroundRunTools = new BackgroundRunTools(
             _backgroundRunLauncher, _logger, this.GetPrimaryKeyString(), _userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()),
             () => _modelId);
+        // The canvas port is resolved optionally (the /api/speech pattern, ADR 0105): a host without it gets "canvas unavailable" from the tool,
+        // and the grain constructor stays as it is (S107).
+        _canvasTools = new CanvasTools(
+            ServiceProvider.GetService(typeof(ICanvasWriter)) as ICanvasWriter, _logger, this.GetPrimaryKeyString(), _userId,
+            ConversationIdFromGrainKey(this.GetPrimaryKeyString()), () => _state.State.AgentName);
         _fleetAnalyzerTools = new FleetAnalyzerTools(_fleet, _logger, this.GetPrimaryKeyString(), _userId);
         _chatClientFactory = await _chatClientFactoryProvider.GetForUserAsync(_userId, cancellationToken);
 

@@ -199,6 +199,14 @@ public static class ToolCatalog
     public const string Background = "background";
 
     /// <summary>
+    /// <c>canvas_list</c>, <c>canvas_push</c> and <c>canvas_update</c> (plan canvas-chat-push): put a widget on one of the user's canvases.
+    /// Appended LAST for the order-stability reason <see cref="PushNotification"/> gives, and like every key added after the fact it
+    /// <b>lands OFF for anyone who has ever pressed Save</b> and ON for a null selection, stored agents included (ADR 0021). An
+    /// <c>ask_agent</c> binding strips it (ADR 0070): the external MCP surface must not gain a canvas writer.
+    /// </summary>
+    public const string Canvas = "canvas";
+
+    /// <summary>
     /// The agent-skills <b>wildcard</b> ("all skills") meta-key (per-skill selectable tools, amends 0021).
     /// Each skill is individually selectable as a per-skill key <c>skill:{name}</c> (see
     /// <see cref="SkillKey"/>) — both the ones shipped in <see cref="SkillCatalog"/> and the ones the user
@@ -250,7 +258,7 @@ public static class ToolCatalog
     public static IReadOnlyList<string> AllSelectableToolKeys { get; } =
         [
             WebSearch, Location, Scheduling, Skills, CodeInterpreter, Mcp, Memory, ReadWebDocument, PushNotification,
-            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background,
+            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background, Canvas,
         ];
 
     // Maps a REGISTERED tool's Name to its logical key. get_date is deliberately absent (always-on).
@@ -283,6 +291,9 @@ public static class ToolCatalog
         [FleetToolLimits.EventsToolName] = Fleet,
         [FleetToolLimits.FilesToolName] = Fleet,
         [BackgroundRunToolLimits.StartToolName] = Background,
+        [CanvasToolLimits.ListToolName] = Canvas,
+        [CanvasToolLimits.PushToolName] = Canvas,
+        [CanvasToolLimits.UpdateToolName] = Canvas,
         [CodeInterpreter] = CodeInterpreter,
         [ClientToolLimits.GetCurrentLocation] = Location,
         ["schedule_prompt"] = Scheduling,
@@ -366,6 +377,10 @@ public static class ToolCatalog
         // turn on the user's own models, driven in Agent42.
         new(Background, "Background runs", RequiresHostedTools: false,
             Description: "Lets the assistant run one long prompt in the background, in its own chat, and post the result back here when it finishes."),
+        // Canvas (plan canvas-chat-push) is LAST for the same order-stability reason. RequiresHostedTools is false: the canvas is
+        // an Agent42 store. The description names what is consented to: the assistant writing to your boards on its own.
+        new(Canvas, "Canvas", RequiresHostedTools: false,
+            Description: "Lets the assistant put charts, tables, status cards, notes and diagrams on your canvases and update what it put there, then link you to them."),
     ];
 
     /// <summary>The logical key for a registered tool name, or null (e.g. <c>get_date</c>, or an unmapped tool).</summary>

@@ -120,6 +120,43 @@ test("the Agents drawer shows a new key once", async ({ page }) => {
   await expect(page.locator(".agent", { hasText: "drawer-agent" })).toHaveCount(0);
 });
 
+// The link a chat writes: /canvas/?c={canvas}&w={widget} (plan canvas-chat-push). The old ?canvas= link keeps working.
+test("a chat link focuses and highlights its widget; a missing widget is a notice; ?canvas= still opens", async ({ page, request }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-link-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Linked ${stamp}` });
+  await call("canvas_add_widget", { canvasId, kind: "text", title: "Top", content: "first", y: 0 });
+  const far = await call("canvas_add_widget", { canvasId, kind: "text", title: "Far down", content: "the target", y: 60 });
+  const widgetId = far.widgetId ?? far.widget?.id ?? far.id;
+  expect(widgetId, JSON.stringify(far)).toBeTruthy();
+
+  await page.goto(`/canvas/?c=${canvasId}&w=${widgetId}`);
+  const target = page.locator(`.widget[data-widget="${widgetId}"]`);
+  await expect(target).toContainText("the target");
+  await expect(target).toHaveClass(/focus/);
+  // Panned into view: the widget sits inside the viewport although it is 60 rows down.
+  const vp = await page.locator("#viewport").boundingBox();
+  const box = await target.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(vp.y - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(vp.y + vp.height + 1);
+  await expect(page.locator("#toast")).toBeHidden();
+
+  // A widget that does not exist: the canvas still opens, with an in-page notice.
+  await page.goto(`/canvas/?c=${canvasId}&w=wgt_does_not_exist`);
+  await expect(page.locator('.widget[data-kind="text"]').first()).toBeVisible();
+  await expect(page.locator("#toast")).toContainText("That widget no longer exists");
+  await expect(page.locator(".widget.focus")).toHaveCount(0);
+
+  // The MCP link format still works.
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await expect(page.locator(".widget", { hasText: "the target" })).toHaveCount(1);
+  await expect(page.locator("#toast")).toBeHidden();
+});
+
 // A 1x1 PNG, base64: the image path is an upload through the MCP tool, served back by the owner route.
 const PNG_1X1 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";

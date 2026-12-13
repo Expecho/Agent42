@@ -197,7 +197,7 @@ public static class AgentMcpRunner
     /// <summary>
     /// The agent's tool selection with <see cref="ToolCatalog.Memory"/> (ADR 0056/0057),
     /// <see cref="ToolCatalog.PushNotification"/> (ADR 0075), <see cref="ToolCatalog.PastChats"/> (ADR 0112) and
-    /// <see cref="ToolCatalog.Fleet"/> (ADR 0115) and <see cref="ToolCatalog.Background"/> (ADR 0165) removed.
+    /// <see cref="ToolCatalog.Fleet"/> (ADR 0115), <see cref="ToolCatalog.Background"/> (ADR 0165) and <see cref="ToolCatalog.Canvas"/> (ADR 0166) removed.
     ///
     /// <para><b>Exclusion happens at BIND time, deliberately, and not per run.</b> A per-run value lives in the
     /// run's <c>TurnContext</c> (ADR 0106) and is gone when the run ends. A binding is materialised into grain
@@ -240,7 +240,7 @@ public static class AgentMcpRunner
             .ToList();
 
     private static readonly HashSet<string> ExcludedFromAskAgent =
-        new([ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background], StringComparer.Ordinal);
+        new([ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas], StringComparer.Ordinal);
 }
 
 /// <summary>

@@ -1,0 +1,46 @@
+namespace Agent42.Agents;
+
+/// <summary>
+/// The chat tools' door to the canvas (plan canvas-chat-push S1, ADR 0105 port). <c>CanvasService</c> lives in the Backend and
+/// the grain-side <c>CanvasTools</c> in this assembly, so the tool reaches it through this interface. The grain resolves it
+/// OPTIONALLY (<c>IServiceProvider.GetService</c>, the <c>/api/speech</c> pattern): a host that registers none yields "canvas
+/// unavailable" instead of a throw. Every call takes the owner's user id and the writing <see cref="CanvasAuthor"/>; limits,
+/// the rate limit and validation are the service's, not re-implemented behind this port.
+/// </summary>
+public interface ICanvasWriter
+{
+    /// <summary>The user's canvases, oldest first.</summary>
+    Task<CanvasListOutcome> ListAsync(string userId, CanvasAuthor author, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds one widget (never an uploaded image) to <paramref name="canvasId"/>, auto-placed.</summary>
+    Task<CanvasPushOutcome> PushAsync(
+        string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces the content and/or title of a widget THIS author wrote. A widget by anyone else is refused, even though the
+    /// service lets a chat author change any widget: the port's contract is "own widgets only" (plan 1 D9).
+    /// </summary>
+    Task<CanvasPushOutcome> UpdateAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>One canvas in a listing.</summary>
+public sealed record CanvasSummary(string Id, string Title);
+
+/// <summary>A listing: the canvases, or the reason there are none to show (<see cref="Message"/> is text for the model).</summary>
+public sealed record CanvasListOutcome(bool Ok, string Message, IReadOnlyList<CanvasSummary> Canvases)
+{
+    public static CanvasListOutcome Success(IReadOnlyList<CanvasSummary> canvases) => new(true, "", canvases);
+
+    public static CanvasListOutcome Fail(string message) => new(false, message, []);
+}
+
+/// <summary>A write: the widget's id and revision, or the refusal text for the model. Never carries the widget body.</summary>
+public sealed record CanvasPushOutcome(bool Ok, string Message, string? WidgetId = null, int WidgetRev = 0, int CanvasRev = 0)
+{
+    public static CanvasPushOutcome Success(string widgetId, int widgetRev, int canvasRev) => new(true, "", widgetId, widgetRev, canvasRev);
+
+    public static CanvasPushOutcome Fail(string message) => new(false, message);
+}

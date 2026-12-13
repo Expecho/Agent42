@@ -176,3 +176,35 @@ adds widgets over MCP at `/api/canvas-mcp`. Every widget records its author, tak
   path (the precondition for any future public SSE): the share routes are not an event stream, so this only measures headers and
   buffering on an excluded GET, e.g. `curl -sN -H "Accept: text/event-stream" -D - "https://<host>/api/share/canvas/<token>"` should
   return the snapshot JSON promptly with no sign-in redirect. A true stream needs a purpose-built probe route and is out of scope here.
+
+## Amendment: chat tools (plan 2)
+
+A chat can put a widget on the owner's canvas (plan `plan-canvas-chat-push`). The decision above stands; this adds a second
+writer next to the keyed MCP agents. The seven points below were fixed in that plan as P1-P7.
+
+- **P1 - The `canvas` key and three tools.** A selectable tool key `canvas` (`ToolCatalog.Canvas`, appended last) owns `canvas_list`,
+  `canvas_push` and `canvas_update`. The names are in `CanvasToolLimits.ToolNames` and all map to the key, so deselecting it removes all three.
+  **v1 excludes `html` and `image` from chat pushes**, enforced in the tool (`CanvasToolLimits.AllowedKinds`), not only in the description:
+  a chat that has read untrusted web or email content must not put code, or an image that loads from a third party, in front of the owner
+  and later share viewers. Markdown, text, status, url, table, chart and diagram are allowed.
+- **P2 - Author.** A chat writes as `chat:{conversationId}` with `CanvasAuthorKind.Chat`. The id comes from the grain key, never a model
+  argument; the name is the agent's name (or "Chat"), a mutable label. The chat is authorized against **any canvas of the owner**: it
+  has no per-canvas grant list like a canvas agent, because the owner ticked the tool for that chat.
+- **P3 - Ownership of updates.** `CanvasService` lets `Chat` and `Owner` authors change any widget (only `Agent` authors are limited to
+  their own). A chat must not edit what the owner or an outside agent wrote, so `CanvasWriterAdapter` (the `ICanvasWriter` the grain
+  uses) enforces "own widgets only" itself before calling the service.
+- **P4 - Link.** The tool result carries plain text the model writes into its reply: `/canvas/?c={canvasId}&w={widgetId}`
+  (`CanvasToolLimits.WidgetLink`). The `/canvas/` page pans to the widget and highlights it, shows a notice when the widget is gone, and
+  keeps accepting the older `?canvas={id}` that the MCP results use.
+- **P5 - Surfaces.** Allowed: the browser chat, chat-gateway chats (ADR 0111) and background-run children (ADR 0165). Refused: incognito
+  chats (nothing may be persisted outside the conversation). Excluded: Copilot chats (their built-in shell runs unasked), fleet agents,
+  and `ask_agent` over the agent MCP server (`ExcludedFromAskAgent` in `AgentMcpRunner`, ADR 0070's surface). `/api/agent-run`
+  keeps the tools, as it does the other selectable tools.
+- **P6 - Per-turn cap.** At most 10 canvas writes a turn (`CanvasToolLimits.MaxPushesPerTurn`), counting successful pushes **and**
+  updates, on the `TurnContext` (ADR 0106), identically for an interactive turn and a background run. The 100-widget canvas cap and the
+  per-author write limiter stay as backstops.
+- **P7 - `null == all` (ADR 0021).** The key is ON for a user who never pressed Save in the tools picker and for stored agents whose
+  selection is null; it is OFF for anyone who ever saved a selection, until they tick it. No migration.
+- **Egress (ADR 0013).** Pushed content goes to an Agent 42-owned store (the canvas grains and blob), not to a third party, so this is
+  not an ADR 0013 extension. A later share link (above) is the only path that shows it to anyone else, with its own default of leaving
+  out html and images.
