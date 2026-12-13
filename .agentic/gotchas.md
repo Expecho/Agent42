@@ -5355,3 +5355,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** Adding an `AgentApi.*` partial needs a row in `ProjectLayoutTests.AgentApiParts` and `AGENT42_UPDATE_ROUTE_GOLDEN=1` to regenerate `AgentApiRouteTable.golden.txt`; a new feature folder also needs adding to the expected folder lists in `ProjectLayoutTests`. `sed -i` strips CRLF from CRLF files here and fails `dotnet format`; use Edit.
 - **Evidence:** `tests/Agent42.Tests/ProjectLayoutTests.cs`, `tests/Agent42.Tests/AgentApiRouteTable.golden.txt`
 - **Verified:** 2026-12-12
+
+### The canvas share link twins the conversation one: own directory grain, owner-side raw token, html and images omitted by default (ADR 0166)
+
+- **Claim:** `CanvasShareDirectoryGrain` (hash → owner, canvas, include switch) is its own grain type; the raw token lives only in `UserCanvasSharesGrain`. Revoke, rotate and narrowing the switch write the directory FIRST, and a canvas delete removes the link before clearing the canvas. Public routes resolve everything from the directory and answer a bare 404 on any miss. The snapshot is an allowlist: html, image and unknown kinds are omitted unless the owner ticked the switch, so a new widget kind is hidden from the share view until it is added to `IsShownToViewer`. A rotate whose directory register fails leaves a dead URL until the owner re-enables.
+- **Evidence:** `src/Agent42.Agents/Canvas/UserCanvasSharesGrain.cs`, `src/Agent42.Backend/Canvas/AgentApi.CanvasSharing.cs`, `tests/Agent42.Tests/CanvasShareApiTests.cs`
+- **Verified:** 2026-12-13

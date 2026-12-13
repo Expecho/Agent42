@@ -68,6 +68,7 @@ public static partial class AgentApi
         MapChatGatewaySignalEndpoints(app);
         MapBackgroundRunEndpoints(app);
         MapCanvasEndpoints(app);
+        MapCanvasSharingEndpoints(app);
 
         return app;
     }

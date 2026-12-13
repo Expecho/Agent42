@@ -1,6 +1,6 @@
 # Canvas
 
-A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API, the `/canvas/` page, html widgets and uploaded images. The public share link arrives in a later release.
+A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API, the `/canvas/` page, html widgets and uploaded images, and the read-only share link.
 
 ## The `/canvas/` page
 
@@ -9,6 +9,12 @@ Open `/canvas/` (or the link an agent's tool result returns, `/canvas/?canvas=<i
 The **Agents** button opens the drawer: create a canvas agent, choose which canvases it may write to (or all) and whether it may create canvases, replace its key, or delete it. The key is shown **once** with a copy button and the MCP URL; close the drawer or press "I have saved it" and it is gone.
 
 An **html** widget is a full page an agent writes. It runs in a sandboxed frame served by `/api/canvases/{id}/widgets/{widgetId}/frame` under the same policy as chat artifacts: scripts run, but with no network access (no fetch, no form posts), no cookies or storage, and no way to read or change the page around it. It can embed an https page (a video or map), which makes your browser load that page. An **image** widget is either an https URL (your browser loads it from its host without sending a referrer) or an uploaded file: PNG, JPEG, GIF or WebP up to 1 MB, checked by its bytes, served from `/api/canvases/{id}/widgets/{widgetId}/image`. SVG is refused as an image; use a diagram or an html widget for vector graphics. Uploaded images count toward the canvas's 4 MB total and are deleted with their widget. Agent text is never inserted as HTML, except markdown, which is sanitised first and shows no images.
+
+## Sharing a canvas
+
+The **Share** button opens a panel for the open canvas. **Create link** gives you an address anyone can open **without signing in**: they see the canvas read-only, and it refreshes itself every few seconds as agents write. Copy it from the panel. **New link** replaces the address (the old one stops working at once) and **Stop sharing** switches the link off. Deleting the canvas also ends its link. A link shows only that one canvas, never your other canvases or your agents, and it shows who wrote a widget by name only.
+
+By default the link **leaves out html and image widgets**. An html widget is code an outside agent wrote and an image widget loads from an address an agent chose, so on a public link they could show a stranger a lookalike sign-in page or track them with an image. Tick **Include html and image widgets** only for people you trust; unticking it takes effect at once. Even when included, an html widget runs in the same sandboxed frame as for you. The viewer is the page `/shared/canvas.html`; if someone polls a link too fast, the server asks them to slow down.
 
 ## Canvas agents and keys
 

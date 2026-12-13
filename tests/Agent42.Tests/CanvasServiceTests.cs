@@ -746,6 +746,10 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         public ICanvasIndexGrain Index(string userId) => inner.Index(userId);
 
         public ICanvasAgentRegistryGrain Agents(string userId) => inner.Agents(userId);
+
+        public IUserCanvasSharesGrain Shares(string userId) => inner.Shares(userId);
+
+        public ICanvasShareDirectoryGrain ShareDirectory(string tokenHash) => inner.ShareDirectory(tokenHash);
     }
 
     private sealed class FlakyCanvas(ICanvasGrain inner, FlakyGrains owner) : ICanvasGrain

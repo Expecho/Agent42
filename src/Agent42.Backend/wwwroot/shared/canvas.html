@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shared canvas — Agent 42</title>
+  <!-- A shared canvas shows content written by outside agents; keep it out of search indexes. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <!-- Don't leak the token (URL fragment) via the Referer header when following links in the content. This page never
+       writes, so the no-referrer rule that breaks Easy Auth POSTs does not apply (unlike the owner page). -->
+  <meta name="referrer" content="no-referrer" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="lib/highlight/github.min.css" data-hljs-theme="light" />
+  <link rel="stylesheet" href="lib/highlight/github-dark.min.css" data-hljs-theme="dark" />
+  <link rel="stylesheet" href="themes.css" />
+  <link rel="stylesheet" href="canvas-viewer.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90' font-family='monospace' fill='%23FFB13D'>42</text></svg>" />
+  <meta name="theme-color" content="#100f0d" />
+  <script>
+    // No-FOUC theme resolve. Public share pages default to LIGHT regardless of the OS preference; a recipient's explicit
+    // toggle (below) is remembered in localStorage. A recipient has no server profile.
+    (function () {
+      var dark = false;
+      try { dark = localStorage.getItem("agent42.share.theme") === "dark"; } catch (e) { /* default light */ }
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = dark ? "#100f0d" : "#f4efe4";
+    })();
+  </script>
+</head>
+<body>
+  <header class="cv-top">
+    <span class="cv-brand"><span class="cv-mark">42</span>AGENT&nbsp;42</span>
+    <span class="cv-badge">read-only</span>
+    <button type="button" class="cv-theme" id="themeToggle" aria-label="Switch to dark theme" title="Toggle dark theme">&#9790;</button>
+  </header>
+
+  <main class="cv-main">
+    <div class="cv-head" id="viewerHead" hidden>
+      <h1 class="cv-title" id="viewerTitle">Canvas</h1>
+      <p class="cv-meta" id="viewerMeta"></p>
+    </div>
+    <div class="cv-state" id="viewerState" role="status" aria-live="polite">Loading…</div>
+    <div id="stage"><div id="world"></div></div>
+  </main>
+
+  <!-- Self-contained on purpose, like index.html and fleet.html: this page loads NOTHING from the authenticated app
+       surface, so the Easy Auth hole stays confined to /shared/* + /api/share/*. Relative paths only. EasyAuthExclusionTests
+       runs every src/href below and every /api/ literal in canvas-viewer.js through the measured excludedPaths matcher. -->
+  <script src="lib/marked.min.js"></script>
+  <script src="lib/purify.min.js"></script>
+  <script src="lib/highlight/highlight.min.js"></script>
+  <script src="lib/richtext.js"></script>
+  <script src="canvas-viewer.js"></script>
+  <script>
+    // Light/dark toggle (default light). richtext.js observes data-theme, so charts and diagrams follow.
+    (function () {
+      var btn = document.getElementById("themeToggle");
+      function sync() {
+        var dark = document.documentElement.dataset.theme === "dark";
+        btn.textContent = dark ? "☀" : "☾";
+        btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      }
+      btn.addEventListener("click", function () {
+        var dark = document.documentElement.dataset.theme !== "dark";
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = dark ? "#100f0d" : "#f4efe4";
+        try { localStorage.setItem("agent42.share.theme", dark ? "dark" : "light"); } catch (e) { /* best-effort */ }
+        sync();
+      });
+      sync();
+    })();
+  </script>
+</body>
+</html>

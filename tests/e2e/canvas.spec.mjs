@@ -182,3 +182,65 @@ test("an html widget runs sandboxed and cannot reach the page; an uploaded image
   expect(await img.getAttribute("src")).toContain("/image?");
   await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
 });
+
+// The public share link (ADR 0166 MR-D, AC18): opened in a FRESH browser context (no cookies, no session), the viewer polls
+// the snapshot, shows the safe widgets, hides html and image widgets until the owner ticks the switch, and stops showing
+// anything once the link is revoked.
+test("a share link shows the canvas read-only in a fresh browser; html appears only with the switch on", async ({ page, request, browser }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-share-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Shared ${stamp}` });
+  await call("canvas_add_widget", { canvasId, kind: "text", title: "Note", content: "visible to the recipient" });
+  await call("canvas_add_widget", { canvasId, kind: "html", title: "Page", content: "<p id=\"hello\">html from an agent</p>", w: 6, h: 6 });
+
+  // The owner makes the link in the page itself: a Share panel, no browser dialogs.
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await page.locator("#shareBtn").click();
+  await expect(page.locator("#sharePanel")).toBeVisible();
+  await expect(page.locator("#sharePanel .warn-note")).toContainText("lookalike");
+  await expect(page.locator("#shareInclude")).not.toBeChecked();
+  await page.getByRole("button", { name: "Create link" }).click();
+  const link = page.getByLabel("Share link");
+  await expect(link).toBeVisible();
+  const url = await link.inputValue();
+  expect(url).toContain("/shared/canvas.html#shr_");
+
+  // A fresh context: nothing is signed in there.
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    const pageErrors = [];
+    viewer.on("pageerror", (e) => pageErrors.push(String(e)));
+    await viewer.goto(url);
+    await expect(viewer.locator("#viewerTitle")).toContainText(`Shared ${stamp}`);
+    await expect(viewer.locator('.widget[data-kind="text"]')).toContainText("visible to the recipient");
+    await expect(viewer.locator('.widget[data-kind="html"]')).toHaveCount(0);
+    await expect(viewer.locator("#viewerMeta")).toContainText("hidden");
+    expect(await pub.cookies()).toEqual([]);
+
+    // Switch on: the next poll brings the html widget in, in a sandboxed iframe that points at the PUBLIC frame route.
+    await page.locator("#shareInclude").check();
+    await expect(viewer.locator('.widget[data-kind="html"] iframe')).toHaveCount(1, { timeout: 20000 });
+    const frame = viewer.locator('.widget[data-kind="html"] iframe');
+    expect(await frame.getAttribute("sandbox")).toBe("allow-scripts");
+    const src = await frame.getAttribute("src");
+    expect(src).toContain("/api/share/canvas/shr_");
+    await expect(viewer.frameLocator('.widget[data-kind="html"] iframe').locator("#hello")).toContainText("html from an agent");
+    const framed = await pub.request.get(new URL(src, url).href);
+    expect(framed.status()).toBe(200);
+    expect(framed.headers()["content-security-policy"]).toMatch(/^sandbox allow-scripts;.*connect-src 'none'/);
+
+    // Stop sharing from the panel: the viewer empties on its next poll.
+    await page.getByRole("button", { name: "Stop sharing" }).click();
+    await page.locator("#dlgOk").click();
+    await expect(viewer.locator("#viewerState")).toContainText("revoked", { timeout: 20000 });
+    await expect(viewer.locator(".widget")).toHaveCount(0);
+    expect(pageErrors, "viewer page errors").toEqual([]);
+  } finally {
+    await pub.close();
+  }
+});

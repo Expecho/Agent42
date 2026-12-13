@@ -294,6 +294,19 @@ public sealed class EasyAuthExclusionTests
         return entries;
     }
 
+    // ADR 0166 MR-D. The canvas share view sits under the same /api/share/* and /shared/* wildcards: NO bicep or PublicPaths
+    // change. The viewer page, its script and every public route are named because each is a different mistake.
+    [Theory]
+    [InlineData("/shared/canvas.html")]
+    [InlineData("/shared/canvas-viewer.js")]
+    [InlineData("/shared/canvas-viewer.css")]
+    [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1")]
+    [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1/widgets/w1/content")]
+    [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1/widgets/w1/frame")]
+    [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1/widgets/w1/image")]
+    public void Exclusions_CoverTheCanvasShareSurface(string path)
+        => Assert.True(IsExcluded(ExcludedPaths(), path), Because(path, ExcludedPaths()));
+
     /// <summary>
     /// Every same-origin URL the public viewer actually requests, resolved against <c>/shared/</c>: the
     /// subresources in its markup plus the API templates in <c>viewer.js</c>. Deliberately NOT "every file
@@ -306,7 +319,7 @@ public sealed class EasyAuthExclusionTests
         var dir = Path.Combine(RepoRoot(), "src", "Agent42.Backend", "wwwroot", "shared");
 
         // The chat viewer and the fleet task viewer (ADR 0120) are both public pages under /shared/.
-        var pages = new[] { ("index.html", "viewer.js"), ("fleet.html", "fleet-viewer.js") };
+        var pages = new[] { ("index.html", "viewer.js"), ("fleet.html", "fleet-viewer.js"), ("canvas.html", "canvas-viewer.js") };
 
         var markup = pages
             .SelectMany(page => Regex.Matches(File.ReadAllText(Path.Combine(dir, page.Item1)), "(?:src|href)\\s*=\\s*\"([^\"]+)\""))

@@ -53,6 +53,7 @@
       <button id="zoomLevel" class="btn" type="button" title="Fit to width" aria-label="Fit to width">100%</button>
       <button id="zoomIn" class="btn icon" type="button" aria-label="Zoom in">+</button>
     </span>
+    <button id="shareBtn" class="btn" type="button" aria-controls="sharePanel" aria-expanded="false" disabled>Share</button>
     <button id="agentsBtn" class="btn" type="button" aria-controls="drawer" aria-expanded="false">Agents</button>
   </header>
   <main id="viewport">
@@ -71,6 +72,15 @@
       <button id="drawerClose" class="btn icon" type="button" aria-label="Close">&times;</button>
     </div>
     <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <!-- The read-only share link of the open canvas (ADR 0166 MR-D). -->
+  <aside id="sharePanel" hidden aria-label="Share this canvas">
+    <div class="drawer-head">
+      <b>Share this canvas</b>
+      <button id="shareClose" class="btn icon" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div id="shareBody" class="drawer-body"></div>
   </aside>
 
   <!-- One dialog for every prompt and confirmation: no window.alert/confirm/prompt. -->

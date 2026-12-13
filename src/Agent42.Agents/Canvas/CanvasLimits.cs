@@ -81,6 +81,12 @@ public static class CanvasLimits
     /// <summary>Widget writes per minute per agent key. A runaway agent loop is stopped, a human-paced one is not.</summary>
     public const int MaxWritesPerMinutePerKey = 60;
 
+    /// <summary>
+    /// Snapshot polls per minute per share token (ADR 0166 MR-D). The viewer polls every 5 s (12 a minute); this leaves room for
+    /// several open tabs and a reload, and stops a script hammering a public route.
+    /// </summary>
+    public const int MaxSharePollsPerMinutePerToken = 60;
+
     /// <summary>Grid width in columns. Positions and sizes are in grid units.</summary>
     public const int GridColumns = 12;
 

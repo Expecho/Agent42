@@ -1,0 +1,356 @@
+// Public read-only canvas viewer (ADR 0166, MR-D). Loads a shared canvas by the token in the URL fragment and POLLS its
+// snapshot (D8: a public SSE stream through Easy Auth is unmeasured, so this page never opens one). Self-contained like
+// viewer.js and fleet-viewer.js: it depends on nothing from the authenticated app, makes no write, and sends no cookie.
+//
+// Agent-authored content is UNTRUSTED. It is set as textContent everywhere, except markdown, which goes only through
+// DOMPurify.sanitize(marked.parse(...)). html and image widgets appear only when the server includes them in the snapshot
+// (the owner's switch); html runs ONLY inside a sandboxed iframe (scripts allowed, never the same origin) whose document is the public frame
+// route, never inline markup.
+//
+// Every API URL below is a literal starting /api/share/canvas/ so EasyAuthExclusionTests can check it against the
+// excludedPaths matcher. Don't assemble one by concatenation.
+(function () {
+  "use strict";
+
+  const COLUMNS = 12, COL = 72, ROW = 36, INSET = 4;
+  const POLL_MS = 5000, MAX_BACKOFF_MS = 60000, RATE_LIMITED_MS = 30000;
+
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage");
+  const world = $("world");
+  const stateEl = $("viewerState");
+  const head = $("viewerHead");
+  const titleEl = $("viewerTitle");
+  const metaEl = $("viewerMeta");
+
+  // The token rides the URL fragment (never sent on the page navigation). A malformed percent-escape leaves it empty.
+  const token = (() => {
+    try { return decodeURIComponent((location.hash || "").replace(/^#/, "").trim()); } catch { return ""; }
+  })();
+  const enc = encodeURIComponent(token);
+
+  const snapshotUrl = () => `/api/share/canvas/${enc}`;
+  const widgetUrl = (id, tail) => `/api/share/canvas/${enc}/widgets/${encodeURIComponent(id)}/${tail}`;
+
+  if (typeof marked !== "undefined") {
+    marked.setOptions({ gfm: true, breaks: true });
+    if (window.Agent42Rich) marked.use({ extensions: window.Agent42Rich.mathExtensions });
+  }
+
+  const S = {
+    rev: -1,
+    includes: null,
+    widgets: new Map(),   // widget id -> { w, el, body, contentRev, token }
+    failures: 0,
+    stopped: false,
+    polling: false,
+    timer: null,
+  };
+
+  // Element builder. Text is always textContent; there is no HTML path.
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (v === true) el.setAttribute(k, "");
+      else el.setAttribute(k, v);
+    }
+    for (const kid of kids) if (kid) el.append(kid);
+    return el;
+  }
+
+  function showState(message) {
+    stateEl.textContent = message;
+    stateEl.hidden = !message;
+  }
+
+  // ---------- polling ----------
+
+  const backoff = () => Math.min(MAX_BACKOFF_MS, POLL_MS * 2 ** Math.min(S.failures++, 4));
+
+  function schedule(ms) {
+    clearTimeout(S.timer);
+    if (S.stopped || document.hidden) return;
+    S.timer = setTimeout(poll, ms);
+  }
+
+  async function poll() {
+    if (S.stopped || S.polling) return;
+    S.polling = true;
+    let next = POLL_MS;
+    try {
+      // credentials "omit": the page needs no cookie, and sends none.
+      const res = await fetch(snapshotUrl(), { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (res.status === 404) {
+        stop("This link was revoked or doesn't exist.");
+        return;
+      }
+      if (res.status === 429) {
+        S.failures++;
+        const retry = Number(res.headers.get("Retry-After")) * 1000;
+        next = Math.max(RATE_LIMITED_MS, Number.isFinite(retry) ? retry : 0);
+        showState("Too many requests. Pausing for a moment.");
+      } else if (!res.ok) {
+        next = backoff();
+        showState("Something went wrong loading this canvas. Retrying.");
+      } else {
+        const snapshot = await res.json();
+        S.failures = 0;
+        showState("");
+        if (snapshot.rev !== S.rev || snapshot.includesHtmlAndImages !== S.includes) apply(snapshot);
+      }
+    } catch {
+      next = backoff();
+      showState("Couldn't reach the server. Retrying.");
+    } finally {
+      S.polling = false;
+      if (!S.stopped) schedule(next);
+    }
+  }
+
+  // A revoked link also removes what was shown: the content is no longer the viewer's to keep on screen.
+  function stop(message) {
+    S.stopped = true;
+    clearTimeout(S.timer);
+    for (const rec of [...S.widgets.values()]) removeWidget(rec.w.id);
+    head.hidden = true;
+    showState(message);
+  }
+
+  // No polling while the tab is hidden; coming back refreshes at once.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(S.timer);
+    else if (!S.stopped) { clearTimeout(S.timer); void poll(); }
+  });
+
+  // ---------- applying a snapshot ----------
+
+  function apply(snapshot) {
+    const widgetsChanged = snapshot.includesHtmlAndImages !== S.includes;
+    S.rev = snapshot.rev;
+    S.includes = snapshot.includesHtmlAndImages;
+    titleEl.textContent = snapshot.title || "Canvas";
+    document.title = (snapshot.title || "Canvas") + " — Agent 42";
+    metaEl.textContent = snapshot.includesHtmlAndImages
+      ? "Includes html and image widgets written by outside agents."
+      : "html and image widgets are hidden on this link.";
+    head.hidden = false;
+
+    const seen = new Set(snapshot.widgets.map((w) => w.id));
+    for (const id of [...S.widgets.keys()]) if (!seen.has(id)) removeWidget(id);
+    for (const w of snapshot.widgets) {
+      const rec = S.widgets.get(w.id);
+      upsert(w, widgetsChanged || !rec || rec.contentRev !== w.rev);
+    }
+    layout();
+  }
+
+  function removeWidget(id) {
+    const rec = S.widgets.get(id);
+    if (!rec) return;
+    destroyCharts(rec.body);
+    rec.el.remove();
+    S.widgets.delete(id);
+  }
+
+  function upsert(w, refetch) {
+    let rec = S.widgets.get(w.id);
+    if (!rec) {
+      const title = h("span", { class: "w-title" });
+      const kind = h("span", { class: "w-kind" });
+      const badge = h("span", { class: "w-badge" });
+      const body = h("div", { class: "w-body" });
+      const el = h("section", { class: "widget", "data-widget": w.id, "data-kind": w.kind },
+        h("div", { class: "w-head" }, title, kind, badge), body);
+      rec = { w, el, body, title, kind, badge, contentRev: -1, token: 0 };
+      S.widgets.set(w.id, rec);
+      world.append(el);
+    }
+    rec.w = w;
+    rec.title.textContent = w.title || w.kind;
+    rec.kind.textContent = w.kind;
+    // The author is a display name and a kind only; the server sends no author id.
+    const authorKind = String(w.authorKind || "agent").toLowerCase();
+    rec.badge.textContent = `${authorKind} · ${w.authorName}`;
+    rec.badge.dataset.kind = authorKind;
+    const s = rec.el.style;
+    s.left = w.x * COL + INSET + "px";
+    s.top = w.y * ROW + INSET + "px";
+    s.width = w.w * COL - INSET * 2 + "px";
+    s.height = w.h * ROW - INSET * 2 + "px";
+    s.zIndex = String(1 + (w.z || 0));
+    if (refetch) void loadContent(rec);
+  }
+
+  // The world is a fixed 12-column grid, scaled down to fit a narrow screen (never up).
+  function layout() {
+    let bottom = 4;
+    for (const { w } of S.widgets.values()) bottom = Math.max(bottom, w.y + w.h + 1);
+    const k = Math.min(1, stage.clientWidth / (COLUMNS * COL));
+    world.style.width = COLUMNS * COL + "px";
+    world.style.height = bottom * ROW + "px";
+    world.style.transform = `scale(${k})`;
+    stage.style.height = Math.ceil(bottom * ROW * k) + "px";
+  }
+  window.addEventListener("resize", layout);
+
+  // ---------- content ----------
+
+  function note(body, text) { body.replaceChildren(h("p", { class: "w-note", text })); }
+
+  function destroyCharts(body) {
+    if (!body || typeof Chart === "undefined" || !Chart.getChart) return;
+    for (const c of body.querySelectorAll("canvas")) { const chart = Chart.getChart(c); if (chart) chart.destroy(); }
+  }
+
+  const enhance = (el) => { if (window.Agent42Rich) window.Agent42Rich.enhance(el); };
+
+  async function loadContent(rec) {
+    const ticket = ++rec.token;
+    rec.contentRev = rec.w.rev;
+    const body = rec.body;
+
+    // An html widget has no text to fetch: its page is the frame route, in a sandboxed iframe.
+    if (rec.w.kind === "html") {
+      destroyCharts(body);
+      body.replaceChildren();
+      RENDERERS.html(body, "", rec);
+      return;
+    }
+
+    let text;
+    try {
+      const res = await fetch(widgetUrl(rec.w.id, "content"), { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!res.ok) throw new Error(String(res.status));
+      text = await res.text();
+    } catch {
+      if (ticket === rec.token) note(body, "Could not load this widget's content.");
+      return;
+    }
+    if (ticket !== rec.token || !S.widgets.has(rec.w.id)) return;   // superseded or gone
+    destroyCharts(body);
+    body.replaceChildren();
+    body.classList.remove("md", "framed");
+    try {
+      (RENDERERS[rec.w.kind] || renderUnknown)(body, text, rec);
+    } catch (err) {
+      note(body, "This widget's content could not be shown: " + (err && err.message ? err.message : "invalid content"));
+    }
+  }
+
+  // Markdown: the one place agent text becomes HTML, and only after DOMPurify. No images (a tracking pixel is a third-party
+  // load nobody asked for), no styles or forms; every link opens in a new tab without a referrer.
+  function sanitizeMarkdown(text) {
+    const hook = (node) => {
+      if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
+    };
+    DOMPurify.addHook("afterSanitizeAttributes", hook);
+    try {
+      return DOMPurify.sanitize(marked.parse(text || ""), {
+        USE_PROFILES: { html: true },
+        FORBID_TAGS: ["img", "style", "form", "input", "button", "textarea", "select"],
+        FORBID_ATTR: ["style"],
+      });
+    } finally {
+      DOMPurify.removeHook("afterSanitizeAttributes", hook);
+    }
+  }
+
+  function parseJson(text) {
+    try { return JSON.parse(text); } catch { throw new Error("not valid JSON"); }
+  }
+
+  const httpUrl = (value) => {
+    try { const u = new URL(String(value)); return u.protocol === "http:" || u.protocol === "https:" ? u : null; } catch { return null; }
+  };
+
+  function codeBlock(body, lang, text) {
+    body.append(h("pre", {}, h("code", { class: "language-" + lang, text })));
+    enhance(body);
+  }
+
+  function renderUnknown(body) { note(body, "This widget kind is not supported by this page."); }
+
+  const RENDERERS = {
+    markdown(body, text) {
+      body.classList.add("md");
+      body.innerHTML = sanitizeMarkdown(text);
+      enhance(body);
+    },
+
+    text(body, text) {
+      body.append(h("pre", { class: "w-text", text }));
+    },
+
+    status(body, text) {
+      const s = parseJson(text);
+      const state = ["ok", "warn", "error", "info", "unknown"].includes(s.state) ? s.state : "unknown";
+      body.append(
+        h("div", { class: "status st-" + state },
+          h("span", { class: "dot", "aria-hidden": "true" }),
+          h("b", { class: "st-label", text: String(s.label ?? "") }),
+          h("span", { class: "st-state", text: state })),
+        s.detail ? h("p", { class: "st-detail", text: String(s.detail) }) : null);
+    },
+
+    url(body, text) {
+      const u = httpUrl(text.trim());
+      if (!u) { note(body, "Only http and https links are shown."); return; }
+      body.append(h("a", { class: "w-link", href: u.href, target: "_blank", rel: "noopener noreferrer", text: u.href }));
+    },
+
+    table(body, text) {
+      const t = parseJson(text);
+      if (!Array.isArray(t.columns) || !Array.isArray(t.rows)) throw new Error("a table needs columns and rows");
+      const cell = (tag, v) => h(tag, { text: v === null || v === undefined ? "" : String(v) });
+      body.append(h("table", { class: "w-table" },
+        h("thead", {}, h("tr", {}, ...t.columns.map((c) => cell("th", c)))),
+        h("tbody", {}, ...t.rows.map((row) => h("tr", {}, ...(Array.isArray(row) ? row : []).map((v) => cell("td", v)))))));
+    },
+
+    // chart and diagram ride the shared renderer: a code block it turns into a Chart.js canvas / mermaid SVG.
+    chart(body, text) { codeBlock(body, "chart", text); },
+    diagram(body, text) { codeBlock(body, "mermaid", text); },
+
+    // Only present when the owner ticked the switch. An https URL is a third-party load (no referrer); an uploaded image is
+    // served by the public image route (sniffed type, nosniff), and the blobId itself is never a URL.
+    image(body, text, rec) {
+      const img = parseJson(text);
+      const u = img && typeof img.url === "string" ? httpUrl(img.url) : null;
+      if (u && u.protocol === "https:") {
+        body.append(h("img", { class: "w-img", src: u.href, alt: rec.w.title || "image", referrerpolicy: "no-referrer", loading: "lazy", decoding: "async" }));
+      } else if (img && img.blobId) {
+        body.append(h("img", {
+          class: "w-img", alt: rec.w.title || "image", decoding: "async", referrerpolicy: "no-referrer",
+          src: widgetUrl(rec.w.id, "image") + `?rev=${encodeURIComponent(rec.w.rev)}`,
+        }));
+      } else {
+        note(body, "Only https images are shown.");
+      }
+    },
+
+    // The response header (CSP sandbox, no same-origin grant, connect-src none) is the safety, the attribute a second layer.
+    html(body, _text, rec) {
+      body.classList.add("framed");
+      body.append(h("iframe", {
+        class: "w-frame",
+        sandbox: "allow-scripts",
+        referrerpolicy: "no-referrer",
+        title: rec.w.title || "html widget",
+        src: widgetUrl(rec.w.id, "frame") + `?rev=${encodeURIComponent(rec.w.rev)}`
+          + `&theme=${document.documentElement.dataset.theme === "dark" ? "dark" : "light"}&palette=amber`,
+      }));
+    },
+  };
+
+  // ---------- boot ----------
+
+  if (!token) {
+    showState("This link is missing its token.");
+  } else {
+    showState("Loading…");
+    void poll();
+  }
+})();
