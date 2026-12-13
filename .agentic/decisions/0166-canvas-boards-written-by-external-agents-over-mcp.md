@@ -90,3 +90,34 @@ adds widgets over MCP at `/api/canvas-mcp`. Every widget records its author, tak
 - **Agents drawer.** Create, edit grants (all canvases or a list, may create), regenerate key and delete, all through the owner
   API and the page's own dialog (no `window.confirm`). A raw key lives in one JS variable until the owner dismisses it or closes the
   drawer; it is never put in storage or the URL.
+
+## Amendment (MR-C, 2026-12-13): html widgets and uploaded images
+
+- **The frame route.** `GET /api/canvases/{id}/widgets/{widgetId}/frame` serves an html widget as a page for a sandboxed
+  iframe. It calls the artifact helpers (`AddArtifactHeaders`, which writes `ArtifactCsp` verbatim, `nosniff`, `no-referrer` and
+  `Cache-Control: private, no-store`; `ArtifactTheme.Apply`) rather than a copy: both routes are `AgentApi` partials, so the
+  policy has one definition and ADR 0084's analysis (the response header is the safety, `sandbox` without `allow-same-origin` gives
+  an opaque origin even as a top-level page, `connect-src 'none'` and `form-action 'none'`) holds unchanged. The headers go on every
+  response including the 404s. Owner only (Easy Auth default-deny, `GetUserId()`); a widget that is not html, another canvas or
+  another user is a 404. The page puts the iframe in with `sandbox="allow-scripts"` and `referrerpolicy="no-referrer"`, never
+  `srcdoc`, never `allow-same-origin`, and passes the page's theme and palette as query parameters, as the artifact pane does.
+- **Egress (rule 13).** The artifact policy's `frame-src https:` is kept, so an html widget can embed any https page, and an
+  `<img src="https://...">` image widget makes the VIEWER's browser load a third-party URL. Both are viewer-side third-party loads
+  the owner's agent chose; the image carries `referrerpolicy="no-referrer"`, the html frame has `connect-src 'none'` so it cannot
+  send data out by script (self-navigation stays the accepted residual from ADR 0084). Nothing server-side fetches either URL.
+- **Uploaded images.** `canvas_add_widget` / `canvas_update_widget` take `imageBase64` (a `data:image/...;base64,` prefix is
+  tolerated, any mime hint is ignored). The bytes are classified by magic number: PNG, JPEG, GIF and WebP only. **SVG is refused**,
+  including SVG behind an image label: an SVG is an active document (script, external references), an `<img>` of one is a second
+  place to get containment wrong, and a dashboard tile does not need vectors (use a diagram or an html widget for those, which run
+  under the sandbox). Caps: 1 MB decoded per image (`CanvasLimits.MaxImageBytes`, refused, never resized) and the existing 4 MB
+  per canvas, enforced by the grain on `ContentBytes`.
+- **Storage.** The widget's content blob IS the image bytes, under the usual unique key with an `.img` suffix
+  (`CanvasKeys.ImageBlobKey`); the suffix is what marks a widget as an uploaded image, so there is no new persisted field. The
+  grain's existing orphan handling therefore deletes the old bytes on replace, on remove and on canvas delete (prefix delete). The
+  widget's readable content (`canvas_get`, the content route) is synthesised as `{"blobId":"<widgetId>"}`, the form the validator
+  already defines; sending a `blobId` as content is refused, since it could only be a claim on bytes that are not yours.
+- **The image route.** `GET /api/canvases/{id}/widgets/{widgetId}/image` (owner) returns the bytes with the `Content-Type` sniffed
+  from them at serve time (never stored or client-supplied), `nosniff`, `Cache-Control: private, no-store` and a
+  `sandbox; default-src 'none'` CSP in case it is opened top-level. A url image, another kind, another canvas or another user is a 404.
+- **Not changed.** The artifact routes, their tests and the share routes. The public canvas share (MR-D) must put the html frame and
+  image routes behind the "include html and images" switch and serve the same headers.

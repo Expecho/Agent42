@@ -54,13 +54,15 @@ public static class CanvasToolDescriptions
         "table: {\"columns\":[\"Name\",\"Count\"],\"rows\":[[\"apples\",3],[\"pears\",5]]} (every row has one cell per column; cells are strings, numbers, booleans or null). " +
         "chart: {\"type\":\"bar\",\"data\":{\"labels\":[\"Mon\",\"Tue\"],\"datasets\":[{\"label\":\"Visits\",\"data\":[12,19]}]}} (a plain-JSON Chart.js config: no functions, no callbacks). " +
         "diagram: \"flowchart TD\\n  A[Start] --> B[Done]\" (Mermaid source, 20 KB). " +
-        "image: {\"url\":\"https://example.com/photo.png\"} (an https URL; or {\"blobId\":\"...\"} for an uploaded image; exactly one of the two; http and data: are refused). " +
+        "image: {\"url\":\"https://example.com/photo.png\"} (an https URL; http and data: are refused). To upload an image instead, leave content out and pass the file as the " +
+        "imageBase64 argument, e.g. imageBase64: \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==\" " +
+        "(PNG, JPEG, GIF or WebP only, checked by its bytes; at most 1 MB; SVG is refused; counts toward the canvas's 4 MB total). " +
         "html: \"<h1>Hi</h1><script>/* ... */</script>\" (a full page; it runs in a sandbox with scripts allowed but NO network access and no access to the page around it, so it must be self-contained).";
 
     /// <summary>Updates a widget.</summary>
     public const string CanvasUpdateWidget =
         "Replace the content (and optionally the title, position or size) of an existing widget. Send the COMPLETE new content, not a diff. " +
-        "The content shape per kind is the same as canvas_add_widget and is validated the same way; over-limit content is refused and the old content stays. " +
+        "The content shape per kind is the same as canvas_add_widget and is validated the same way; over-limit content is refused and the old content stays. For an image widget, send a replacement file as imageBase64 instead of content. " +
         "The widget keeps its original author; the key you call with is not recorded as a new author. Omit x, y, w, h to keep the current placement.";
 
     /// <summary>Removes a widget.</summary>

@@ -32,6 +32,13 @@ public static class CanvasKeys
     public static string BlobKey(string userId, string canvasId, string widgetId, int rev)
         => $"{BlobPrefix(userId, canvasId)}{Escape(widgetId)}/{rev}";
 
+    /// <summary>An uploaded image's content blob: the same key shape with <see cref="CanvasImages.BlobKeySuffix"/>, holding the raw image bytes.</summary>
+    public static string ImageBlobKey(string userId, string canvasId, string widgetId, int rev)
+        => BlobKey(userId, canvasId, widgetId, rev) + CanvasImages.BlobKeySuffix;
+
+    /// <summary>True for a content blob that holds uploaded image bytes rather than UTF-8 text.</summary>
+    public static bool IsImageBlob(string key) => key.EndsWith(CanvasImages.BlobKeySuffix, StringComparison.Ordinal);
+
     /// <summary>The prefix of every blob of one canvas (trailing slash, so canvas <c>a</c> never matches <c>ab</c>).</summary>
     public static string BlobPrefix(string userId, string canvasId) => $"{Escape(userId)}/{Escape(canvasId)}/";
 

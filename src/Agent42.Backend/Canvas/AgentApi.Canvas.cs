@@ -59,6 +59,8 @@ public static partial class AgentApi
         app.MapDelete("/api/canvases/{id}", DeleteCanvas);
         app.MapGet("/api/canvases/{id}/events", StreamCanvasEvents);
         app.MapGet("/api/canvases/{id}/widgets/{widgetId}/content", GetCanvasWidgetContent);
+        app.MapGet("/api/canvases/{id}/widgets/{widgetId}/frame", GetCanvasWidgetFrame);
+        app.MapGet("/api/canvases/{id}/widgets/{widgetId}/image", GetCanvasWidgetImage);
         app.MapPut("/api/canvases/{id}/widgets/{widgetId}/content", PutCanvasWidgetContent);
         app.MapPatch("/api/canvases/{id}/widgets/{widgetId}", PatchCanvasWidget);
         app.MapDelete("/api/canvases/{id}/widgets/{widgetId}", DeleteCanvasWidget);
@@ -118,6 +120,53 @@ public static partial class AgentApi
         http.Response.Headers.XContentTypeOptions = "nosniff";
         return result.Ok
             ? Results.Text(result.Data!.Content, "text/plain; charset=utf-8")
+            : CanvasFailure(result.Status, result.Message);
+    }
+
+    /// <summary>
+    /// An html widget as a page for the sandboxed iframe (plan-canvas S9). It reuses the artifact headers VERBATIM
+    /// (<see cref="AddArtifactHeaders"/>: <see cref="ArtifactCsp"/>, nosniff, no-referrer, <c>private, no-store</c>) and
+    /// <see cref="ArtifactTheme"/>, so a canvas widget is contained exactly like an artifact (ADR 0084): the response header
+    /// is the safety, the iframe attribute a second layer. The headers go on every response from this route, failures included.
+    /// A widget that is not html, or not the caller's, is a 404.
+    /// </summary>
+    private static async Task<IResult> GetCanvasWidgetFrame(string id, string widgetId, IServiceProvider services, HttpContext http)
+    {
+        AddArtifactHeaders(http.Response);
+        if (services.GetService<CanvasService>() is not { } canvases)
+        {
+            return CanvasUnavailable();
+        }
+
+        var result = await canvases.ReadWidgetContentAsync(http.GetUserId(), CanvasOwner(http), id, widgetId);
+        if (!result.Ok || !CanvasWidgetKinds.TryParse(result.Data!.Widget.Kind, out var kind) || kind != CanvasWidgetKind.Html)
+        {
+            return CanvasFailure(CanvasOutcome.NotFound, CanvasMessages.WidgetNotFound);
+        }
+
+        return Results.Text(
+            ArtifactTheme.Apply(result.Data.Content, http.Request.Query["theme"], http.Request.Query["palette"]),
+            "text/html; charset=utf-8");
+    }
+
+    /// <summary>
+    /// The bytes of an UPLOADED image widget, with the content type sniffed from them (never one the client sent), nosniff and
+    /// <c>private, no-store</c>. A url image, any other kind, another canvas or another user is a 404. The CSP is belt and braces
+    /// should the response ever be opened as a top-level document.
+    /// </summary>
+    private static async Task<IResult> GetCanvasWidgetImage(string id, string widgetId, IServiceProvider services, HttpContext http)
+    {
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        http.Response.Headers.CacheControl = "private, no-store";
+        http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
+        if (services.GetService<CanvasService>() is not { } canvases)
+        {
+            return CanvasUnavailable();
+        }
+
+        var result = await canvases.ReadWidgetImageAsync(http.GetUserId(), CanvasOwner(http), id, widgetId);
+        return result.Ok
+            ? Results.Bytes(result.Data!.Bytes, result.Data.ContentType)
             : CanvasFailure(result.Status, result.Message);
     }
 

@@ -425,7 +425,7 @@ public sealed partial class CanvasService(
     {
         var valid = CanvasWidgetValidator.Validate(kind, content);
         return valid.IsValid && kind == CanvasWidgetKind.Image && UsesBlobId(content!)
-            ? CanvasValidation.Refuse("image uploads are not available yet. Use {\"url\":\"https://...\"} with an https URL.")
+            ? CanvasValidation.Refuse("an uploaded image cannot be named by blobId. Send the image as base64 in imageBase64, or use {\"url\":\"https://...\"} with an https URL.")
             : valid;
     }
 

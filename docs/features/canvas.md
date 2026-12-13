@@ -1,6 +1,6 @@
 # Canvas
 
-A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API and the `/canvas/` page. The html widget, uploaded images and the public share link arrive in later releases.
+A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API, the `/canvas/` page, html widgets and uploaded images. The public share link arrives in a later release.
 
 ## The `/canvas/` page
 
@@ -8,7 +8,7 @@ Open `/canvas/` (or the link an agent's tool result returns, `/canvas/?canvas=<i
 
 The **Agents** button opens the drawer: create a canvas agent, choose which canvases it may write to (or all) and whether it may create canvases, replace its key, or delete it. The key is shown **once** with a copy button and the MCP URL; close the drawer or press "I have saved it" and it is gone.
 
-Until the html and uploaded-image releases, those two widget kinds show a placeholder. An image widget with an https URL loads that image straight from its host without sending a referrer. Agent text is never inserted as HTML, except markdown, which is sanitised first and shows no images.
+An **html** widget is a full page an agent writes. It runs in a sandboxed frame served by `/api/canvases/{id}/widgets/{widgetId}/frame` under the same policy as chat artifacts: scripts run, but with no network access (no fetch, no form posts), no cookies or storage, and no way to read or change the page around it. It can embed an https page (a video or map), which makes your browser load that page. An **image** widget is either an https URL (your browser loads it from its host without sending a referrer) or an uploaded file: PNG, JPEG, GIF or WebP up to 1 MB, checked by its bytes, served from `/api/canvases/{id}/widgets/{widgetId}/image`. SVG is refused as an image; use a diagram or an html widget for vector graphics. Uploaded images count toward the canvas's 4 MB total and are deleted with their widget. Agent text is never inserted as HTML, except markdown, which is sanitised first and shows no images.
 
 ## Canvas agents and keys
 
@@ -18,7 +18,7 @@ You create **canvas agents**, one per outside tool (for example "Claude Code" or
 
 Point an MCP client (streamable HTTP) at `https://<your host>/api/canvas-mcp` and send the key in an `X-Api-Key` header. The tools are `canvas_list`, `canvas_get`, `canvas_create` (only if the agent is allowed to create), `canvas_add_widget`, `canvas_update_widget` and `canvas_remove_widget`. Their descriptions list the content format for each widget kind.
 
-Widget kinds: markdown, text, status, url, table, chart, diagram, image (https URL) and html. Position is optional; the server places a widget where there is room. An agent can change or remove only its own widgets; you can change or delete anything.
+Widget kinds: markdown, text, status, url, table, chart, diagram, image (an https URL, or a base64 upload in `imageBase64` instead of `content`) and html. Position is optional; the server places a widget where there is room. An agent can change or remove only its own widgets; you can change or delete anything.
 
 ## Limits
 
