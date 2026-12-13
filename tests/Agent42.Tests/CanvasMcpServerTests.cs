@@ -17,7 +17,7 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
 {
     private static readonly string[] CanvasToolNames =
     [
-        "canvas_add_widget", "canvas_create", "canvas_get", "canvas_list", "canvas_remove_widget", "canvas_update_widget",
+        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_list", "canvas_remove_widget", "canvas_update_widget",
     ];
 
     private HttpClient Client => Fixture.Client;
@@ -242,6 +242,32 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
 
         var removed = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_remove_widget", Args(new { canvasId = a.CanvasId, widgetId }));
         Assert.False(removed.IsError, removed.Text);
+    }
+
+    // ADR 0166 amendment (log append): canvas_append_widget over the wire; only the log's author appends (D9), and a non-log is refused.
+    [Fact]
+    public async Task AppendWidget_AddsLines_ForTheAuthorOnly_AndRefusesANonLog()
+    {
+        var a = await SeedAsync();
+        var b = await MintAsync(a.User, "Agent B", canvasIds: [a.CanvasId]);
+        var (added, addError) = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_add_widget",
+            Args(new { canvasId = a.CanvasId, kind = "log", title = "Run", content = "start" }));
+        Assert.False(addError, added);
+        var log = JsonDocument.Parse(added).RootElement.GetProperty("widgetId").GetString()!;
+        var note = await AddAsync(a.Key, a.CanvasId, "# note");
+
+        var own = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_append_widget", Args(new { canvasId = a.CanvasId, widgetId = log, text = "line 2\nline 3" }));
+        var other = await CallAsync(CanvasMcpLimits.RoutePrefix, b.Key, "canvas_append_widget", Args(new { canvasId = a.CanvasId, widgetId = log, text = "hijack" }));
+        var nonLog = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_append_widget", Args(new { canvasId = a.CanvasId, widgetId = note, text = "x" }));
+        var empty = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_append_widget", Args(new { canvasId = a.CanvasId, widgetId = log, text = " " }));
+
+        Assert.False(own.IsError, own.Text);
+        Assert.Equal(2, JsonDocument.Parse(own.Text).RootElement.GetProperty("rev").GetInt32());
+        Assert.True(other.IsError, other.Text);
+        Assert.True(nonLog.IsError, nonLog.Text);
+        Assert.True(empty.IsError, empty.Text);
+        var content = await Fixture.Canvases.ReadWidgetContentAsync(a.User, OwnerAuthor, a.CanvasId, log);
+        Assert.Equal("start\nline 2\nline 3", content.Data!.Content);
     }
 
     [Fact]

@@ -96,6 +96,29 @@ public sealed class CanvasWriterAdapterTests(SharedClusterFixture fixture) : Sha
     }
 
     [Fact]
+    public async Task Append_AddsToTheChatsOwnLog_AndRefusesSomeoneElsesAndANonLog()
+    {
+        var h = await NewHarnessAsync();
+        var mine = (await h.Writer.PushAsync(h.User, ChatA, h.CanvasId, "log", "Mine", "start")).WidgetId!;
+        var text = (await h.Writer.PushAsync(h.User, ChatA, h.CanvasId, "text", "Note", "note")).WidgetId!;
+        var owners = (await h.Service.AddWidgetAsync(h.User, Owner, h.CanvasId, "log", "Owner log", "owner line")).Data!.Widget!.Id;
+
+        var byB = await h.Writer.AppendAsync(h.User, ChatB, h.CanvasId, mine, "hijack");
+        var ofOwner = await h.Writer.AppendAsync(h.User, ChatA, h.CanvasId, owners, "hijack");
+        var nonLog = await h.Writer.AppendAsync(h.User, ChatA, h.CanvasId, text, "x");
+        var byA = await h.Writer.AppendAsync(h.User, ChatA, h.CanvasId, mine, "next");
+
+        Assert.Contains("someone else", byB.Message, StringComparison.Ordinal);
+        Assert.Contains("someone else", ofOwner.Message, StringComparison.Ordinal);
+        Assert.False(nonLog.Ok);
+        Assert.Contains("only on log widgets", nonLog.Message, StringComparison.Ordinal);
+        Assert.True(byA.Ok, byA.Message);
+        Assert.Equal(2, byA.WidgetRev);
+        Assert.Equal("start\nnext", await ContentAsync(h, mine));
+        Assert.Equal("owner line", await ContentAsync(h, owners));
+    }
+
+    [Fact]
     public async Task Update_OfAnUnknownWidgetOrCanvas_IsRefusedAsNotFound()
     {
         var h = await NewHarnessAsync();

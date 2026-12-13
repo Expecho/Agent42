@@ -77,11 +77,19 @@ public sealed class CanvasTools(
         [Description("The canvasId the widget is on.")] string canvasId,
         [Description("The widgetId from your earlier canvas_push.")] string widgetId,
         [Description("The complete new content, same shape as canvas_push. Omit to keep the content.")] string? content = null,
-        [Description("A new title. Omit to keep it.")] string? title = null)
+        [Description("A new title. Omit to keep it.")] string? title = null,
+        [Description("Lines to add to the END of a log widget (kind log), one entry per line. Instead of content and title.")] string? append = null)
     {
         if (Refusal(forWrite: true) is { } refusal)
         {
             return refusal;
+        }
+
+        if (append is not null)
+        {
+            return content is null && title is null
+                ? await AppendLinesAsync(canvasId, widgetId, append)
+                : "Give append on its own: it cannot be combined with content or a title.";
         }
 
         if (content is null && title is null)
@@ -93,6 +101,15 @@ public sealed class CanvasTools(
         {
             var result = await writer!.UpdateAsync(userId, Author, canvasId, widgetId, title, content);
             return Written(canvasId, result, "Updated");
+        });
+    }
+
+    private async Task<string> AppendLinesAsync(string canvasId, string widgetId, string append)
+    {
+        return await GuardAsync("append to a widget", async () =>
+        {
+            var result = await writer!.AppendAsync(userId, Author, canvasId, widgetId, append);
+            return Written(canvasId, result, "Appended to");
         });
     }
 

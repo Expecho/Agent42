@@ -143,6 +143,19 @@ public static class CanvasLimits
     /// </summary>
     public const int MaxWritesPerHourPerUser = 600;
 
+    /// <summary>
+    /// Log appends per hour per USER (agent keys and chat authors combined, the owner is exempt): a separate budget, because a log
+    /// appended once a second would burn <see cref="MaxWritesPerHourPerUser"/> in ten minutes and block every other widget write. A
+    /// default, UNMEASURED.
+    /// </summary>
+    public const int MaxAppendsPerHourPerUser = 3600;
+
+    /// <summary>One append call, in UTF-8 bytes. Over it is refused, never truncated: batch lines, but not without limit.</summary>
+    public const int MaxLogAppendBytes = 8 * 1024;
+
+    /// <summary>One append call, in lines.</summary>
+    public const int MaxLogAppendLines = 200;
+
     /// <summary>Widget writes per minute per agent key. A runaway agent loop is stopped, a human-paced one is not.</summary>
     public const int MaxWritesPerMinutePerKey = 60;
 

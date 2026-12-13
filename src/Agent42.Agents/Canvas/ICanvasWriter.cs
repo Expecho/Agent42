@@ -24,6 +24,14 @@ public interface ICanvasWriter
     Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Appends lines to the end of a log widget THIS author wrote (same own-widgets rule as <see cref="UpdateAsync"/>). The oldest lines roll
+    /// off beyond the log's caps; the appended text itself is refused, never truncated, over its own caps.
+    /// </summary>
+    Task<CanvasPushOutcome> AppendAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, string text,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>One canvas in a listing.</summary>

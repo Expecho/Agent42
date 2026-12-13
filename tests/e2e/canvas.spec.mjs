@@ -549,3 +549,35 @@ test("a log widget renders its lines, follows the tail, and stops following once
   await expect(body(page).locator(".lg-line")).toHaveCount(120);
   expect(await body(page).evaluate((el) => el.scrollTop)).toBeLessThan(40);
 });
+
+// Log append (ADR 0166 amendment): lines appended over MCP reach the open page without the agent resending the log; the view stays at the
+// tail, and once the reader scrolls up it keeps their place. Beyond 500 lines the oldest roll off.
+test("appending to a log over MCP adds lines live, follows the tail, and rolls the oldest off", async ({ page, request }) => {
+  const { call, canvasId } = await sharedCanvas(request, Date.now());
+  const lines = (from, to) => Array.from({ length: to - from }, (_, i) => `step ${from + i}`).join("\n");
+  const added = await call("canvas_add_widget", { canvasId, kind: "log", title: "Build log", content: lines(0, 60) });
+  const widgetId = added.widgetId;
+  const body = page.locator(".widget", { hasText: "Build log" }).locator(".w-body");
+  const atBottom = () => body.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await expect(body.locator(".lg-line")).toHaveCount(60);
+  await expect.poll(atBottom).toBe(true);
+
+  await call("canvas_append_widget", { canvasId, widgetId, text: lines(60, 80) });
+  await expect(body.locator(".lg-line")).toHaveCount(80);
+  await expect(body.locator(".lg-line").last()).toHaveText("step 79");
+  await expect.poll(atBottom).toBe(true);
+
+  await body.evaluate((el) => { el.scrollTop = 0; });
+  await expect.poll(atBottom).toBe(false);
+  await call("canvas_append_widget", { canvasId, widgetId, text: lines(80, 100) });
+  await expect(body.locator(".lg-line")).toHaveCount(100);
+  expect(await body.evaluate((el) => el.scrollTop)).toBeLessThan(40);
+
+  // Fill past the 500-line cap in batches: the oldest roll off, the newest stay.
+  for (let from = 100; from < 600; from += 200) await call("canvas_append_widget", { canvasId, widgetId, text: lines(from, Math.min(from + 200, 600)) });
+  await expect(body.locator(".lg-line")).toHaveCount(500);
+  await expect(body.locator(".lg-line").first()).toHaveText("step 100");
+  await expect(body.locator(".lg-line").last()).toHaveText("step 599");
+});

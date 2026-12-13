@@ -32,6 +32,9 @@ public sealed record CanvasWidgetPatchRequest(string? Title, int? X, int? Y, int
 
 public sealed record CanvasWidgetContentRequest(string? Content, int? ExpectedRev);
 
+/// <summary>Lines to append to the end of a log widget.</summary>
+public sealed record CanvasWidgetAppendRequest(string? Text);
+
 public sealed record CanvasAgentRequest(string? Name, bool AllCanvases, List<string>? CanvasIds, bool CanCreate);
 
 public sealed record CanvasErrorResponse(string Error);
@@ -72,6 +75,7 @@ public static partial class AgentApi
         app.MapGet("/api/canvases/{id}/widgets/{widgetId}/frame", GetCanvasWidgetFrame);
         app.MapGet("/api/canvases/{id}/widgets/{widgetId}/image", GetCanvasWidgetImage);
         app.MapPut("/api/canvases/{id}/widgets/{widgetId}/content", PutCanvasWidgetContent);
+        app.MapPost("/api/canvases/{id}/widgets/{widgetId}/append", AppendCanvasWidget);
         app.MapPatch("/api/canvases/{id}/widgets/{widgetId}", PatchCanvasWidget);
         app.MapDelete("/api/canvases/{id}/widgets/{widgetId}", DeleteCanvasWidget);
         app.MapGet("/api/canvases/{id}/widgets/{widgetId}/history", GetCanvasWidgetHistory);
@@ -214,6 +218,14 @@ public static partial class AgentApi
             ? CanvasUnavailable()
             : CanvasReply(
                 await canvases.UpdateWidgetAsync(http.GetUserId(), CanvasOwner(http), id, widgetId, null, request.Content ?? "", request.ExpectedRev),
+                ToChangeResponse);
+
+    private static async Task<IResult> AppendCanvasWidget(
+        string id, string widgetId, CanvasWidgetAppendRequest request, IServiceProvider services, HttpContext http)
+        => services.GetService<CanvasService>() is not { } canvases
+            ? CanvasUnavailable()
+            : CanvasReply(
+                await canvases.AppendWidgetAsync(http.GetUserId(), CanvasOwner(http), id, widgetId, request.Text ?? ""),
                 ToChangeResponse);
 
     private static async Task<IResult> PatchCanvasWidget(

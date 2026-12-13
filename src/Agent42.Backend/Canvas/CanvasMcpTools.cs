@@ -129,6 +129,18 @@ public sealed class CanvasMcpTools
         return Written(http, canvasId, result!);
     }
 
+    [McpServerTool(Name = CanvasToolDescriptions.AppendWidgetName)]
+    [Description(CanvasToolDescriptions.CanvasAppendWidget)]
+    public static async Task<CallToolResult> AppendWidgetAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas the log widget is on.")] string canvasId,
+        [Description("The widgetId of a log widget you created.")] string widgetId,
+        [Description("The new lines to add at the end, one entry per line.")] string text)
+    {
+        var (caller, service) = Resolve(http);
+        return Written(http, canvasId, await service.AppendWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, text));
+    }
+
     [McpServerTool(Name = CanvasToolDescriptions.RemoveWidgetName)]
     [Description(CanvasToolDescriptions.CanvasRemoveWidget)]
     public static async Task<CallToolResult> RemoveWidgetAsync(

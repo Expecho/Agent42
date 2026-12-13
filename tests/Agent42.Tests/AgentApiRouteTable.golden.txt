@@ -116,6 +116,7 @@ POST /api/canvas-agents [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMetho
 POST /api/canvas-agents/{id}/regenerate-key [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/canvases [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/canvases/{id}/share/rotate [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+POST /api/canvases/{id}/widgets/{widgetId}/append [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/canvases/{id}/widgets/{widgetId}/history/{rev:int}/restore [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/chat-connections [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/chat-connections/{id}/repair [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
