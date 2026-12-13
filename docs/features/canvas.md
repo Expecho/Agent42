@@ -1,6 +1,6 @@
 # Canvas
 
-A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API, the `/canvas/` page, html widgets and uploaded images, and the read-only share link.
+A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, metrics, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API, the `/canvas/` page, html widgets and uploaded images, and the read-only share link.
 
 ## The `/canvas/` page
 
@@ -28,7 +28,7 @@ By default the link **leaves out html and image widgets**. An html widget is cod
 
 You can ask a chat to put something on your canvas: tick **Canvas** in the chat's tools picker, then say what you want, for example "put a status card with the build result on my canvas" or "add this table to my canvas". The chat writes a widget as itself (its badge shows "chat") and replies with a link; opening it takes you to the canvas with that widget scrolled into view and highlighted. If the widget has been deleted since, you see a short notice and the canvas still opens. A chat can also list your canvases and update **its own** widgets later, but never edits widgets you or an agent wrote.
 
-From a chat, **html and image widgets are not pushed**: a chat may have read web pages or email, and code or an image it chose should not land on your canvas. Markdown, text, status, link, table, chart and diagram are fine. One reply can write at most 10 widgets or updates.
+From a chat, **html and image widgets are not pushed**: a chat may have read web pages or email, and code or an image it chose should not land on your canvas. Markdown, text, status, link, table, chart, diagram and metric are fine. One reply can write at most 10 widgets or updates.
 
 Like every tool, **Canvas** follows the tools picker's two halves of "never chosen": if you never saved a tool selection, it is on; if you ever pressed Save, it is off until you tick it. It is not offered in incognito chats, in GitHub Copilot chats or to fleet agents. See ADR 0166 (amendment: chat tools).
 
@@ -40,11 +40,11 @@ You create **canvas agents**, one per outside tool (for example "Claude Code" or
 
 Point an MCP client (streamable HTTP) at `https://<your host>/api/canvas-mcp` and send the key in an `X-Api-Key` header. The tools are `canvas_list`, `canvas_get`, `canvas_create` (only if the agent is allowed to create), `canvas_add_widget`, `canvas_update_widget` and `canvas_remove_widget`. Their descriptions list the content format for each widget kind.
 
-Widget kinds: markdown, text, status, url, table, chart, diagram, image (an https URL, or a base64 upload in `imageBase64` instead of `content`) and html. Position is optional; the server places a widget where there is room. An agent can change or remove only its own widgets; you can change or delete anything.
+Widget kinds: markdown, text, status, url, table, chart, diagram, metric, image (an https URL, or a base64 upload in `imageBase64` instead of `content`) and html. A **metric** is one headline number: `{"label":"Tests failing","value":3,"unit":"tests","delta":-2,"good":"down","trend":[9,7,5,3]}` (`label` and `value` required; `value` and `delta` are a number or a string such as `"1.2 GB"`; `good` says which direction is good and colours a numeric `delta`; `trend` is up to 60 numbers drawn as a sparkline). It is pure data, shown on a share link even with the html and image switch off. Position is optional; the server places a widget where there is room. An agent can change or remove only its own widgets; you can change or delete anything.
 
 ## Limits
 
-50 canvases and 20 agents per person, 100 widgets per canvas, 64 KB per widget (less for text and diagrams), 60 writes a minute per agent key. Over-size content is refused, never cut short.
+50 canvases and 20 agents per person, 100 widgets per canvas, 64 KB per widget (less for text and diagrams; a metric allows a 100-character label, a 40-character value or delta, a 16-character unit and 60 trend points), 60 writes a minute per agent key. Over-size content is refused, never cut short.
 
 Across all of your canvases the content, earlier versions included, may total 100 MB, and your agents and chats together may make 600 writes an hour (your own edits are never rate limited). Past either limit a write is refused with a message saying what to delete or when to retry; deleting a widget or canvas frees space. The Canvas page shows your usage in the top bar (`GET /api/canvas-usage`). These two numbers are defaults chosen without production data and may change once there are measurements.
 

@@ -411,3 +411,20 @@ These supersede the revoke and keep-alive wording above where they differ; the e
   repo has no `InternalsVisibleTo`); `IsShownToViewer(string, ...)` parses then calls it, and the snapshot and the live stream both use it.
   `Every_Kind_Has_An_Explicit_Share_Decision` enumerates `CanvasWidgetKinds.All` against an expected-visibility table, so a new member fails
   until classified; `An_Unclassified_Kind_Is_Hidden` (`(CanvasWidgetKind)999`) fails on the old `_ => true` and passes now.
+
+## Amendment: metric widget kind (canvas widgets plan 1)
+
+- **What.** A tenth kind, `metric` (wire name `metric`, default size 3x2): one headline number with a label, an optional unit,
+  an optional change indicator and an optional sparkline. Content is JSON `{"label","value","unit","delta","good","trend"}`. `label` and
+  `value` are required; `value` and `delta` are a finite number or a string; `good` is `"up"` (default) or `"down"` and colours a **numeric**
+  `delta`; `trend` is an array of finite numbers. Unknown properties are ignored (as for status and table); everything else is refused, never
+  truncated. No migration: kinds are stored by wire name.
+- **Caps (`CanvasLimits`).** Label 100 characters, string value or delta 40, unit 16, trend 60 points, and the raw text of any number 32
+  characters, so `1e999` (parses, is not finite) and a long digit run are refused.
+- **Rendering.** Data-driven only: text through `textContent`, the sparkline an SVG `polyline` built with `createElementNS` from validated
+  numbers, no `innerHTML`. A numeric delta gets an arrow and a good, bad or flat class; a string delta is shown verbatim and neutral (a "+5%" is
+  not parsed). The renderer re-checks the trend (a restored or old row is a second path): fewer than two points draws none, a non-finite range
+  draws none, a constant series draws a flat mid-line. Written twice (`canvas.js`, `canvas-viewer.js`), identical in behaviour.
+- **Chat and share.** Chat-pushable (appended to `AllowedKinds` after `diagram`; inert data). Shown on a public share link with the switch off:
+  an explicit arm in `AgentApi.IsShown` and a row in `Every_Kind_Has_An_Explicit_Share_Decision`. Tool descriptions carry the example and the
+  limits, so `ToolSchemas.golden.txt` changed.

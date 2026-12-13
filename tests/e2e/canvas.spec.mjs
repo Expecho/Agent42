@@ -423,3 +423,42 @@ test("history: restoring an earlier revision brings its content back as a new ow
   await expect(page.locator('.widget[data-kind="text"]')).toContainText("first version");
   await expect(page.locator('.widget[data-kind="text"] .w-badge')).toHaveAttribute("data-kind", "owner");
 });
+
+// The metric widget (ADR 0166 amendment): a headline number, a delta whose class follows its sign and "good", a string delta that
+// stays neutral, and a sparkline polyline; a constant series is a flat line. Same in the owner page and the public viewer.
+test("a metric widget renders value, delta direction and sparkline in the owner page and the share viewer", async ({ page, request, browser }) => {
+  const { call, canvasId, url } = await sharedCanvas(request, Date.now());
+  const add = (title, content) => call("canvas_add_widget", { canvasId, kind: "metric", title, content: JSON.stringify(content) });
+  await add("Failing", { label: "Tests failing", value: 3, unit: "tests", delta: -2, good: "down", trend: [9, 7, 5, 3] });
+  await add("Spend", { label: "Spend today", value: "1.2 GB", delta: "+5%" });
+  await add("Flat", { label: "Flat line", value: 7, trend: [4, 4, 4, 4, 4] });
+
+  const check = async (root) => {
+    const failing = root.locator(".widget", { hasText: "Tests failing" });
+    await expect(failing.locator(".mt-num")).toHaveText("3");
+    await expect(failing.locator(".mt-unit")).toHaveText("tests");
+    await expect(failing.locator(".mt-delta")).toHaveClass(/mt-good/);
+    expect(((await failing.locator(".mt-spark polyline").getAttribute("points")) ?? "").trim().split(" ")).toHaveLength(4);
+    const spend = root.locator(".widget", { hasText: "Spend today" });
+    await expect(spend.locator(".mt-num")).toHaveText("1.2 GB");
+    await expect(spend.locator(".mt-delta")).toHaveText("+5%");
+    await expect(spend.locator(".mt-delta")).toHaveClass(/mt-flat/);
+    await expect(spend.locator(".mt-spark")).toHaveCount(0);
+    const flat = root.locator(".widget", { hasText: "Flat line" });
+    const ys = ((await flat.locator(".mt-spark polyline").getAttribute("points")) ?? "").trim().split(" ").map((p) => p.split(",")[1]);
+    expect(ys).toHaveLength(5);
+    expect(new Set(ys).size).toBe(1);
+  };
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await check(page);
+
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    await viewer.goto(url);
+    await check(viewer);
+  } finally {
+    await pub.close();
+  }
+});

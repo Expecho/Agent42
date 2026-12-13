@@ -21,6 +21,7 @@ public static partial class CanvasWidgetValidator
         [CanvasWidgetKind.Table] = ValidateTable,
         [CanvasWidgetKind.Chart] = ValidateChart,
         [CanvasWidgetKind.Image] = ValidateImage,
+        [CanvasWidgetKind.Metric] = ValidateMetric,
     };
 
     private static readonly HashSet<string> StatusStates = new(StringComparer.Ordinal) { "ok", "warn", "error", "info", "unknown" };

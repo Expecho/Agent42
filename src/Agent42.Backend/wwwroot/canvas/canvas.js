@@ -635,6 +635,27 @@
     try { const u = new URL(String(value)); return u.protocol === "http:" || u.protocol === "https:" ? u : null; } catch { return null; }
   };
 
+  // A sparkline for a metric trend: null when there are fewer than 2 finite points or the range overflows; a constant series is a flat mid-line.
+  function sparkline(trend) {
+    if (!Array.isArray(trend) || trend.length < 2 || !trend.every(n => typeof n === "number" && Number.isFinite(n))) return null;
+    const min = Math.min(...trend), max = Math.max(...trend), range = max - min;
+    if (!Number.isFinite(range)) return null;
+    const W = 100, H = 30, last = trend.length - 1;
+    const pts = trend.map((n, i) => (i / last * W).toFixed(2) + "," + (range === 0 ? H / 2 : H - 2 - (n - min) / range * (H - 4)).toFixed(2));
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "mt-spark");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const line = document.createElementNS(ns, "polyline");
+    line.setAttribute("points", pts.join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.append(line);
+    return svg;
+  }
+
   const RENDERERS = {
     markdown(body, text) {
       body.classList.add("md");
@@ -655,6 +676,28 @@
           h("b", { class: "st-label", text: String(s.label ?? "") }),
           h("span", { class: "st-state", text: state })),
         s.detail ? h("p", { class: "st-detail", text: String(s.detail) }) : null);
+    },
+
+    // metric: one headline number (ADR 0166 amendment). Data-driven only: text via textContent, the sparkline is an SVG
+    // polyline built with createElementNS from validated finite numbers (the renderer re-checks: a restored or old row is a second path).
+    metric(body, text) {
+      const m = parseJson(text);
+      if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error("a metric is a JSON object");
+      const nf = new Intl.NumberFormat();
+      const show = v => typeof v === "number" ? (Number.isFinite(v) ? nf.format(v) : "") : String(v ?? "");
+      const value = h("div", { class: "mt-value" }, h("span", { class: "mt-num", text: show(m.value) }),
+        m.unit ? h("span", { class: "mt-unit", text: String(m.unit) }) : null);
+      let delta = null;
+      if (typeof m.delta === "number" && Number.isFinite(m.delta)) {
+        const dir = m.delta > 0 ? "up" : m.delta < 0 ? "down" : "flat";
+        const good = m.good === "down" ? "down" : "up";
+        const tone = dir === "flat" ? "mt-flat" : dir === good ? "mt-good" : "mt-bad";
+        delta = h("div", { class: "mt-delta " + tone, text: (dir === "up" ? "\u25B2 " : dir === "down" ? "\u25BC " : "\u25AC ") + nf.format(Math.abs(m.delta)) });
+      } else if (typeof m.delta === "string" && m.delta) {
+        delta = h("div", { class: "mt-delta mt-flat", text: m.delta });
+      }
+      const spark = sparkline(m.trend);
+      body.append(h("div", { class: "metric" }, h("div", { class: "mt-label", text: String(m.label ?? "") }), value, delta, spark));
     },
 
     url(body, text) {

@@ -169,7 +169,7 @@ public static partial class AgentApi
         => kind switch
         {
             CanvasWidgetKind.Markdown or CanvasWidgetKind.Text or CanvasWidgetKind.Status or CanvasWidgetKind.Url
-                or CanvasWidgetKind.Table or CanvasWidgetKind.Chart or CanvasWidgetKind.Diagram => true,
+                or CanvasWidgetKind.Table or CanvasWidgetKind.Chart or CanvasWidgetKind.Diagram or CanvasWidgetKind.Metric => true,
             CanvasWidgetKind.Html => includeHtmlAndImages && allowHtml,
             CanvasWidgetKind.Image => includeHtmlAndImages,
             _ => false,

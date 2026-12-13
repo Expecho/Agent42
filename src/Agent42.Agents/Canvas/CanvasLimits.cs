@@ -69,6 +69,21 @@ public static class CanvasLimits
     /// <summary>Status label length, in characters.</summary>
     public const int MaxStatusLabelChars = 100;
 
+    /// <summary>Metric label length, in characters.</summary>
+    public const int MaxMetricLabelChars = 100;
+
+    /// <summary>Metric value or delta as a string, in characters ("1.2 GB", "n/a").</summary>
+    public const int MaxMetricValueChars = 40;
+
+    /// <summary>Metric unit length, in characters.</summary>
+    public const int MaxMetricUnitChars = 16;
+
+    /// <summary>Metric sparkline points. 60 numbers is a minute of seconds or an hour of minutes, plenty for a tile.</summary>
+    public const int MaxMetricTrendPoints = 60;
+
+    /// <summary>Raw text of one metric number, in characters: a 60 KB digit run is not a valid number.</summary>
+    public const int MaxMetricNumberChars = 32;
+
     /// <summary>Status detail length, in characters.</summary>
     public const int MaxStatusDetailChars = 500;
 
