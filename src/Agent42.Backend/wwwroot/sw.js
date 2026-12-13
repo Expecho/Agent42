@@ -2,7 +2,7 @@
    Never touches /api (auth-bearing, streaming) and is network-first for
    navigations so the Entra Easy Auth redirect is never masked (see ADR 0002 and
    the gotchas entry on SW navigation caching). */
-const CACHE = "agent42-shell-v107";
+const CACHE = "agent42-shell-v108";
 const SHELL = ["/", "/index.html", "/styles.css", "/shared/themes.css", "/js/agents.js", "/js/artifacts.js", "/js/attachments.js",
   "/js/background.js", "/js/cache.js", "/js/chatgateway.js", "/js/chatstream.js", "/js/clienttools.js", "/js/composer.js", "/js/confighealth.js", "/js/conversations.js", "/js/dom.js",
   "/js/drawer.js", "/js/editfork.js", "/js/elicitation.js", "/js/export.js", "/js/format.js", "/js/groups.js", "/js/location.js", "/js/main.js", "/js/mcp.js", "/js/mcpapps.js",
@@ -106,6 +106,10 @@ self.addEventListener("fetch", (event) => {
   // an offline /fleet/ navigation must fail visibly rather than paint /index.html, the chat app, in its place. Must
   // precede any respondWith, exactly like the guards above.
   if (url.pathname.startsWith("/fleet")) return;
+  // The Canvas owner page (ADR 0166) is a standalone page outside SHELL, like /fleet: it shows content written by outside
+  // agents, and an offline /canvas/ navigation must fail visibly rather than paint /index.html, the chat app. Must
+  // precede any respondWith, exactly like the guards above.
+  if (url.pathname.startsWith("/canvas")) return;
   // The public legal pages (privacy policy, terms) are standalone and outside SHELL, like /fleet: an offline
   // navigation must fail visibly rather than paint /index.html in their place. Must precede any respondWith.
   if (url.pathname.startsWith("/legal")) return;

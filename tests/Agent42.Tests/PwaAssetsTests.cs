@@ -266,7 +266,7 @@ public sealed class PwaAssetsTests
         // SKEWED module graph, and a renamed export then throws "does not provide an export named X" —
         // a blank app, not a degraded one. Every MR touching wwwroot/js/ must bump this.
         var sw = await _client.GetStringAsync("/sw.js");
-        Assert.Contains("agent42-shell-v107", sw);
+        Assert.Contains("agent42-shell-v108", sw);
     }
 
     // Operator consoles (ADR 0054/0062/0121): the links to /logs and the Orleans dashboard sit INSIDE the
@@ -314,7 +314,7 @@ public sealed class PwaAssetsTests
         var shell = Regex.Match(sw, @"const SHELL = \[(.*?)\];", RegexOptions.Singleline).Groups[1].Value;
         Assert.Contains("\"/shared/themes.css\"", shell);
 
-        foreach (var page in new[] { "/fleet/index.html", "/logs/index.html" })
+        foreach (var page in new[] { "/fleet/index.html", "/logs/index.html", "/canvas/index.html" })
         {
             var html = await _client.GetStringAsync(page);
             Assert.Contains("/shared/themes.css", html);

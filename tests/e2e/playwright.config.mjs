@@ -20,7 +20,7 @@ export default defineConfig({
   projects: [
     {
       name: "devhost",
-      testMatch: /devhost\.spec\.mjs/,
+      testMatch: /(devhost|canvas)\.spec\.mjs/,
       use: { ...devices["Desktop Chrome"], baseURL: devhostUrl, serviceWorkers: "allow" },
     },
     {
