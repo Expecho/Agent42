@@ -9,20 +9,22 @@ public sealed partial class CanvasService
     /// position (<paramref name="placement"/> lacking X or Y) the server places it; width and height are hints then.
     /// </summary>
     public async Task<CanvasResult<CanvasChange>> AddWidgetAsync(
-        string userId, CanvasAuthor author, string canvasId, string kind, string? title, string? content, CanvasPlacement? placement = null)
+        string userId, CanvasAuthor author, string canvasId, string kind, string? title, string? content,
+        CanvasPlacement? placement = null, string? imageBase64 = null)
     {
         if (await GateAsync<CanvasChange>(userId, author, canvasId) is { } refused)
         {
             return refused;
         }
 
-        var invalid = ValidateNew(kind, title, content, out var widgetKind);
+        var invalid = ValidateNew(kind, title, content, imageBase64, out var widgetKind, out var image);
         if (!invalid.IsValid)
         {
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
         }
 
-        return await WithCanvasLockAsync(userId, canvasId, () => AddCoreAsync(userId, author, canvasId, widgetKind, title!.Trim(), content!, placement));
+        return await WithCanvasLockAsync(
+            userId, canvasId, () => AddCoreAsync(userId, author, canvasId, widgetKind, title!.Trim(), image?.Bytes ?? Utf8(content!), image is not null, placement));
     }
 
     /// <summary>
@@ -30,14 +32,15 @@ public sealed partial class CanvasService
     /// lost update into <see cref="CanvasOutcome.Conflict"/>. An agent may update only widgets it authored (D9).
     /// </summary>
     public async Task<CanvasResult<CanvasChange>> UpdateWidgetAsync(
-        string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content, int? expectedRev = null)
+        string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
+        int? expectedRev = null, string? imageBase64 = null)
     {
         if (await GateAsync<CanvasChange>(userId, author, canvasId) is { } refused)
         {
             return refused;
         }
 
-        if (title is null && content is null)
+        if (title is null && content is null && imageBase64 is null)
         {
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, "Nothing to update: give a title, content or both.");
         }
@@ -48,7 +51,14 @@ public sealed partial class CanvasService
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalidTitle.Refusal!);
         }
 
-        return await WithCanvasLockAsync(userId, canvasId, () => UpdateCoreAsync(userId, author, canvasId, widgetId, title?.Trim(), content, expectedRev));
+        var image = DecodeUpload(content, imageBase64, out var invalidImage);
+        if (!invalidImage.IsValid)
+        {
+            return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalidImage.Refusal!);
+        }
+
+        return await WithCanvasLockAsync(
+            userId, canvasId, () => UpdateCoreAsync(userId, author, canvasId, widgetId, title?.Trim(), content, expectedRev, image));
     }
 
     /// <summary>Moves, resizes and/or restacks a widget. An agent may move only its own widgets (D9); the owner any.</summary>
@@ -121,14 +131,71 @@ public sealed partial class CanvasService
             return CanvasResult<CanvasWidgetContent>.Fail(CanvasOutcome.NotFound, CanvasMessages.WidgetNotFound);
         }
 
+        if (CanvasKeys.IsImageBlob(widget.ContentBlobKey))
+        {
+            // The content of an uploaded image is its blobId form, never the bytes (the owner route serves those).
+            return CanvasResult<CanvasWidgetContent>.Success(new CanvasWidgetContent(widget, UploadedImageContent(widget)));
+        }
+
         var bytes = widget.ContentBlobKey.Length == 0 ? null : await blobs.GetAsync(widget.ContentBlobKey);
         return bytes is null
             ? CanvasResult<CanvasWidgetContent>.Fail(CanvasOutcome.NotFound, "The widget content is missing.")
             : CanvasResult<CanvasWidgetContent>.Success(new CanvasWidgetContent(widget, System.Text.Encoding.UTF8.GetString(bytes)));
     }
 
+    /// <summary>
+    /// An uploaded image widget's bytes and sniffed content type. NotFound for an unknown canvas or widget, for a widget that is
+    /// not an uploaded image (a url image, any other kind), and for bytes that no longer sniff as a supported image.
+    /// </summary>
+    public async Task<CanvasResult<CanvasImageContent>> ReadWidgetImageAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId)
+    {
+        if (!await MayAccessAsync(userId, canvasId, author))
+        {
+            return CanvasResult<CanvasImageContent>.NoSuchCanvas();
+        }
+
+        var snapshot = await grains.Canvas(userId, canvasId).GetAsync();
+        var widget = snapshot.Exists && IsSafeId(widgetId) ? snapshot.Widgets.Find(w => w.Id == widgetId) : null;
+        if (widget is null || !CanvasKeys.IsImageBlob(widget.ContentBlobKey))
+        {
+            return CanvasResult<CanvasImageContent>.Fail(CanvasOutcome.NotFound, CanvasMessages.WidgetNotFound);
+        }
+
+        var bytes = await blobs.GetAsync(widget.ContentBlobKey);
+        return bytes is not null && CanvasImages.Sniff(bytes) is { } contentType
+            ? CanvasResult<CanvasImageContent>.Success(new CanvasImageContent(widget, bytes, contentType))
+            : CanvasResult<CanvasImageContent>.Fail(CanvasOutcome.NotFound, "The widget content is missing.");
+    }
+
+    private static string UploadedImageContent(CanvasWidgetRecord widget) => "{\"blobId\":\"" + widget.Id + "\"}";
+
+    /// <summary>Decodes an upload (null when there is none). <paramref name="content"/> and an upload are exclusive.</summary>
+    private static CanvasImageUpload? DecodeUpload(string? content, string? imageBase64, out CanvasValidation validation)
+    {
+        validation = CanvasValidation.Valid;
+        if (imageBase64 is null)
+        {
+            return null;
+        }
+
+        if (content is not null)
+        {
+            validation = CanvasValidation.Refuse("give either content or imageBase64, not both.");
+            return null;
+        }
+
+        var upload = CanvasImages.Decode(imageBase64);
+        if (!upload.IsValid)
+        {
+            validation = CanvasValidation.Refuse(upload.Refusal!);
+        }
+
+        return upload;
+    }
+
     private async Task<CanvasResult<CanvasChange>> AddCoreAsync(
-        string userId, CanvasAuthor author, string canvasId, CanvasWidgetKind kind, string title, string content, CanvasPlacement? placement)
+        string userId, CanvasAuthor author, string canvasId, CanvasWidgetKind kind, string title, byte[] bytes, bool image, CanvasPlacement? placement)
     {
         var canvas = grains.Canvas(userId, canvasId);
         var snapshot = await canvas.GetAsync();
@@ -147,8 +214,12 @@ public sealed partial class CanvasService
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, GridRefusal);
         }
 
-        var bytes = Utf8(content);
         var widget = NewRecord(userId, canvasId, author, kind, title, rect, bytes.Length);
+        if (image)
+        {
+            widget.ContentBlobKey = CanvasKeys.ImageBlobKey(userId, canvasId, widget.Id, 1);
+        }
+
         widget.Z = placement?.Z ?? (snapshot.Widgets.Count == 0 ? 0 : snapshot.Widgets.Max(w => w.Z) + 1);
         if (!await TryPutAsync(widget.ContentBlobKey, bytes))
         {
@@ -163,7 +234,8 @@ public sealed partial class CanvasService
     }
 
     private async Task<CanvasResult<CanvasChange>> UpdateCoreAsync(
-        string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content, int? expectedRev)
+        string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content, int? expectedRev,
+        CanvasImageUpload? image)
     {
         var (_, widget, refusal) = await FindWidgetAsync(userId, author, canvasId, widgetId);
         if (refusal is not null)
@@ -178,17 +250,18 @@ public sealed partial class CanvasService
 
         var update = new CanvasWidgetUpdate { ExpectedRev = expectedRev, Title = title };
         string? newKey = null;
-        if (content is not null)
+        if (content is not null || image is not null)
         {
-            var kind = CanvasWidgetKinds.TryParse(widget!.Kind, out var parsed) ? parsed : CanvasWidgetKind.Text;
-            var invalid = ValidateContent(kind, content);
+            var invalid = ValidateUpdateContent(widget!, content, image);
             if (!invalid.IsValid)
             {
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
             }
 
-            var bytes = Utf8(content);
-            newKey = CanvasKeys.BlobKey(userId, canvasId, widget.Id, widget.Rev + 1);
+            var bytes = image?.Bytes ?? Utf8(content!);
+            newKey = image is null
+                ? CanvasKeys.BlobKey(userId, canvasId, widget.Id, widget.Rev + 1)
+                : CanvasKeys.ImageBlobKey(userId, canvasId, widget.Id, widget.Rev + 1);
             if (!await TryPutAsync(newKey, bytes))
             {
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);
@@ -203,6 +276,17 @@ public sealed partial class CanvasService
             newKey,
             StreamKey(userId, canvasId),
             r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget));
+    }
+
+    private static CanvasValidation ValidateUpdateContent(CanvasWidgetRecord widget, string? content, CanvasImageUpload? image)
+    {
+        var kind = CanvasWidgetKinds.TryParse(widget.Kind, out var parsed) ? parsed : CanvasWidgetKind.Text;
+        if (image is null)
+        {
+            return ValidateContent(kind, content);
+        }
+
+        return kind == CanvasWidgetKind.Image ? CanvasValidation.Valid : CanvasValidation.Refuse("imageBase64 is only for image widgets.");
     }
 
     /// <summary>The canvas snapshot and the widget, or the refusal: unknown canvas, unknown widget, or D9.</summary>
@@ -226,15 +310,33 @@ public sealed partial class CanvasService
             : (snapshot, widget, null);
     }
 
-    private static CanvasValidation ValidateNew(string kindName, string? title, string? content, out CanvasWidgetKind kind)
+    private static CanvasValidation ValidateNew(
+        string kindName, string? title, string? content, string? imageBase64, out CanvasWidgetKind kind, out CanvasImageUpload? image)
     {
+        image = null;
         if (!CanvasWidgetKinds.TryParse(kindName, out kind))
         {
             return CanvasValidation.Refuse($"unknown widget kind. Use one of: {CanvasWidgetKinds.NameList}.");
         }
 
         var validTitle = CanvasWidgetValidator.ValidateTitle(title);
-        return validTitle.IsValid ? ValidateContent(kind, content) : validTitle;
+        if (!validTitle.IsValid)
+        {
+            return validTitle;
+        }
+
+        if (imageBase64 is null)
+        {
+            return ValidateContent(kind, content);
+        }
+
+        if (kind != CanvasWidgetKind.Image)
+        {
+            return CanvasValidation.Refuse("imageBase64 is only for image widgets.");
+        }
+
+        image = DecodeUpload(content, imageBase64, out var invalid);
+        return invalid;
     }
 
     private static CanvasWidgetRecord NewRecord(

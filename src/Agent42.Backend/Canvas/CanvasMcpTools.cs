@@ -80,7 +80,8 @@ public sealed class CanvasMcpTools
         [Description("The canvas to add the widget to.")] string canvasId,
         [Description("markdown, text, status, url, table, chart, diagram, image or html.")] string kind,
         [Description("The widget title, at most 100 characters.")] string title,
-        [Description("The widget content: a string whose shape depends on kind (see the tool description).")] string content,
+        [Description("The widget content: a string whose shape depends on kind (see the tool description). Omit for an uploaded image (give imageBase64 instead).")] string? content = null,
+        [Description("An image widget only: the image file as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content, never both.")] string? imageBase64 = null,
         [Description("Optional column (0-11). Omit x and y to auto-place.")] int? x = null,
         [Description("Optional row. Omit x and y to auto-place.")] int? y = null,
         [Description("Optional width in grid columns.")] int? w = null,
@@ -88,7 +89,7 @@ public sealed class CanvasMcpTools
     {
         var (caller, service) = Resolve(http);
         var result = await service.AddWidgetAsync(
-            caller.UserId, caller.Author, canvasId, kind, title, content, Placement(x, y, w, h));
+            caller.UserId, caller.Author, canvasId, kind, title, content, Placement(x, y, w, h), imageBase64);
         return Written(http, canvasId, result);
     }
 
@@ -104,15 +105,16 @@ public sealed class CanvasMcpTools
         [Description("Optional new column.")] int? x = null,
         [Description("Optional new row.")] int? y = null,
         [Description("Optional new width.")] int? w = null,
-        [Description("Optional new height.")] int? h = null)
+        [Description("Optional new height.")] int? h = null,
+        [Description("An image widget only: a replacement image as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content.")] string? imageBase64 = null)
     {
         var (caller, service) = Resolve(http);
         var placement = Placement(x, y, w, h);
         CanvasResult<CanvasChange>? result = null;
 
-        if (content is not null || title is not null || placement is null)
+        if (content is not null || title is not null || imageBase64 is not null || placement is null)
         {
-            result = await service.UpdateWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, title, content, expectedRev);
+            result = await service.UpdateWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, title, content, expectedRev, imageBase64);
             if (!result.Ok)
             {
                 return Refuse(result.Message);

@@ -69,13 +69,6 @@ test("a widget written over MCP appears live, survives a reload, and a drag pers
   const status = page.locator('.widget[data-kind="status"]');
   await expect(status).toContainText("Build passed");
 
-  // The html kind is a placeholder in this release: never rendered, never innerHTML.
-  await call("canvas_add_widget", { canvasId, kind: "html", title: "Page", content: "<h1>nope</h1><script>window.__pwn = 1</script>" });
-  const html = page.locator('.widget[data-kind="html"]');
-  await expect(html).toContainText("later update");
-  expect(await page.evaluate(() => window.__pwn)).toBeUndefined();
-  await expect(html.locator("iframe, h1, script")).toHaveCount(0);
-
   // Reload: both safe widgets come back from the server.
   await page.reload();
   await expect(page.locator('.widget[data-kind="markdown"]')).toContainText("Hello from the agent");
@@ -125,4 +118,67 @@ test("the Agents drawer shows a new key once", async ({ page }) => {
   await page.locator(".agent", { hasText: "drawer-agent" }).getByRole("button", { name: "Delete" }).click();
   await page.locator("#dlgOk").click();
   await expect(page.locator(".agent", { hasText: "drawer-agent" })).toHaveCount(0);
+});
+
+// A 1x1 PNG, base64: the image path is an upload through the MCP tool, served back by the owner route.
+const PNG_1X1 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+
+test("an html widget runs sandboxed and cannot reach the page; an uploaded image renders (AC19)", async ({ page, request }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-html-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Frames ${stamp}` });
+
+  // The page's own state the widget must not be able to read or change.
+  const probe = `
+    <p id="out">pending</p>
+    <script>
+      const out = [];
+      const tryIt = (name, fn) => { try { const v = fn(); out.push(name + ":ok:" + String(v)); } catch (e) { out.push(name + ":blocked"); } };
+      tryIt("parent.cookie", () => parent.document.cookie);
+      tryIt("top.document", () => window.top.document.title);
+      tryIt("parent.mark", () => { parent.document.body.setAttribute("data-pwned", "1"); return "set"; });
+      tryIt("storage", () => localStorage.length);
+      fetch("/api/canvases").then(() => out.push("fetch:ok"), () => out.push("fetch:blocked")).finally(() => {
+        document.getElementById("out").textContent = out.join("|");
+      });
+    </script>`;
+  await call("canvas_add_widget", { canvasId, kind: "html", title: "Probe", content: probe, w: 6, h: 6 });
+  await call("canvas_add_widget", { canvasId, kind: "image", title: "Pixel", imageBase64: PNG_1X1 });
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+
+  const frameEl = page.locator('.widget[data-kind="html"] iframe');
+  await expect(frameEl).toHaveCount(1);
+  expect(await frameEl.getAttribute("sandbox")).toBe("allow-scripts");
+  const src = await frameEl.getAttribute("src");
+  expect(src).toContain("/frame?");
+
+  // Everything the widget tried was blocked, and the page around it is untouched.
+  const inner = page.frameLocator('.widget[data-kind="html"] iframe').locator("#out");
+  await expect(inner).toContainText("fetch:", { timeout: 15000 });
+  const result = await inner.textContent();
+  expect(result).toContain("parent.cookie:blocked");
+  expect(result).toContain("top.document:blocked");
+  expect(result).toContain("parent.mark:blocked");
+  expect(result).toContain("storage:blocked");
+  expect(result).toContain("fetch:blocked");
+  expect(result).not.toContain(":ok");
+  expect(await page.evaluate(() => document.body.getAttribute("data-pwned"))).toBeNull();
+
+  // The frame response itself carries the sandbox policy (the header is the safety, not the attribute).
+  const framed = await request.get(src);
+  expect(framed.status()).toBe(200);
+  expect(framed.headers()["content-security-policy"]).toMatch(/^sandbox allow-scripts;.*connect-src 'none'/);
+  expect(framed.headers()["x-content-type-options"]).toBe("nosniff");
+
+  // The uploaded image renders through the owner route.
+  const img = page.locator('.widget[data-kind="image"] img.w-img');
+  await expect(img).toHaveCount(1);
+  expect(await img.getAttribute("src")).toContain("/image?");
+  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
 });

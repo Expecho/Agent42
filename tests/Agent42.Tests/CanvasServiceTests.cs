@@ -301,14 +301,14 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
     }
 
     [Fact]
-    public async Task AddWidget_ImageWithBlobId_SaysUploadsAreNotAvailable_ButAnHttpsUrlWorks()
+    public async Task AddWidget_ImageNamedByBlobId_IsRefused_ButAnHttpsUrlWorks()
     {
         var h = NewHarness();
         var id = await h.NewCanvasAsync();
 
         var blob = await h.Service.AddWidgetAsync(h.User, Owner, id, "image", "t", "{\"blobId\":\"abcdefgh12345678\"}");
         Assert.Equal(CanvasOutcome.Invalid, blob.Status);
-        Assert.Contains("not available", blob.Message);
+        Assert.Contains("imageBase64", blob.Message);
 
         Assert.True((await h.Service.AddWidgetAsync(h.User, Owner, id, "image", "t", "{\"url\":\"https://example.com/a.png\"}")).Ok);
         Assert.True((await h.Service.AddWidgetAsync(h.User, Owner, id, "html", "t", "<p>hi</p>")).Ok);

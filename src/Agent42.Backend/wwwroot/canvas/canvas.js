@@ -602,14 +602,31 @@
       if (u && u.protocol === "https:") {
         body.append(h("img", { class: "w-img", src: u.href, alt: rec.w.title || "image", referrerpolicy: "no-referrer", loading: "lazy", decoding: "async" }));
       } else if (img && img.blobId) {
-        note(body, "Uploaded images arrive in a later update.");
+        // An uploaded image is served by the owner route (sniffed type, nosniff); the blobId itself is never a URL.
+        body.append(h("img", { class: "w-img", src: widgetRoute(rec, "image"), alt: rec.w.title || "image", decoding: "async" }));
       } else {
         note(body, "Only https images are shown.");
       }
     },
 
-    html(body) { note(body, "html widgets arrive in a later update."); },
+    // html runs ONLY inside a sandboxed iframe whose document is the frame route: the response header (CSP sandbox, no
+    // allow-same-origin, connect-src none) is the safety, the attribute is the second layer. Never srcdoc, never innerHTML.
+    html(body, _text, rec) {
+      body.classList.add("framed");
+      body.append(h("iframe", {
+        class: "w-frame",
+        sandbox: "allow-scripts",
+        referrerpolicy: "no-referrer",
+        title: rec.w.title || "html widget",
+        src: widgetRoute(rec, "frame") + `&theme=${document.documentElement.dataset.theme === "light" ? "light" : "dark"}`
+          + `&palette=${encodeURIComponent(document.documentElement.dataset.palette || "amber")}`,
+      }));
+    },
   };
+
+  // /api/canvases/{id}/widgets/{wid}/{frame|image}?rev=N (the revision keeps a replaced image or page from a stale cache).
+  const widgetRoute = (rec, tail) =>
+    `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}/${tail}?rev=${encodeURIComponent(rec.w.rev)}`;
 
   function renderUnknown(body) { note(body, "This widget kind is not supported by this page."); }
 

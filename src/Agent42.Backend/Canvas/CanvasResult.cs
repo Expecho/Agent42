@@ -54,6 +54,9 @@ public sealed record CanvasChange(int Rev, CanvasWidgetRecord? Widget = null);
 /// <summary>A widget with its content as text (the bytes decoded as UTF-8).</summary>
 public sealed record CanvasWidgetContent(CanvasWidgetRecord Widget, string Content);
 
+/// <summary>An uploaded image widget's bytes with the content type sniffed from them (never from a stored or client-sent name).</summary>
+public sealed record CanvasImageContent(CanvasWidgetRecord Widget, byte[] Bytes, string ContentType);
+
 /// <summary>Refusal texts shared by the service. Keep them apostrophe-free (they are JSON-escaped on their way to a model).</summary>
 internal static class CanvasMessages
 {

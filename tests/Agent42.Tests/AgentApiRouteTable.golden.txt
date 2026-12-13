@@ -26,6 +26,8 @@ GET /api/canvases [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsM
 GET /api/canvases/{id} [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/canvases/{id}/events [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/canvases/{id}/widgets/{widgetId}/content [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+GET /api/canvases/{id}/widgets/{widgetId}/frame [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+GET /api/canvases/{id}/widgets/{widgetId}/image [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/chat-connections [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/chat/background [DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,ProducesResponseTypeMetadata,RouteDiagnosticsMetadata]
 GET /api/chat/{conversationId}/pending-tool-calls [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
