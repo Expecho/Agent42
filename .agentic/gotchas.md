@@ -5416,6 +5416,12 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Evidence:** `src/Agent42.Agents/Canvas/CanvasGrain.cs`, `src/Agent42.Backend/Canvas/CanvasService.Questions.cs`, `tests/Agent42.Tests/CanvasQuestionTests.cs`, `tests/Agent42.Tests/CanvasShareApiTests.cs`
 - **Verified:** 2026-12-13
 
+### `canvas_get_answer` waits are an accelerator over a grain re-read, never the source of truth (ADR 0168)
+
+- **Claim:** `CanvasService.WaitForAnswerAsync` parks a call for at most 30 s, but the in-process `CanvasQuestionWaiters` wake is only a speed-up: on EVERY wake and on a 2 s backstop it re-reads the grain and re-runs `MayAccessAsync` and the author check, so an answer written on the other replica of a rollover overlap, a revoked key, a removed widget or a deleted canvas ends the wait within one backstop (rule 12, no release hook). Register the wake BEFORE the re-read or a wake in between is lost. The wait uses real elapsed time, not the injectable clock. Caps: 3 parked calls per key, 10 per user. The answer returns inside `<canvas-answer>` tags with a closing tag defanged.
+- **Evidence:** `src/Agent42.Backend/Canvas/CanvasQuestionWaiters.cs`, `src/Agent42.Backend/Canvas/CanvasService.Questions.cs`, `tests/Agent42.Tests/CanvasQuestionWaitTests.cs`
+- **Verified:** 2026-12-13
+
 ### `/canvas/` carries `frame-ancestors 'self'` from a middleware, not from the page (ADR 0168)
 
 - **Claim:** The owner canvas page has a one-click consequential action, so `CanvasPageHeaders.UseCanvasPageHeaders()` sets `Content-Security-Policy: frame-ancestors 'self'` on every `/canvas` response, and it must be installed BEFORE `UseDefaultFiles()` in every host (Program.cs and DevHost; a `<meta>` CSP cannot carry `frame-ancestors`). the share viewer page, the fleet page and the rest must NOT inherit it. `StaticAssetsServerFixture` mirrors the order.

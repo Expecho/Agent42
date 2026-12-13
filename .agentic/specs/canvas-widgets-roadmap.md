@@ -2,6 +2,8 @@
 
 Written 2026-12-13 against `main @ 60b6632` (the canvas series, ADR 0166, is fully merged; see `canvas-roadmap.md`).
 
+**Status: this series is COMPLETE** (all seven plans, 0 to 6, are merged; the plans are under `completed/`). Only live checks that need a real external service stay manual: AC8/AC10 of the map plan with a real Google key, and the post-deploy checks of the canvas series.
+
 Unlike the first canvas series, **these plans are independent**: any one can be executed without the others, in any order, each on
 its own branch off an up-to-date `main`, each in a fresh session. The shared knowledge about adding a widget kind is in
 `canvas-widget-kind-recipe.md` (every kind plan references it instead of repeating it).
@@ -14,7 +16,7 @@ its own branch off an up-to-date `main`, each in a fresh session. The shared kno
 | 3 | [`completed/plan-canvas-log-widget.md`](completed/plan-canvas-log-widget.md) (done) | medium | nothing | Kind `log` **and** an append operation (new MCP tool `canvas_append_widget`, chat `append`, owner API); log keeps no history (and must orphan the superseded blob). Two MRs. Touches the update path. |
 | 4 | [`plan-canvas-code-widget.md`](completed/plan-canvas-code-widget.md) (done) | small | nothing | Kind `code`: highlighted code or unified diff; must keep `mermaid`/`chart` languages out of the rich renderer. |
 | 5 | [`completed/plan-canvas-map-widget.md`](completed/plan-canvas-map-widget.md) (done; AC8/AC10 live Google check still manual) | large | nothing (0 recommended) | Kind `map` through a server-side Google Static Maps render with the user's own key; new key store, new egress, own ADR, not chat-pushable. Two MRs (key store, then kind + render). |
-| 6 | [`plan-canvas-question-widget.md`](plan-canvas-question-widget.md) | large | nothing (0 recommended) | Kind `question` + `canvas_get_answer`: the owner answers on `/canvas/`, the agent reads it. New persisted fields, new event, `frame-ancestors` on `/canvas/`, own ADR. Two MRs (answering, then the agent read with waiters). |
+| 6 | [`completed/plan-canvas-question-widget.md`](completed/plan-canvas-question-widget.md) (done; ADR 0168) | large | nothing (0 recommended) | Kind `question` + `canvas_get_answer`: the owner answers on `/canvas/`, the agent reads it. New persisted fields, new event, `frame-ancestors` on `/canvas/`, own ADR. Two MRs (answering, then the agent read with waiters). |
 
 ## Suggested order
 

@@ -162,6 +162,18 @@ public static class CanvasLimits
     /// </summary>
     public const int MaxQuestionAnswerBytes = 4 * 1024;
 
+    /// <summary>Longest one canvas_get_answer call may wait, in seconds. A held MCP POST has precedent (ask_agent up to 120 s, ADR 0070; the client-tool broker 120 s, ADR 0089), but the ingress limit of THIS surface is unmeasured, so stay far under it.</summary>
+    public const int MaxQuestionWaitSeconds = 30;
+
+    /// <summary>Parked canvas_get_answer calls per agent key.</summary>
+    public const int MaxQuestionWaitersPerKey = 3;
+
+    /// <summary>Parked canvas_get_answer calls per user, all keys together.</summary>
+    public const int MaxQuestionWaitersPerUser = 10;
+
+    /// <summary>How often a parked call re-reads the grain and re-checks access even if nothing woke it: the longest an answer written on the other replica of a rollover overlap, or a revoked key, goes unseen.</summary>
+    public const int QuestionWaitBackstopSeconds = 2;
+
     /// <summary>Open (unanswered, unexpired) questions on one canvas. Each is a prompt waiting for the owner, so it is bounded far below the widget cap.</summary>
     public const int MaxOpenQuestionsPerCanvas = 10;
 

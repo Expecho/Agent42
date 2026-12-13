@@ -762,3 +762,32 @@ test("a question: the owner answers a choice and a form, the first answer is fin
   await expect(skip).toContainText("Declined.");
   expect((await request.post(`/api/canvases/${canvasId}/widgets/${second.widgetId}/answer`, { data: { rev: 1, answer: "yes" } })).status()).toBe(409);
 });
+
+// canvas_get_answer (ADR 0168 part 2): a call that waits is released promptly by the owner's answer, and the answer arrives framed as data.
+test("an agent waiting on canvas_get_answer returns promptly after the owner answers, and a decline reads as declined", async ({ page, request }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", { data: { name: `e2e-wait-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true } });
+  const call = await mcpSession(request, (await minted.json()).apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Wait ${stamp}` });
+  const ask = (prompt) => call("canvas_add_widget", {
+    canvasId, kind: "question", title: prompt,
+    content: JSON.stringify({ prompt, type: "choice", choices: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }], expiresInMinutes: 30 }),
+  });
+  const first = await ask("Ship it?");
+  expect((await call("canvas_get_answer", { canvasId, widgetId: first.widgetId })).status).toBe("open");
+
+  const started = Date.now();
+  const waiting = call("canvas_get_answer", { canvasId, widgetId: first.widgetId, waitSeconds: 25 });
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await page.locator(".widget", { hasText: "Ship it?" }).getByRole("button", { name: "Yes" }).click();
+  const read = await waiting;
+  expect(Date.now() - started).toBeLessThan(15000);
+  expect(read.status).toBe("answered");
+  expect(read.answer).toBe('<canvas-answer>{"choice":"yes"}</canvas-answer>');
+  expect(read.answeredRev).toBe(1);
+
+  const second = await ask("Skip it?");
+  await page.locator(".widget", { hasText: "Skip it?" }).getByRole("button", { name: "Decline" }).click();
+  await expect(page.locator(".widget", { hasText: "Skip it?" })).toContainText("Declined.");
+  expect((await call("canvas_get_answer", { canvasId, widgetId: second.widgetId })).status).toBe("declined");
+});

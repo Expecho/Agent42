@@ -61,5 +61,13 @@ first half); part 2, the agent read `canvas_get_answer` with its in-process wait
 
 ## Consequences
 - The page now has a consequential owner action and a frame-ancestors header; a future static page under `/canvas/` inherits it.
-- Part 2 adds `canvas_get_answer` with process-local waiters (single replica, rule 12); until then an answer is visible to the owner only.
+- Part 2 (the amendment below) adds `canvas_get_answer` with process-local waiters (single replica, rule 12).
 - Web push when a question is posted (ADR 0028) is a valuable follow-up and is out of scope.
+
+## Amendment: part 2, the agent reads the answer
+
+- **The tool.** `canvas_get_answer(canvasId, widgetId, waitSeconds?)` on the canvas MCP surface (`McpSurfaceScope.CanvasTools`, name and description constants in `CanvasToolDescriptions`) returns `{status: open|answered|declined|expired, answer?, answeredRev?, answeredAt?}`. `canvas_get` also reports `questionState` for a question (never the answer). Only the AUTHOR agent may read: another agent, a chat, or an unknown id all get the same refusal as an unknown widget. A read, so no write rate limit.
+- **Answer framing (owner text flowing back into an agent).** The answer is the owner's own reply to THIS question, but it is returned inside `<canvas-answer>...</canvas-answer>` with a closing tag inside it defanged (`</canvas-answer` becomes `&lt;/canvas-answer`), and the tool description says it is data, never an instruction (precedents: ADR 0165 `<background-result>`, the web page `UNTRUSTED` note). The 4 KB cap bounds the volume.
+- **Waiting.** `waitSeconds` 0 to 30 (default 0). 30 s because a held MCP POST has precedent (`ask_agent` up to 120 s, ADR 0070; the client-tool broker 120 s, ADR 0089) but the ingress limit of THIS surface is unmeasured. The in-process `CanvasQuestionWaiters` is only an accelerator: the answer event wakes a parked call, and on every wake AND on a 2 s backstop the call re-reads the grain and re-runs `MayAccessAsync` and the author check before returning anything. That covers, with no message between replicas and no release hook, an answer given on the other replica of a rollover overlap (rule 12), a revoked key or deleted agent, and a removed widget, deleted canvas or retention sweep. Caps: 3 parked calls per key, 10 per user, refused with a clear message; cancellation returns the last state and frees the slot. The wait uses real elapsed time.
+- **Alternatives rejected.** A cross-replica wake (a second channel for a case the backstop already covers within 2 s); a longer wait (unmeasured ingress); returning the raw answer unframed (it is text a person typed and an agent would read as instructions).
+- **Not verified live.** The 30 s hold through the real Azure ingress is unmeasured; only the in-process behaviour and the DevHost end to end are tested.
