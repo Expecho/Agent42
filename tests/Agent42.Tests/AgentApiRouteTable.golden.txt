@@ -23,6 +23,7 @@ GET /api/access [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMet
 GET /api/agents [DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,ProducesResponseTypeMetadata,RouteDiagnosticsMetadata]
 GET /api/agents/{id}/webhook [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/canvas-agents [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+GET /api/canvas-usage [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/canvases [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/canvases/{id} [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/canvases/{id}/events [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]

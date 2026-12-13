@@ -199,6 +199,17 @@
     return true;
   }
 
+  // The usage meter (ADR 0166 amendment, quotas): bytes of widget content and canvases against their caps. textContent only.
+  async function loadUsage() {
+    const r = await api("GET", "/api/canvas-usage");
+    const el = $("#usage");
+    if (!r.ok || !r.data) { el.hidden = true; return; }
+    const mb = n => (n / (1024 * 1024)).toFixed(1);
+    el.textContent = `${mb(r.data.totalBytes)} / ${mb(r.data.maxBytes)} MB · ${r.data.canvases} / ${r.data.maxCanvases} canvases`;
+    el.classList.toggle("warn", r.data.totalBytes >= r.data.maxBytes * 0.9 || r.data.canvases >= r.data.maxCanvases);
+    el.hidden = false;
+  }
+
   async function createCanvas() {
     const title = await ask({ title: "New canvas", text: "Give the canvas a name.", input: true, value: "My canvas", confirm: "Create" });
     if (title === null) return;
@@ -206,6 +217,7 @@
     if (!r.ok) { toast(errorOf(r)); return; }
     S.canvases.unshift(r.data);
     openCanvas(r.data.id);
+    loadUsage();
   }
 
   async function renameCanvas() {
@@ -236,6 +248,7 @@
   // The canvas is gone (deleted here, or by another tab): forget it and open the next one.
   function dropCanvas(id) {
     S.canvases = S.canvases.filter(c => c.id !== id);
+    loadUsage();
     if (S.current === id) {
       S.focusId = null;
       closeShare();
@@ -918,6 +931,7 @@
     window.addEventListener("pagehide", closeStream);
 
     const ok = await loadCanvases();
+    loadUsage();
     // /canvas/?canvas={id} is the link the MCP tools hand out: it opens that canvas (a gone one is dropped by the stream).
     // /canvas/?c={id}&w={widgetId} is the link a chat writes (ADR 0166 amendment); ?canvas= stays for the MCP links.
     const query = new URLSearchParams(location.search);

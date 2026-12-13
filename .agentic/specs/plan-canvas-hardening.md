@@ -135,4 +135,27 @@ Critic pass (relevant findings; none rejected):
 
 ## Progress and divergences
 
-*(Executor records the S0 drift check and the S1 go/no-go table here.)*
+### S0 drift check (2026-12-13, against main after plans 1 and 2 merged)
+
+Names in this plan differ from the tree; the tree wins:
+
+- Grains are in `src/Agent42.Agents/Canvas/` (`CanvasIndexGrain.cs` holds `CanvasIndexState` and `ICanvasIndexGrain`; also `CanvasGrain`, `CanvasAgentRegistryGrain`, `CanvasShareDirectoryGrain`, `UserCanvasSharesGrain`).
+- `CanvasService` (split into `.Widgets`, `.Share`, and now `.Quota` partials), `CanvasMetrics.cs`, `CanvasWriteLimiter.cs`, `CanvasShareLimiter.cs` and the owner API (`AgentApi.Canvas.cs`, `AgentApi.CanvasSharing.cs`) are in `src/Agent42.Backend/Canvas/`.
+- Limits are in `src/Agent42.Agents/Canvas/CanvasLimits.cs` (no separate quota type). The metrics plan 1 required exist: `canvas.writes.rate_limited`, `canvas.cap.refused` (tag `cap`), `canvas.share.polls`.
+- Plan 1 delete order is grain first (`DeleteAllAsync`), then blobs by prefix, then the index row (`DeleteCoreAsync`).
+- The share viewer is a polled `/api/share/canvas/{token}` (ADR 0166 MR-D), the chat tools exist (plan 2), no history exists (latest-only).
+
+### S1 go/no-go table (decided WITHOUT production data)
+
+The user instructed "build plan 3 anyway" on 2026-12-13 although no production measurements exist (no `/dashboard` numbers, no M2 result). So AC1's "cites its measurement" cannot be met; every row below is an owner decision and every threshold is a default that is **unmeasured**.
+
+| Item | Decision | Basis |
+|------|----------|-------|
+| A Quotas | GO (built without production data at the user's instruction 2026-12-13; threshold = default value 100 MB per user and 600 writes/hour per user, unmeasured, revisit with /dashboard numbers) | none; defaults |
+| B Retention | GO (built without production data at the user's instruction 2026-12-13; threshold = default value 30 idle days, preset off by default, unmeasured, revisit with /dashboard numbers) | none; defaults |
+| C History/undo | GO, owner decision | the owner asked for it |
+| D Live share viewer | GO (built without production data at the user's instruction 2026-12-13; threshold = default per-token cap, unmeasured, revisit with /dashboard numbers); **built OFF by default behind a config flag until M2 is run by the user** | none; M2 (SSE GET through the ingress on an excluded path) not yet run |
+
+### S2 (A, quotas) progress
+
+Built on `feature/canvas-quotas`. Design and defaults are in the ADR 0166 amendment "quotas (plan 3, item A)". Divergences from C2: none in substance; the canvas-count cap already existed (`MaxCanvasesPerUser`), so only the byte counter and the per-user write budget are new. The byte cap is an optional `CanvasService` constructor argument so tests can use a small cap.

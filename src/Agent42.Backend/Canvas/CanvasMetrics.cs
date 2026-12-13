@@ -16,16 +16,21 @@ public static class CanvasMetrics
         public const string Bytes = "bytes";
         public const string SseCanvas = "sse-canvas";
         public const string SseUser = "sse-user";
+        public const string UserBytes = "user-bytes";
     }
 
     public const string RateLimitedName = "canvas.writes.rate_limited";
     public const string CapRefusedName = "canvas.cap.refused";
+    public const string UserBudgetRejectedName = "canvas.writes.user_budget_rejected";
     public const string SharePollName = "canvas.share.polls";
 
     private static readonly Meter Meter = new(LiveTelemetryCaptureExtensions.OtelSourceName);
 
     private static readonly Counter<long> RateLimited =
         Meter.CreateCounter<long>(RateLimitedName, unit: "{write}", description: "Canvas writes refused by the per-author write rate limit.");
+
+    private static readonly Counter<long> UserBudgetRejected =
+        Meter.CreateCounter<long>(UserBudgetRejectedName, unit: "{write}", description: "Canvas writes refused by the per-user hourly write budget.");
 
     private static readonly Counter<long> CapRefused =
         Meter.CreateCounter<long>(CapRefusedName, unit: "{refusal}", description: "Canvas operations refused because a cap was reached, tagged by cap.");
@@ -35,6 +40,9 @@ public static class CanvasMetrics
 
     /// <summary>One write refused by the limiter.</summary>
     public static void WriteRateLimited() => RateLimited.Add(1);
+
+    /// <summary>One write refused by the per-user budget.</summary>
+    public static void UserBudgetExceeded() => UserBudgetRejected.Add(1);
 
     /// <summary>One operation refused by <paramref name="cap"/> (one of <see cref="Caps"/>).</summary>
     public static void CapReached(string cap) => CapRefused.Add(1, new KeyValuePair<string, object?>("cap", cap));

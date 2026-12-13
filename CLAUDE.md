@@ -163,7 +163,7 @@ from the map below, plus any ADR that amends them (grep for the number). Don't a
     Wildcards (`mcp`, `skills`) must be expanded before the picker sees them. The rule the model reads is the
     **tool description**, not a `SKILL.md`.
 12. **Single replica is load-bearing** (in-process registries, the `/logs` ring buffer, the local-bridge
-    socket registry, the Copilot SessionFs write gate, the local file stores and Postgres advisory-lock gateway lease (ADR 0127), the agent fleet's running-task registry, the background runs' registry, per-user/global counters and duration watchdog (ADR 0165), the canvas event hub, write limiter, share-poll limiter and per-canvas write locks (ADR 0166), the Copilot chat workspaces
+    socket registry, the Copilot SessionFs write gate, the local file stores and Postgres advisory-lock gateway lease (ADR 0127), the agent fleet's running-task registry, the background runs' registry, per-user/global counters and duration watchdog (ADR 0165), the canvas event hub, write limiter, per-user hourly write budget, share-poll limiter and per-canvas write locks (ADR 0166; the per-user byte quota counter is durable on purpose, in the index grain), the Copilot chat workspaces
     share mounted into that one replica, the chat gateway's sessions, inbound dedupe and per-chat queues, the signal-cli
     child process and its store). `infra/main.bicep` pins min = max = 1. A revision rollover still overlaps two replicas
     briefly; the chat gateway covers that with a Blob lease (ADR 0111), and anything else that holds an outbound

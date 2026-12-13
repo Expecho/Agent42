@@ -24,7 +24,9 @@ public sealed partial class CanvasService(
     ICanvasBlobs blobs,
     CanvasEventHub hub,
     CanvasWriteLimiter limiter,
-    ILogger<CanvasService> logger)
+    ILogger<CanvasService> logger,
+    CanvasUserWriteBudget? budget = null,
+    long? userByteCap = null)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
 
@@ -103,7 +105,7 @@ public sealed partial class CanvasService(
             return CanvasResult<CanvasIndexEntry>.Fail(CanvasOutcome.Forbidden, "This agent may not create canvases.");
         }
 
-        if (!AcquireWrite(author))
+        if (!AcquireWrite(userId, author))
         {
             return CanvasResult<CanvasIndexEntry>.Fail(CanvasOutcome.RateLimited, CanvasMessages.RateLimited);
         }
@@ -212,6 +214,7 @@ public sealed partial class CanvasService(
         // The share link dies first (directory before state, gotchas: share link): no public token outlives its canvas.
         await grains.Shares(userId).RemoveAsync(canvasId);
         var cleared = await canvas.DeleteAllAsync();
+        await ApplyBytesAsync(userId, -before.Widgets.Sum(w => (long)w.ContentBytes));
         hub.Publish(StreamKey(userId, canvasId), new CanvasEvent(before.Rev + 1, CanvasEventTypes.CanvasDeleted));
         await DeleteOrphansAsync(cleared.OrphanedBlobKeys);
         try
@@ -275,16 +278,30 @@ public sealed partial class CanvasService(
         return agent is not null && agent.CanAccess(canvasId);
     }
 
-    /// <summary>Owner writes are exempt: dragging a widget is not a runaway loop.</summary>
-    private bool AcquireWrite(CanvasAuthor author)
+    /// <summary>
+    /// Owner writes are exempt from both limits: dragging a widget is not a runaway loop. Everyone else passes the per-author minute
+    /// limit and then the per-user hourly budget (all of a user's keys and chat authors combined).
+    /// </summary>
+    private bool AcquireWrite(string userId, CanvasAuthor author)
     {
-        if (author.Kind == CanvasAuthorKind.Owner || limiter.TryAcquire(author.Id))
+        if (author.Kind == CanvasAuthorKind.Owner)
         {
             return true;
         }
 
-        CanvasMetrics.WriteRateLimited();
-        return false;
+        if (!limiter.TryAcquire(author.Id))
+        {
+            CanvasMetrics.WriteRateLimited();
+            return false;
+        }
+
+        if (budget is not null && !budget.TryAcquire(userId))
+        {
+            CanvasMetrics.UserBudgetExceeded();
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>Access check, then the rate limit. Null means go ahead.</summary>
@@ -295,7 +312,7 @@ public sealed partial class CanvasService(
             return CanvasResult<T>.NoSuchCanvas();
         }
 
-        return AcquireWrite(author) ? null : CanvasResult<T>.Fail(CanvasOutcome.RateLimited, CanvasMessages.RateLimited);
+        return AcquireWrite(userId, author) ? null : CanvasResult<T>.Fail(CanvasOutcome.RateLimited, CanvasMessages.RateLimited);
     }
 
     private async Task<CanvasResult<T>> WithCanvasLockAsync<T>(string userId, string canvasId, Func<Task<CanvasResult<T>>> action)

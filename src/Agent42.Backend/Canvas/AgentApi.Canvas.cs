@@ -34,6 +34,9 @@ public sealed record CanvasAgentRequest(string? Name, bool AllCanvases, List<str
 
 public sealed record CanvasErrorResponse(string Error);
 
+/// <summary>The owner page's usage meter: content bytes and canvas count against their caps.</summary>
+public sealed record CanvasUsageResponse(long TotalBytes, long MaxBytes, int Canvases, int MaxCanvases);
+
 /// <summary>
 /// The owner API of the Canvas (plan-canvas S7): canvases, widgets, canvas agents and the live stream. Easy Auth default-deny
 /// (not on <c>excludedPaths</c>, unlike <c>/api/canvas-mcp</c>); the user comes from <c>GetUserId()</c> and every write is an
@@ -53,6 +56,7 @@ public static partial class AgentApi
     private static void MapCanvasEndpoints(IEndpointRouteBuilder app)
     {
         app.MapGet("/api/canvases", ListCanvases);
+        app.MapGet("/api/canvas-usage", GetCanvasUsage);
         app.MapPost("/api/canvases", CreateCanvas);
         app.MapGet("/api/canvases/{id}", GetCanvas);
         app.MapPatch("/api/canvases/{id}", RenameCanvas);
@@ -80,6 +84,13 @@ public static partial class AgentApi
             : CanvasReply(
                 await canvases.ListCanvasesAsync(http.GetUserId(), CanvasOwner(http)),
                 list => list.Select(c => new CanvasSummaryResponse(c.Id, c.Title, c.Created)).ToList());
+
+    private static async Task<IResult> GetCanvasUsage(IServiceProvider services, HttpContext http)
+        => services.GetService<CanvasService>() is not { } canvases
+            ? CanvasUnavailable()
+            : CanvasReply(
+                await canvases.GetUsageAsync(http.GetUserId()),
+                u => new CanvasUsageResponse(u.TotalBytes, u.MaxBytes, u.Canvases, u.MaxCanvases));
 
     private static async Task<IResult> CreateCanvas(CanvasTitleRequest request, IServiceProvider services, HttpContext http)
         => services.GetService<CanvasService>() is not { } canvases

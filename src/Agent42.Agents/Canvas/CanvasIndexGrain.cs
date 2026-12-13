@@ -24,6 +24,13 @@ public sealed class CanvasIndexState
     /// <summary>Oldest first. A <see cref="List{T}"/>, never an <c>IReadOnlyList</c>.</summary>
     [Id(0)]
     public List<CanvasIndexEntry> Canvases { get; set; } = [];
+
+    /// <summary>
+    /// The user's total widget content bytes over all canvases (the quota counter, ADR 0166 amendment). Trailing field with the
+    /// default 0: an index written before it reads as 0 and is healed by <see cref="ICanvasIndexGrain.SetTotalBytesAsync"/>.
+    /// </summary>
+    [Id(1)]
+    public long TotalBytes { get; set; }
 }
 
 /// <summary>
@@ -52,6 +59,18 @@ public interface ICanvasIndexGrain : IGrainWithStringKey
     /// <summary>Removes a row; false when it didn't exist.</summary>
     [Alias("RemoveAsync")]
     Task<bool> RemoveAsync(string canvasId);
+
+    /// <summary>The quota counter: total widget content bytes (see <see cref="CanvasIndexState.TotalBytes"/>).</summary>
+    [Alias("GetTotalBytesAsync")]
+    Task<long> GetTotalBytesAsync();
+
+    /// <summary>Applies a signed delta to the counter (clamped at 0) and returns the new total. Called once per committed write.</summary>
+    [Alias("AddBytesAsync")]
+    Task<long> AddBytesAsync(long delta);
+
+    /// <summary>Replaces the counter with a recomputed sum (the self-heal; see <c>CanvasService.ReconcileBytesAsync</c>).</summary>
+    [Alias("SetTotalBytesAsync")]
+    Task SetTotalBytesAsync(long total);
 }
 
 /// <summary>See <see cref="ICanvasIndexGrain"/>. Shared <c>agent-state</c> provider, state name "canvas-index".</summary>
@@ -98,5 +117,25 @@ public sealed class CanvasIndexGrain(
 
         await state.WriteStateAsync();
         return true;
+    }
+
+    public Task<long> GetTotalBytesAsync() => Task.FromResult(state.State.TotalBytes);
+
+    public async Task<long> AddBytesAsync(long delta)
+    {
+        if (delta == 0)
+        {
+            return state.State.TotalBytes;
+        }
+
+        state.State.TotalBytes = Math.Max(0, state.State.TotalBytes + delta);
+        await state.WriteStateAsync();
+        return state.State.TotalBytes;
+    }
+
+    public async Task SetTotalBytesAsync(long total)
+    {
+        state.State.TotalBytes = Math.Max(0, total);
+        await state.WriteStateAsync();
     }
 }
