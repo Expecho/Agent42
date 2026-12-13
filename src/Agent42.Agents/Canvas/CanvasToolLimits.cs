@@ -35,7 +35,7 @@ public static class CanvasToolLimits
     [
         CanvasWidgetKind.Markdown, CanvasWidgetKind.Text, CanvasWidgetKind.Status, CanvasWidgetKind.Url,
         CanvasWidgetKind.Table, CanvasWidgetKind.Chart, CanvasWidgetKind.Diagram,
-        CanvasWidgetKind.Metric, CanvasWidgetKind.Checklist,
+        CanvasWidgetKind.Metric, CanvasWidgetKind.Checklist, CanvasWidgetKind.Log,
     ];
 
     /// <summary>The allowed kinds as a comma-separated list, for refusal messages.</summary>

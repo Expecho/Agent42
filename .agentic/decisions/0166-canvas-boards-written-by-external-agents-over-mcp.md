@@ -445,3 +445,23 @@ These supersede the revoke and keep-alive wording above where they differ; the e
 - **Chat and share.** Chat-pushable (appended to `AllowedKinds` after `metric`; inert data) with a positive `CanvasToolTests` row. Shown on a public
   share link with the switch off: an explicit arm in `AgentApi.IsShown` and a row in `Every_Kind_Has_An_Explicit_Share_Decision`. Tool descriptions
   carry the example and the limits, so `ToolSchemas.golden.txt` changed.
+
+## Amendment: log widget kind, part 1 (canvas widgets plan 4)
+
+- **What.** A twelfth kind, `log` (wire name `log`, default size 6x5): plain text, one entry per line, for an agent narrating a long run. Caps
+  (`CanvasLimits`): 500 lines, 500 characters a line, 32 KB, empty or whitespace-only refused. A create or replace over a cap is **refused,
+  never truncated**. Line endings are normalised in the service (`CanvasLogText.Normalize`: CRLF and a lone CR become LF) before validation and
+  before byte counting, on add and update; the validator never rewrites. A later part adds an append operation (the one sanctioned rolling window).
+- **No history, and the orphan rule.** A log keeps no revisions: `CanvasWidgetKinds.KeepsHistory(kindName)` is false for it, and the grain, when
+  a content write supersedes a blob of such a kind, adds the superseded `ContentBlobKey` to the **orphaned** list instead of snapshotting it. Without
+  that, the old blob would sit in neither the history nor `orphaned` and every write would leak a blob that no quota counts; the test asserts the
+  blob store holds exactly one blob after twelve updates. The history and restore routes need no change: a log has no revisions, so the list is empty
+  and a restore answers NotFound. A later no-history kind opts out through the same predicate.
+- **Quota pre-check.** `CommitContentAsync` charges a no-history kind the net delta (new bytes minus current bytes), not the whole new size, so a user
+  just under the cap can still replace a 32 KB log with a 32 KB log.
+- **Rendering.** One element per line through `textContent` (no `innerHTML`). The widget body is the scroller: it follows the newest line while at the
+  bottom and keeps the reader's place once they scroll up, across the replace a refetch does. The owner page and the viewer refetch a log at most once a
+  second (a trailing fetch picks up what arrived meanwhile). Written twice (`canvas.js`, `canvas-viewer.js`), identical in behaviour.
+- **Chat and share.** Chat-pushable (appended to `AllowedKinds` after `checklist`; inert data) with a positive `CanvasToolTests` row. Shown on a
+  public share link with the switch off: an explicit arm in `AgentApi.IsShown` and a row in `Every_Kind_Has_An_Explicit_Share_Decision`. Tool
+  descriptions carry the example and the limits, so `ToolSchemas.golden.txt` changed.

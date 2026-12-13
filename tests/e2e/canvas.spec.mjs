@@ -510,3 +510,42 @@ test("a checklist widget renders states, computed and explicit progress, and upd
   await expect(list.locator(".cl-count")).toHaveText("4/5");
   await expect(list.locator(".cl-failed")).toHaveCount(0);
 });
+
+// The log widget (ADR 0166 amendment): one element per line, shown in the owner page and the public viewer, and the owner page follows the
+// newest line while the reader is at the bottom but keeps their place once they scroll up.
+test("a log widget renders its lines, follows the tail, and stops following once the reader scrolls up", async ({ page, request, browser }) => {
+  const { call, canvasId, url } = await sharedCanvas(request, Date.now());
+  const lines = (from, to) => Array.from({ length: to - from }, (_, i) => `step ${from + i} <b>not markup</b>`).join("\n");
+  const added = await call("canvas_add_widget", { canvasId, kind: "log", title: "Run log", content: lines(0, 60) });
+  const widgetId = added.widgetId;
+  const body = (root) => root.locator(".widget", { hasText: "Run log" }).locator(".w-body");
+  const atBottom = (root) => body(root).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await expect(body(page).locator(".lg-line")).toHaveCount(60);
+  await expect(body(page).locator(".lg-line").first()).toHaveText("step 0 <b>not markup</b>");
+  await expect(body(page).locator(".log b")).toHaveCount(0);
+  await expect.poll(() => atBottom(page)).toBe(true);
+
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    await viewer.goto(url);
+    await expect(body(viewer).locator(".lg-line")).toHaveCount(60);
+    await expect(body(viewer).locator(".log b")).toHaveCount(0);
+  } finally {
+    await pub.close();
+  }
+
+  // At the bottom: new lines arrive and the view stays at the tail.
+  await call("canvas_update_widget", { canvasId, widgetId, content: lines(0, 90) });
+  await expect(body(page).locator(".lg-line")).toHaveCount(90);
+  await expect.poll(() => atBottom(page)).toBe(true);
+
+  // Scrolled up: new lines arrive and the reader keeps their place.
+  await body(page).evaluate((el) => { el.scrollTop = 0; });
+  await expect.poll(() => atBottom(page)).toBe(false);
+  await call("canvas_update_widget", { canvasId, widgetId, content: lines(0, 120) });
+  await expect(body(page).locator(".lg-line")).toHaveCount(120);
+  expect(await body(page).evaluate((el) => el.scrollTop)).toBeLessThan(40);
+});

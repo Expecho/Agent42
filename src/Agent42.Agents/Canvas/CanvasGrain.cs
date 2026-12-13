@@ -139,7 +139,8 @@ public sealed class CanvasGrain(
     /// Swaps in new content: the superseded one is RETAINED as a revision (ADR 0166 amendment, history) and the oldest revisions
     /// beyond the bound, or beyond what the per-canvas byte cap leaves room for, are dropped from the manifest and returned as
     /// orphans for the caller to delete AFTER this commit (manifest first, blob second). False, with nothing changed, when it
-    /// cannot fit even with no history at all.
+    /// cannot fit even with no history at all. A kind that keeps no history (<see cref="CanvasWidgetKinds.KeepsHistory"/>, the log)
+    /// retains nothing: its superseded blob is an ORPHAN instead, or every write would leak one blob that no quota counts.
     /// </summary>
     private bool TryReplaceContent(CanvasWidgetRecord widget, CanvasWidgetUpdate update, string key, List<string> orphaned)
     {
@@ -147,7 +148,14 @@ public sealed class CanvasGrain(
         // Only a different key supersedes anything; re-pointing at the same blob (a retry) keeps it.
         if (widget.ContentBlobKey.Length > 0 && widget.ContentBlobKey != key)
         {
-            history.Add(CanvasRevisions.Snapshot(widget));
+            if (CanvasWidgetKinds.KeepsHistory(widget.Kind))
+            {
+                history.Add(CanvasRevisions.Snapshot(widget));
+            }
+            else
+            {
+                orphaned.Add(widget.ContentBlobKey);
+            }
         }
 
         var withoutPrune = TotalBytes() - widget.StoredBytes() + update.ContentBytes + history.Sum(r => (long)r.ContentBytes);

@@ -56,7 +56,7 @@ public sealed class CanvasTools(
 
     private async Task<string> PushAsync(
         [Description("The canvasId from canvas_list.")] string canvasId,
-        [Description("markdown, text, status, url, table, chart, diagram, metric or checklist.")] string kind,
+        [Description("markdown, text, status, url, table, chart, diagram, metric, checklist or log.")] string kind,
         [Description("The widget title, at most 100 characters.")] string title,
         [Description("The widget content: a string whose shape depends on kind (see the tool description).")] string content)
     {

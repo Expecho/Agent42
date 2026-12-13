@@ -17,6 +17,7 @@ public sealed partial class CanvasService
             return refused;
         }
 
+        content = NormalizeContent(kind, content);
         var invalid = ValidateNew(kind, title, content, imageBase64, out var widgetKind, out var image);
         if (!invalid.IsValid)
         {
@@ -271,6 +272,7 @@ public sealed partial class CanvasService
             return await CommitContentAsync(userId, canvasId, widget!, update, null, false);
         }
 
+        content = NormalizeContent(widget!.Kind, content);
         var invalid = ValidateUpdateContent(widget!, content, image);
         return invalid.IsValid
             ? await CommitContentAsync(userId, canvasId, widget!, update, image?.Bytes ?? Utf8(content!), image is not null)
@@ -288,7 +290,8 @@ public sealed partial class CanvasService
         string? newKey = null;
         if (bytes is not null)
         {
-            var delta = bytes.Length - CanvasRevisions.BoundFreedBytes(widget);
+            // A kind with no history frees nothing by the bound, but its content is replaced outright: the net delta is what grows.
+            var delta = bytes.Length - (CanvasWidgetKinds.KeepsHistory(widget.Kind) ? CanvasRevisions.BoundFreedBytes(widget) : widget.ContentBytes);
             if (delta > 0 && await QuotaRefusalAsync(userId, delta) is { } overQuota)
             {
                 return overQuota;
@@ -318,6 +321,12 @@ public sealed partial class CanvasService
 
         return updated;
     }
+
+    /// <summary>Line endings of a log become LF before validation and byte counting (the validator never rewrites). Other kinds pass through.</summary>
+    private static string? NormalizeContent(string kindName, string? content)
+        => content is not null && CanvasWidgetKinds.TryParse(kindName, out var kind) && kind == CanvasWidgetKind.Log
+            ? CanvasLogText.Normalize(content)
+            : content;
 
     private static CanvasValidation ValidateUpdateContent(CanvasWidgetRecord widget, string? content, CanvasImageUpload? image)
     {

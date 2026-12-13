@@ -215,6 +215,61 @@ public sealed class CanvasHistoryTests(CanvasMcpFixture fixture) : SharedCluster
         Assert.Equal(first, (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, widget)).Data!.Content);
     }
 
+    // ---- the log kind keeps no history (ADR 0166 amendment) ----
+
+    [Fact]
+    public async Task ALog_UpdatedManyTimes_KeepsNoRevisionsAndExactlyOneBlob()
+    {
+        var h = NewHarness();
+        var canvas = await h.NewCanvasAsync();
+        var widget = await h.AddAsync(canvas, "v1", kind: "log");
+
+        for (var i = 2; i <= 12; i++)
+        {
+            Assert.True((await h.UpdateAsync(canvas, widget, "v" + i)).Ok);
+        }
+
+        var record = await h.WidgetAsync(canvas, widget);
+        Assert.Empty(record.Revisions);
+        Assert.Empty(await h.HistoryAsync(canvas, widget));
+        Assert.Equal(record.ContentBytes, record.StoredBytes());
+        // The assertion that catches the leak: every superseded blob was orphaned and deleted, one blob stays.
+        Assert.Equal([record.ContentBlobKey], h.Blobs.Inner.Keys);
+        Assert.Equal("v12", (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, widget)).Data!.Content);
+        Assert.Equal(await h.Service.ReconcileBytesAsync(h.User), await h.Index.GetTotalBytesAsync());
+        Assert.Equal(CanvasOutcome.NotFound, (await h.Service.RestoreRevisionAsync(h.User, Owner, canvas, widget, 1)).Status);
+    }
+
+    [Fact]
+    public async Task ALog_NormalizesLineEndings_BeforeCountingAndStoring()
+    {
+        var h = NewHarness();
+        var canvas = await h.NewCanvasAsync();
+        // A 500-character line with a CRLF is fine: the CR never counts toward the line cap.
+        var line = new string('x', CanvasLimits.MaxLogLineChars);
+        var widget = await h.AddAsync(canvas, line + "\r\nsecond\rthird", kind: "log");
+
+        Assert.Equal(line + "\nsecond\nthird", (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, widget)).Data!.Content);
+        var updated = await h.UpdateAsync(canvas, widget, "a\r\nb");
+        Assert.True(updated.Ok, updated.Message);
+        Assert.Equal("a\nb", (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, widget)).Data!.Content);
+        Assert.Equal(3, (await h.WidgetAsync(canvas, widget)).ContentBytes);
+    }
+
+    [Fact]
+    public async Task ALog_OverACap_IsRefusedAndChangesNothing()
+    {
+        var h = NewHarness();
+        var canvas = await h.NewCanvasAsync();
+        var widget = await h.AddAsync(canvas, "keep", kind: "log");
+
+        var refused = await h.UpdateAsync(canvas, widget, string.Join('\n', Enumerable.Repeat("x", CanvasLimits.MaxLogLines + 1)));
+
+        Assert.Equal(CanvasOutcome.Invalid, refused.Status);
+        Assert.Equal("keep", (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, widget)).Data!.Content);
+        Assert.Single(h.Blobs.Inner.Keys);
+    }
+
     [Fact]
     public async Task Restore_RevalidatesTheContent_AndRefusesAnUnknownOrMissingRevision()
     {

@@ -26,6 +26,12 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"Run tests\",\"state\":\"todo\"}]}" },
         { CanvasWidgetKind.Checklist, "{\"title\":\"Release\",\"items\":[{\"text\":\"a\",\"state\":\"done\",\"note\":\"ok\"},{\"text\":\"b\",\"state\":\"doing\"},{\"text\":\"c\",\"state\":\"failed\"}],\"progress\":0.4}" },
         { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"done\"}],\"progress\":1,\"extra\":true}" },
+        { CanvasWidgetKind.Log, "started build\ntests 120/400\ndone" },
+        { CanvasWidgetKind.Log, "one line with a trailing newline\n" },
+        { CanvasWidgetKind.Log, "a\r\nb\r\n" },
+        { CanvasWidgetKind.Log, string.Join('\n', Enumerable.Repeat("x", CanvasLimits.MaxLogLines)) },
+        { CanvasWidgetKind.Log, new string('x', CanvasLimits.MaxLogLineChars) },
+        { CanvasWidgetKind.Log, new string('x', CanvasLimits.MaxLogLineChars) + "\r\nnext" },
     };
 
     public static TheoryData<CanvasWidgetKind, string> InvalidContent => new()
@@ -94,6 +100,12 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":-0.1}" },
         { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":\"0.5\"}" },
         { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":1e999}" },
+        { CanvasWidgetKind.Log, "" },
+        { CanvasWidgetKind.Log, "  \n \n" },
+        { CanvasWidgetKind.Log, string.Join('\n', Enumerable.Repeat("x", CanvasLimits.MaxLogLines + 1)) },
+        { CanvasWidgetKind.Log, new string('x', CanvasLimits.MaxLogLineChars + 1) },
+        { CanvasWidgetKind.Log, "ok\n" + new string('x', CanvasLimits.MaxLogLineChars + 1) },
+        { CanvasWidgetKind.Log, string.Join('\n', Enumerable.Repeat(new string('x', CanvasLimits.MaxLogLineChars), 66)) },
     };
 
     [Theory]
@@ -115,6 +127,23 @@ public sealed class CanvasWidgetValidatorTests
         Assert.False(result.IsValid);
         Assert.False(string.IsNullOrWhiteSpace(result.Refusal));
         Assert.DoesNotContain('\'', result.Refusal!);
+    }
+
+    [Fact]
+    public void LogText_NormalizesEveryLineEnding_AndIgnoresOneTrailingNewline()
+    {
+        Assert.Equal("a\nb\nc\nd", CanvasLogText.Normalize("a\r\nb\rc\nd"));
+        Assert.Equal(["a", "b"], CanvasLogText.Lines("a\nb\n"));
+        Assert.Equal(["a", "", "b"], CanvasLogText.Lines("a\n\nb"));
+        Assert.Empty(CanvasLogText.Lines(""));
+    }
+
+    [Fact]
+    public void OnlyTheLog_KeepsNoHistory()
+    {
+        Assert.False(CanvasWidgetKinds.KeepsHistory("log"));
+        Assert.All(CanvasWidgetKinds.All.Where(k => k != CanvasWidgetKind.Log), k => Assert.True(CanvasWidgetKinds.KeepsHistory(CanvasWidgetKinds.Name(k))));
+        Assert.True(CanvasWidgetKinds.KeepsHistory("no-such-kind"));
     }
 
     [Fact]
