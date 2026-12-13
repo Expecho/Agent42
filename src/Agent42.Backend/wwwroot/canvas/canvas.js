@@ -1,0 +1,798 @@
+// Agent 42 · Canvas owner page (ADR 0166). A board that outside agents write widgets onto over MCP while the owner
+// watches: a pan/zoom world, drag + resize persisted through /api/canvases, and a live stream (snapshot first, then
+// deltas; any delta at or below the snapshot revision is dropped). Agent-authored content is UNTRUSTED: it is set as
+// textContent everywhere, except markdown, which goes only through DOMPurify.sanitize(marked.parse(...)). One classic
+// script, like /fleet/ (see index.html).
+"use strict";
+
+(function () {
+  const $ = s => document.querySelector(s);
+
+  // Grid geometry. Widget x/y/w/h are GRID units (12 columns, height 1-40, y up to 10000); one column is COL px wide
+  // and one row ROW px tall at zoom 1. INSET keeps a visible gutter between neighbouring widgets.
+  const COLUMNS = 12, MAX_H = 40, MAX_Y = 10000;
+  const COL = 72, ROW = 36, INSET = 4;
+  const MIN_ZOOM = 0.25, MAX_ZOOM = 2;
+  const LAST_KEY = "agent42.canvas.last";
+
+  const S = {
+    canvases: [],            // [{ id, title, created }]
+    current: null,           // the open canvas id
+    rev: 0, snapRev: 0,
+    widgets: new Map(),      // widget id -> { w, el, parts, token, contentRev, pending, dragging }
+    es: null, retry: 0, retryTimer: null,
+    view: { x: 8, y: 8, k: 1 },
+    agents: [],              // GET /api/canvas-agents
+    revealed: null,          // { name, key }: a raw key, held ONLY until the owner dismisses it
+    editing: null,           // null | "new" | agent id
+  };
+
+  // ---------- helpers ----------
+
+  // Element builder. Text is always textContent; there is no HTML path.
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (v === true) el.setAttribute(k, "");
+      else el.setAttribute(k, v);
+    }
+    for (const kid of kids) if (kid) el.append(kid);
+    return el;
+  }
+
+  async function api(method, path, body) {
+    try {
+      const res = await fetch(path, {
+        method,
+        headers: body === undefined ? {} : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: "same-origin",
+      });
+      $("#signInBanner").hidden = res.status !== 401;
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+      return { ok: res.ok, status: res.status, data };
+    } catch {
+      return { ok: false, status: 0, data: { error: "The server is not reachable." } };
+    }
+  }
+
+  const errorOf = r => (r.data && r.data.error) || `Request failed (${r.status || "offline"}).`;
+
+  let toastTimer = null;
+  function toast(message) {
+    const el = $("#toast");
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 5000);
+  }
+
+  function remember(id) { try { localStorage.setItem(LAST_KEY, id); } catch { /* not remembered */ } }
+  function recall() { try { return localStorage.getItem(LAST_KEY); } catch { return null; } }
+
+  // A prompt/confirm dialog. Resolves to the input's text (when `input` is set), true (a confirmation) or null.
+  function ask({ title, text, input, value, confirm, danger }) {
+    const dlg = $("#dlg"), field = $("#dlgInput"), ok = $("#dlgOk");
+    $("#dlgTitle").textContent = title;
+    $("#dlgText").textContent = text || "";
+    $("#dlgText").hidden = !text;
+    field.hidden = !input;
+    field.value = value || "";
+    ok.textContent = confirm || "OK";
+    ok.className = "btn " + (danger ? "danger" : "primary");
+    return new Promise(resolve => {
+      let answer = null;
+      const done = () => { dlg.removeEventListener("close", done); resolve(answer); };
+      $("#dlgForm").onsubmit = () => { answer = input ? field.value.trim() : true; };
+      $("#dlgCancel").onclick = () => dlg.close();
+      dlg.addEventListener("close", done);
+      dlg.showModal();
+      if (input) { field.focus(); field.select(); } else ok.focus();
+    });
+  }
+
+  function setConn(state) {
+    const el = $("#conn");
+    el.className = "conn" + (state === "on" ? " on" : state === "off" ? " off" : "");
+    el.title = state === "on" ? "Live" : state === "off" ? "Disconnected, retrying" : "Connecting";
+  }
+
+  // ---------- viewport: pan and zoom ----------
+
+  function applyView() {
+    const { x, y, k } = S.view;
+    $("#world").style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    $("#zoomLevel").textContent = Math.round(k * 100) + "%";
+  }
+
+  function zoomAt(factor, cx, cy) {
+    const v = S.view;
+    const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.k * factor));
+    // Keep the world point under (cx, cy) fixed while the scale changes.
+    v.x = cx - (cx - v.x) * (k / v.k);
+    v.y = cy - (cy - v.y) * (k / v.k);
+    v.k = k;
+    applyView();
+  }
+
+  function fitWidth() {
+    const vp = $("#viewport").getBoundingClientRect();
+    const k = Math.min(1, Math.max(MIN_ZOOM, (vp.width - 16) / (COLUMNS * COL)));
+    S.view = { k, x: Math.max(8, (vp.width - COLUMNS * COL * k) / 2), y: 8 };
+    applyView();
+  }
+
+  function initViewport() {
+    const vp = $("#viewport"), bg = $("#bg");
+    $("#zoomIn").onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(1.2, r.width / 2, r.height / 2); };
+    $("#zoomOut").onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(1 / 1.2, r.width / 2, r.height / 2); };
+    $("#zoomLevel").onclick = fitWidth;
+
+    vp.addEventListener("wheel", ev => {
+      const body = ev.target.closest && ev.target.closest(".w-body");
+      const scrolls = body && body.scrollHeight > body.clientHeight + 1 && !ev.ctrlKey;
+      if (scrolls) return;                       // let a long widget scroll itself
+      ev.preventDefault();
+      const r = vp.getBoundingClientRect();
+      if (ev.ctrlKey) zoomAt(Math.exp(-ev.deltaY * 0.01), ev.clientX - r.left, ev.clientY - r.top);
+      else { S.view.x -= ev.deltaX; S.view.y -= ev.deltaY; applyView(); }
+    }, { passive: false });
+
+    // Drag the empty background to pan. Touch included: #bg alone has touch-action: none, so a widget body keeps
+    // its own scrolling.
+    bg.addEventListener("pointerdown", ev => {
+      if (ev.button !== 0) return;
+      bg.setPointerCapture(ev.pointerId);
+      bg.classList.add("panning");
+      const start = { px: ev.clientX, py: ev.clientY, x: S.view.x, y: S.view.y };
+      const move = e => { S.view.x = start.x + e.clientX - start.px; S.view.y = start.y + e.clientY - start.py; applyView(); };
+      const up = () => {
+        bg.classList.remove("panning");
+        bg.removeEventListener("pointermove", move);
+        bg.removeEventListener("pointerup", up);
+        bg.removeEventListener("pointercancel", up);
+      };
+      bg.addEventListener("pointermove", move);
+      bg.addEventListener("pointerup", up);
+      bg.addEventListener("pointercancel", up);
+    });
+  }
+
+  function growWorld() {
+    let bottom = 20;
+    for (const rec of S.widgets.values()) bottom = Math.max(bottom, rec.w.y + rec.w.h + 8);
+    const world = $("#world");
+    world.style.width = COLUMNS * COL + "px";
+    world.style.height = bottom * ROW + "px";
+  }
+
+  // ---------- canvases: list, create, rename, delete ----------
+
+  function renderPicker() {
+    const sel = $("#canvasSelect");
+    sel.replaceChildren(...S.canvases.map(c => h("option", { value: c.id, text: c.title })));
+    if (S.current) sel.value = S.current;
+    const none = !S.current;
+    $("#renameBtn").disabled = none;
+    $("#deleteBtn").disabled = none;
+    sel.disabled = S.canvases.length === 0;
+    $("#empty").hidden = !none;
+    $("#emptyText").textContent = S.canvases.length === 0
+      ? "No canvases yet. Create one, then point an agent at it from the Agents drawer."
+      : "Pick a canvas above.";
+    document.title = (S.canvases.find(c => c.id === S.current)?.title || "Canvas") + " — Agent 42";
+  }
+
+  async function loadCanvases() {
+    const r = await api("GET", "/api/canvases");
+    if (!r.ok) { toast(errorOf(r)); return false; }
+    S.canvases = r.data || [];
+    return true;
+  }
+
+  async function createCanvas() {
+    const title = await ask({ title: "New canvas", text: "Give the canvas a name.", input: true, value: "My canvas", confirm: "Create" });
+    if (title === null) return;
+    const r = await api("POST", "/api/canvases", { title });
+    if (!r.ok) { toast(errorOf(r)); return; }
+    S.canvases.unshift(r.data);
+    openCanvas(r.data.id);
+  }
+
+  async function renameCanvas() {
+    const c = S.canvases.find(x => x.id === S.current);
+    if (!c) return;
+    const title = await ask({ title: "Rename canvas", input: true, value: c.title, confirm: "Rename" });
+    if (title === null || title === c.title) return;
+    const r = await api("PATCH", `/api/canvases/${encodeURIComponent(c.id)}`, { title });
+    if (!r.ok) { toast(errorOf(r)); return; }
+    c.title = title;
+    renderPicker();
+  }
+
+  async function deleteCanvas() {
+    const c = S.canvases.find(x => x.id === S.current);
+    if (!c) return;
+    const yes = await ask({
+      title: "Delete this canvas?",
+      text: `"${c.title}" and all of its widgets will be removed. This cannot be undone.`,
+      confirm: "Delete", danger: true,
+    });
+    if (!yes) return;
+    const r = await api("DELETE", `/api/canvases/${encodeURIComponent(c.id)}`);
+    if (!r.ok) { toast(errorOf(r)); return; }
+    dropCanvas(c.id);
+  }
+
+  // The canvas is gone (deleted here, or by another tab): forget it and open the next one.
+  function dropCanvas(id) {
+    S.canvases = S.canvases.filter(c => c.id !== id);
+    if (S.current === id) {
+      closeStream();
+      clearWidgets();
+      S.current = null;
+      const next = S.canvases[0];
+      if (next) openCanvas(next.id); else { setUrl(null); renderPicker(); }
+    } else {
+      renderPicker();
+    }
+  }
+
+  function setUrl(id) {
+    const url = id ? `?canvas=${encodeURIComponent(id)}` : location.pathname;
+    try { history.replaceState(null, "", url); } catch { /* not critical */ }
+  }
+
+  function openCanvas(id) {
+    closeStream();
+    clearWidgets();
+    S.current = id;
+    S.rev = S.snapRev = 0;
+    remember(id);
+    setUrl(id);
+    renderPicker();
+    fitWidth();
+    connect();
+  }
+
+  // ---------- live stream ----------
+
+  function closeStream() {
+    clearTimeout(S.retryTimer);
+    if (S.es) { S.es.close(); S.es = null; }
+  }
+
+  function parse(data) { try { return JSON.parse(data); } catch { return null; } }
+
+  function connect() {
+    const id = S.current;
+    if (!id) return;
+    setConn("connecting");
+    const es = new EventSource(`/api/canvases/${encodeURIComponent(id)}/events`);
+    S.es = es;
+
+    es.addEventListener("snapshot", e => {
+      const snap = parse(e.data);
+      if (!snap || S.current !== id) return;
+      S.retry = 0;
+      S.snapRev = S.rev = snap.rev;
+      setConn("on");
+      applySnapshot(snap);
+    });
+    es.addEventListener("resnapshot", () => reconnect(id, 0));
+
+    // A delta at or below the snapshot revision is already inside the snapshot: drop it.
+    const delta = (type, fn) => es.addEventListener(type, e => {
+      const d = parse(e.data);
+      if (!d || S.current !== id || d.rev <= S.snapRev) return;
+      S.rev = Math.max(S.rev, d.rev);
+      fn(d);
+    });
+    delta("widget-added", d => upsert(d.widget, true));
+    delta("widget-updated", d => upsert(d.widget, true));
+    delta("widget-moved", d => upsert(d.widget, false));
+    delta("widget-removed", d => removeWidget(d.widgetId));
+    delta("canvas-renamed", d => {
+      const c = S.canvases.find(x => x.id === id);
+      if (c) { c.title = d.title; renderPicker(); }
+    });
+    delta("canvas-deleted", () => { toast("This canvas was deleted."); dropCanvas(id); });
+
+    es.onerror = () => { if (S.es === es) reconnect(id, undefined); };
+  }
+
+  // Backoff reconnect: 1 s, 2 s, 4 s ... capped at 30 s. `delay` 0 reconnects at once (resnapshot).
+  function reconnect(id, delay) {
+    if (S.current !== id) return;
+    closeStream();
+    setConn("off");
+    const wait = delay ?? Math.min(30000, 1000 * 2 ** S.retry++);
+    S.retryTimer = setTimeout(async () => {
+      if (S.current !== id) return;
+      // EventSource hides the status of a refused stream, so a plain GET tells "gone" from "network".
+      const probe = await api("GET", `/api/canvases/${encodeURIComponent(id)}`);
+      if (probe.status === 404) { toast("This canvas no longer exists."); dropCanvas(id); return; }
+      connect();
+    }, wait);
+  }
+
+  // ---------- widgets ----------
+
+  function clearWidgets() {
+    for (const rec of S.widgets.values()) destroyCharts(rec.parts.body);
+    S.widgets.clear();
+    $("#world").replaceChildren();
+  }
+
+  function applySnapshot(snap) {
+    const seen = new Set(snap.widgets.map(w => w.id));
+    for (const id of [...S.widgets.keys()]) if (!seen.has(id)) removeWidget(id);
+    for (const w of snap.widgets) {
+      const rec = S.widgets.get(w.id);
+      upsert(w, !rec || rec.contentRev !== w.rev);
+    }
+    growWorld();
+    refreshBadges();
+  }
+
+  function removeWidget(id) {
+    const rec = S.widgets.get(id);
+    if (!rec) return;
+    destroyCharts(rec.parts.body);
+    rec.el.remove();
+    S.widgets.delete(id);
+    growWorld();
+    refreshBadges();
+  }
+
+  function upsert(w, refetch) {
+    let rec = S.widgets.get(w.id);
+    const isNew = !rec;
+    if (isNew) {
+      rec = { w, token: 0, contentRev: -1, pending: 0, dragging: false };
+      buildWidget(rec);
+      S.widgets.set(w.id, rec);
+      $("#world").append(rec.el);
+    } else {
+      // While the owner is dragging, or a placement write is in flight, the local geometry is the truth.
+      const busy = rec.dragging || rec.pending > 0;
+      rec.w = busy ? { ...w, x: rec.w.x, y: rec.w.y, w: rec.w.w, h: rec.w.h } : w;
+    }
+    rec.parts.title.textContent = w.title || w.kind;
+    rec.parts.kind.textContent = w.kind;
+    place(rec);
+    if (isNew || refetch) loadContent(rec);
+    growWorld();
+    refreshBadges();
+  }
+
+  function place(rec) {
+    const { x, y, w, h, z } = rec.w;
+    const s = rec.el.style;
+    s.left = x * COL + INSET + "px";
+    s.top = y * ROW + INSET + "px";
+    s.width = w * COL - INSET * 2 + "px";
+    s.height = h * ROW - INSET * 2 + "px";
+    s.zIndex = rec.dragging ? 100000 : 1 + (z || 0);
+  }
+
+  function buildWidget(rec) {
+    const title = h("span", { class: "w-title" });
+    const kind = h("span", { class: "w-kind" });
+    const badge = h("span", { class: "w-badge" });
+    const del = h("button", { class: "w-del", type: "button", "aria-label": "Delete widget", title: "Delete widget", text: "×" });
+    const head = h("div", { class: "w-head" }, title, kind, badge, del);
+    const body = h("div", { class: "w-body" });
+    const grip = h("div", { class: "w-grip", title: "Resize" });
+    rec.el = h("section", { class: "widget", "data-widget": rec.w.id, "data-kind": rec.w.kind }, head, body, grip);
+    rec.parts = { title, kind, badge, body, head };
+
+    del.addEventListener("pointerdown", ev => ev.stopPropagation());
+    del.addEventListener("click", () => deleteWidget(rec));
+    head.addEventListener("pointerdown", ev => startGesture(ev, rec, head, "move"));
+    grip.addEventListener("pointerdown", ev => startGesture(ev, rec, grip, "resize"));
+  }
+
+  async function deleteWidget(rec) {
+    const yes = await ask({
+      title: "Delete this widget?",
+      text: `"${rec.w.title || rec.w.kind}" by ${rec.w.authorName}. This cannot be undone.`,
+      confirm: "Delete", danger: true,
+    });
+    if (!yes) return;
+    const r = await api("DELETE", `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}`);
+    if (!r.ok) toast(errorOf(r)); else removeWidget(rec.w.id);
+  }
+
+  // ---------- author badges ----------
+
+  function hueOf(text) {
+    let n = 0;
+    for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) >>> 0;
+    return n % 360;
+  }
+
+  // Two agents may share a display name. A name used by more than one author id on this canvas gets a short id
+  // suffix, so they stay distinguishable; the full id is always in the tooltip.
+  function refreshBadges() {
+    const idsByName = new Map();
+    for (const { w } of S.widgets.values()) {
+      const key = `${w.authorKind}:${w.authorName}`;
+      if (!idsByName.has(key)) idsByName.set(key, new Set());
+      idsByName.get(key).add(w.authorId);
+    }
+    for (const { w, parts } of S.widgets.values()) {
+      const dup = idsByName.get(`${w.authorKind}:${w.authorName}`).size > 1;
+      const label = w.authorKind === "owner" ? "you" : w.authorKind;
+      parts.badge.textContent = `${label} · ${w.authorName}${dup ? " #" + w.authorId.slice(-4) : ""}`;
+      parts.badge.title = `Written by ${w.authorKind} "${w.authorName}" (${w.authorId})`;
+      parts.badge.dataset.kind = w.authorKind;
+      parts.badge.style.setProperty("--hue", w.authorKind === "owner" ? "" : String(hueOf(w.authorId)));
+    }
+  }
+
+  // ---------- drag and resize ----------
+
+  // Pointer events on the handle itself (captured), snapped to the grid live; the write happens on release.
+  function startGesture(ev, rec, handle, mode) {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    handle.setPointerCapture(ev.pointerId);
+    const from = { x: rec.w.x, y: rec.w.y, w: rec.w.w, h: rec.w.h };
+    const start = { px: ev.clientX, py: ev.clientY };
+    rec.dragging = true;
+    rec.el.classList.add("gesture");
+    place(rec);
+
+    const move = e => {
+      const gx = Math.round((e.clientX - start.px) / S.view.k / COL);
+      const gy = Math.round((e.clientY - start.py) / S.view.k / ROW);
+      Object.assign(rec.w, mode === "move" ? moved(from, gx, gy) : resized(from, gx, gy));
+      place(rec);
+    };
+    const up = e => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      rec.dragging = false;
+      rec.el.classList.remove("gesture");
+      place(rec);
+      const now = { x: rec.w.x, y: rec.w.y, w: rec.w.w, h: rec.w.h };
+      if (e.type === "pointercancel" || JSON.stringify(now) === JSON.stringify(from)) { Object.assign(rec.w, from); place(rec); return; }
+      commitPlacement(rec, from, now);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  }
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const moved = (f, gx, gy) => ({ x: clamp(f.x + gx, 0, COLUMNS - f.w), y: clamp(f.y + gy, 0, MAX_Y) });
+  const resized = (f, gx, gy) => ({ w: clamp(f.w + gx, 1, COLUMNS - f.x), h: clamp(f.h + gy, 1, MAX_H) });
+
+  // Optimistic: the widget already shows the new place. A refused write puts it back.
+  async function commitPlacement(rec, before, after) {
+    rec.pending++;
+    const r = await api("PATCH", `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}`, after);
+    rec.pending--;
+    if (!r.ok) {
+      toast(errorOf(r));
+      if (rec.pending === 0 && !rec.dragging) { Object.assign(rec.w, before); place(rec); growWorld(); }
+      return;
+    }
+    if (rec.pending === 0 && !rec.dragging && r.data && r.data.widget) {
+      rec.w = r.data.widget;      // the server's word: it is what a reload will show
+      place(rec);
+    }
+    growWorld();
+  }
+
+  // ---------- content ----------
+
+  async function loadContent(rec) {
+    const token = ++rec.token;
+    const canvasId = S.current;
+    rec.contentRev = rec.w.rev;
+    let text;
+    try {
+      const res = await fetch(`/api/canvases/${encodeURIComponent(canvasId)}/widgets/${encodeURIComponent(rec.w.id)}/content`, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(String(res.status));
+      text = await res.text();
+    } catch {
+      if (token === rec.token) note(rec.parts.body, "Could not load this widget's content.");
+      return;
+    }
+    if (token !== rec.token || S.current !== canvasId || !S.widgets.has(rec.w.id)) return;   // superseded
+    const body = rec.parts.body;
+    destroyCharts(body);
+    body.replaceChildren();
+    try {
+      (RENDERERS[rec.w.kind] || renderUnknown)(body, text, rec);
+    } catch (err) {
+      note(body, "This widget's content could not be shown: " + (err && err.message ? err.message : "invalid content"));
+    }
+  }
+
+  function note(body, text) { body.replaceChildren(h("p", { class: "w-note", text })); }
+
+  function destroyCharts(body) {
+    if (!body || typeof Chart === "undefined" || !Chart.getChart) return;
+    for (const c of body.querySelectorAll("canvas")) { const chart = Chart.getChart(c); if (chart) chart.destroy(); }
+  }
+
+  const enhance = el => { if (window.Agent42Rich) window.Agent42Rich.enhance(el); };
+
+  // Markdown: the one place agent text becomes HTML, and only after DOMPurify. No images (a tracking pixel is a
+  // third-party load nobody asked for), no styles or forms; every link opens in a new tab without a referrer.
+  function sanitizeMarkdown(text) {
+    const hook = node => {
+      if (node.tagName === "A") { node.setAttribute("target", "_blank"); node.setAttribute("rel", "noopener noreferrer"); }
+    };
+    DOMPurify.addHook("afterSanitizeAttributes", hook);
+    try {
+      return DOMPurify.sanitize(marked.parse(text || ""), {
+        USE_PROFILES: { html: true },
+        FORBID_TAGS: ["img", "style", "form", "input", "button", "textarea", "select"],
+        FORBID_ATTR: ["style"],
+      });
+    } finally {
+      DOMPurify.removeHook("afterSanitizeAttributes", hook);
+    }
+  }
+
+  function parseJson(text) {
+    try { return JSON.parse(text); } catch { throw new Error("not valid JSON"); }
+  }
+
+  const httpUrl = value => {
+    try { const u = new URL(String(value)); return u.protocol === "http:" || u.protocol === "https:" ? u : null; } catch { return null; }
+  };
+
+  const RENDERERS = {
+    markdown(body, text) {
+      body.classList.add("md");
+      body.innerHTML = sanitizeMarkdown(text);
+      enhance(body);
+    },
+
+    text(body, text) {
+      body.append(h("pre", { class: "w-text", text }));
+    },
+
+    status(body, text) {
+      const s = parseJson(text);
+      const state = ["ok", "warn", "error", "info", "unknown"].includes(s.state) ? s.state : "unknown";
+      body.append(
+        h("div", { class: "status st-" + state },
+          h("span", { class: "dot", "aria-hidden": "true" }),
+          h("b", { class: "st-label", text: String(s.label ?? "") }),
+          h("span", { class: "st-state", text: state })),
+        s.detail ? h("p", { class: "st-detail", text: String(s.detail) }) : null);
+    },
+
+    url(body, text) {
+      const u = httpUrl(text.trim());
+      if (!u) { note(body, "Only http and https links are shown."); return; }
+      body.append(h("a", { class: "w-link", href: u.href, target: "_blank", rel: "noopener noreferrer", text: u.href }));
+    },
+
+    table(body, text) {
+      const t = parseJson(text);
+      if (!Array.isArray(t.columns) || !Array.isArray(t.rows)) throw new Error("a table needs columns and rows");
+      const cell = (tag, v) => h(tag, { text: v === null || v === undefined ? "" : String(v) });
+      body.append(h("table", { class: "w-table" },
+        h("thead", {}, h("tr", {}, ...t.columns.map(c => cell("th", c)))),
+        h("tbody", {}, ...t.rows.map(row => h("tr", {}, ...(Array.isArray(row) ? row : []).map(v => cell("td", v)))))));
+    },
+
+    // chart and diagram ride the shared renderer: a code block it turns into a Chart.js canvas / mermaid SVG.
+    chart(body, text) { codeBlock(body, "chart", text); },
+    diagram(body, text) { codeBlock(body, "mermaid", text); },
+
+    image(body, text, rec) {
+      const img = parseJson(text);
+      const u = img && typeof img.url === "string" ? new URL(img.url) : null;
+      if (u && u.protocol === "https:") {
+        body.append(h("img", { class: "w-img", src: u.href, alt: rec.w.title || "image", referrerpolicy: "no-referrer", loading: "lazy", decoding: "async" }));
+      } else if (img && img.blobId) {
+        note(body, "Uploaded images arrive in a later update.");
+      } else {
+        note(body, "Only https images are shown.");
+      }
+    },
+
+    html(body) { note(body, "html widgets arrive in a later update."); },
+  };
+
+  function renderUnknown(body) { note(body, "This widget kind is not supported by this page."); }
+
+  function codeBlock(body, lang, text) {
+    const code = h("code", { class: "language-" + lang, text });
+    body.append(h("pre", {}, code));
+    enhance(body);
+  }
+
+  // ---------- agents drawer ----------
+
+  const mcpUrl = () => location.origin + "/api/canvas-mcp";
+
+  async function loadAgents() {
+    const r = await api("GET", "/api/canvas-agents");
+    if (r.ok) S.agents = r.data || []; else toast(errorOf(r));
+    renderDrawer();
+  }
+
+  function openDrawer() {
+    $("#drawer").hidden = false;
+    $("#agentsBtn").setAttribute("aria-expanded", "true");
+    loadAgents();
+  }
+
+  function closeDrawer() {
+    $("#drawer").hidden = true;
+    $("#agentsBtn").setAttribute("aria-expanded", "false");
+    S.revealed = null;        // a raw key is never kept once the drawer closes
+    S.editing = null;
+  }
+
+  async function copyText(text, button) {
+    try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+    catch { button.textContent = "Select and copy"; }
+    setTimeout(() => { button.textContent = "Copy"; }, 2500);
+  }
+
+  function copyRow(label, value) {
+    const input = h("input", { type: "text", readonly: true, value, "aria-label": label });
+    input.addEventListener("focus", () => input.select());
+    const btn = h("button", { class: "btn", type: "button", text: "Copy" });
+    btn.addEventListener("click", () => copyText(value, btn));
+    return h("div", { class: "copy-row" }, input, btn);
+  }
+
+  function revealedPanel() {
+    const r = S.revealed;
+    return h("div", { class: "reveal" },
+      h("b", { text: `Key for "${r.name}"` }),
+      h("p", { class: "muted", text: "Shown once. Copy it now: it cannot be shown again, only replaced with a new key." }),
+      copyRow("API key", r.key),
+      h("p", { class: "muted", text: "MCP endpoint (streamable HTTP). Send the key in an X-Api-Key header:" }),
+      copyRow("MCP URL", mcpUrl()),
+      h("button", { class: "btn", type: "button", text: "I have saved it", onclick: () => { S.revealed = null; renderDrawer(); } }));
+  }
+
+  function scopeText(a) {
+    if (a.allCanvases) return "all canvases";
+    const names = a.canvasIds.map(id => S.canvases.find(c => c.id === id)?.title || "(deleted canvas)");
+    return names.length ? names.join(", ") : "no canvases yet";
+  }
+
+  function agentCard(a) {
+    return h("div", { class: "agent" },
+      h("div", { class: "agent-name" }, h("b", { text: a.name }), a.canCreate ? h("span", { class: "tag", text: "can create" }) : null),
+      h("div", { class: "muted", text: "Writes to: " + scopeText(a) }),
+      h("div", { class: "agent-actions" },
+        h("button", { class: "btn", type: "button", text: "Edit", onclick: () => { S.editing = a.id; renderDrawer(); } }),
+        h("button", { class: "btn", type: "button", text: "New key", onclick: () => regenerate(a) }),
+        h("button", { class: "btn danger", type: "button", text: "Delete", onclick: () => removeAgent(a) })));
+  }
+
+  function agentForm() {
+    const editing = S.editing === "new" ? null : S.agents.find(a => a.id === S.editing);
+    const name = h("input", { type: "text", maxlength: "100", value: editing ? editing.name : "", placeholder: "e.g. Claude Code", "aria-label": "Agent name" });
+    const all = h("input", { type: "checkbox", id: "agAll" });
+    all.checked = editing ? editing.allCanvases : false;
+    const create = h("input", { type: "checkbox", id: "agCreate" });
+    create.checked = editing ? editing.canCreate : false;
+    const boxes = S.canvases.map(c => {
+      const box = h("input", { type: "checkbox", value: c.id });
+      box.checked = !!editing && editing.canvasIds.includes(c.id);
+      return { box, row: h("label", { class: "check" }, box, h("span", { text: c.title })) };
+    });
+    const sync = () => boxes.forEach(b => { b.box.disabled = all.checked; });
+    all.addEventListener("change", sync);
+    sync();
+
+    const save = h("button", { class: "btn primary", type: "button", text: editing ? "Save" : "Create agent" });
+    save.addEventListener("click", () => saveAgent(editing, {
+      name: name.value.trim(),
+      allCanvases: all.checked,
+      canvasIds: boxes.filter(b => b.box.checked).map(b => b.box.value),
+      canCreate: create.checked,
+    }));
+    return h("div", { class: "agent-form" },
+      h("b", { text: editing ? "Edit agent" : "New agent" }),
+      h("label", { class: "field" }, h("span", { text: "Name" }), name),
+      h("label", { class: "check" }, all, h("span", { text: "All canvases (including ones created later)" })),
+      h("div", { class: "grants", role: "group", "aria-label": "Canvases this agent may write to" },
+        boxes.length ? boxes.map(b => b.row) : h("p", { class: "muted", text: "No canvases yet." })),
+      h("label", { class: "check" }, create, h("span", { text: "May create new canvases" })),
+      h("div", { class: "agent-actions" }, save,
+        h("button", { class: "btn", type: "button", text: "Cancel", onclick: () => { S.editing = null; renderDrawer(); } })));
+  }
+
+  function renderDrawer() {
+    const body = $("#drawerBody");
+    const kids = [];
+    if (S.revealed) kids.push(revealedPanel());
+    if (S.editing) kids.push(agentForm());
+    else kids.push(h("button", { class: "btn primary", type: "button", text: "+ New agent", onclick: () => { S.editing = "new"; renderDrawer(); } }));
+    kids.push(h("p", { class: "muted", text: "A canvas agent is an outside tool (Claude Code, a build bot) that writes widgets with its own key. Deleting an agent revokes its key at once." }));
+    if (S.agents.length) kids.push(...S.agents.map(agentCard));
+    else kids.push(h("p", { class: "muted", text: "No agents yet." }));
+    body.replaceChildren(...kids);
+  }
+
+  async function saveAgent(existing, spec) {
+    if (!spec.name) { toast("Give the agent a name."); return; }
+    const r = existing
+      ? await api("PATCH", `/api/canvas-agents/${encodeURIComponent(existing.id)}`, spec)
+      : await api("POST", "/api/canvas-agents", spec);
+    if (!r.ok) { toast(errorOf(r)); return; }
+    S.editing = null;
+    if (r.data.apiKey) S.revealed = { name: r.data.agent.name, key: r.data.apiKey };
+    await loadAgents();
+  }
+
+  async function regenerate(a) {
+    const yes = await ask({
+      title: "Replace this key?",
+      text: `The current key for "${a.name}" stops working immediately. Anything using it must be given the new one.`,
+      confirm: "Replace key", danger: true,
+    });
+    if (!yes) return;
+    const r = await api("POST", `/api/canvas-agents/${encodeURIComponent(a.id)}/regenerate-key`);
+    if (!r.ok) { toast(errorOf(r)); return; }
+    S.revealed = { name: r.data.agent.name, key: r.data.apiKey };
+    await loadAgents();
+  }
+
+  async function removeAgent(a) {
+    const yes = await ask({
+      title: "Delete this agent?",
+      text: `"${a.name}" loses access at once. Widgets it already wrote stay on the canvas.`,
+      confirm: "Delete", danger: true,
+    });
+    if (!yes) return;
+    const r = await api("DELETE", `/api/canvas-agents/${encodeURIComponent(a.id)}`);
+    if (!r.ok) { toast(errorOf(r)); return; }
+    if (S.revealed && S.revealed.name === a.name) S.revealed = null;
+    await loadAgents();
+  }
+
+  // ---------- boot ----------
+
+  async function boot() {
+    if (typeof marked !== "undefined") {
+      marked.setOptions({ gfm: true, breaks: true });
+      if (window.Agent42Rich) marked.use({ extensions: window.Agent42Rich.mathExtensions });
+    }
+    initViewport();
+    applyView();
+    $("#canvasSelect").onchange = e => openCanvas(e.target.value);
+    $("#newBtn").onclick = createCanvas;
+    $("#emptyNew").onclick = createCanvas;
+    $("#renameBtn").onclick = renameCanvas;
+    $("#deleteBtn").onclick = deleteCanvas;
+    $("#agentsBtn").onclick = () => ($("#drawer").hidden ? openDrawer() : closeDrawer());
+    $("#drawerClose").onclick = closeDrawer;
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#drawer").hidden && !$("#dlg").open) closeDrawer(); });
+    window.addEventListener("pagehide", closeStream);
+
+    const ok = await loadCanvases();
+    // /canvas/?canvas={id} is the link the MCP tools hand out: it opens that canvas (a gone one is dropped by the stream).
+    const linked = new URLSearchParams(location.search).get("canvas");
+    const first = linked ? { id: linked } : S.canvases.find(c => c.id === recall()) || S.canvases[0];
+    renderPicker();
+    if (ok && first) openCanvas(first.id);
+    else if (!ok) $("#emptyText").textContent = "Could not load your canvases.";
+  }
+
+  boot();
+})();

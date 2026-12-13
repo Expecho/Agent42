@@ -130,7 +130,7 @@ jobs:
         working-directory: tests/e2e
       - run: npx --no-install playwright install --with-deps chromium
         working-directory: tests/e2e
-      - run: npx --no-install playwright test devhost
+      - run: npx --no-install playwright test devhost canvas
         working-directory: tests/e2e
         env:
           E2E_PROJECT: devhost

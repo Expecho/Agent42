@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Canvas — Agent 42</title>
+  <!-- The page shows content written by outside agents. Keep it out of search indexes and other sites' Referer
+       headers. NOT no-referrer, unlike /logs: under no-referrer the browser sends `Origin: null` on every POST, PUT,
+       PATCH and DELETE, and Easy Auth answers those with a bare 403 before the app sees them. same-origin keeps the
+       real Origin on the page's own API calls and still sends nothing cross-site. The one cross-site load, an image
+       widget's https URL, also carries referrerpolicy="no-referrer" on the element itself. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="same-origin" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/shared/themes.css" />
+  <link rel="stylesheet" href="canvas.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90' font-family='monospace' fill='%23FFB13D'>42</text></svg>" />
+  <meta name="theme-color" content="#100f0d" />
+  <script>
+    // No-FOUC theme resolve (mirrors index.html): the app's cached choice, else the OS preference.
+    (function () {
+      try {
+        var choice = localStorage.getItem("agent42.theme") || "system";
+        var dark = choice === "dark" ||
+          (choice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        document.documentElement.dataset.palette = localStorage.getItem("agent42.palette") || "amber";
+        var bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.content = bg || (dark ? "#100f0d" : "#f4efe4");
+      } catch (e) { /* localStorage/matchMedia unavailable → CSS dark default stands */ }
+    })();
+  </script>
+</head>
+<body>
+  <div id="signInBanner" class="banner" hidden>
+    Your session has expired or the server can't be reached. <a href="/">Sign in again</a>
+  </div>
+  <header id="bar">
+    <a class="btn icon" href="/" title="Back to the chat" aria-label="Back to the chat">&larr;</a>
+    <span class="mark">42</span>
+    <b class="bar-title">Canvas</b>
+    <span id="conn" class="conn" title="Not connected"></span>
+    <select id="canvasSelect" aria-label="Canvas"></select>
+    <button id="newBtn" class="btn" type="button">+ New</button>
+    <button id="renameBtn" class="btn" type="button" disabled>Rename</button>
+    <button id="deleteBtn" class="btn danger" type="button" disabled>Delete</button>
+    <span class="spacer"></span>
+    <span class="zoom" role="group" aria-label="Zoom">
+      <button id="zoomOut" class="btn icon" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zoomLevel" class="btn" type="button" title="Fit to width" aria-label="Fit to width">100%</button>
+      <button id="zoomIn" class="btn icon" type="button" aria-label="Zoom in">+</button>
+    </span>
+    <button id="agentsBtn" class="btn" type="button" aria-controls="drawer" aria-expanded="false">Agents</button>
+  </header>
+  <main id="viewport">
+    <div id="bg" aria-hidden="true"></div>
+    <div id="world"></div>
+    <div id="empty" class="empty" hidden>
+      <p id="emptyText">No canvases yet.</p>
+      <button id="emptyNew" class="btn primary" type="button">Create a canvas</button>
+    </div>
+  </main>
+
+  <!-- Canvas agents (ADR 0166): outside tools that write to a canvas with their own key. -->
+  <aside id="drawer" hidden aria-label="Canvas agents">
+    <div class="drawer-head">
+      <b>Canvas agents</b>
+      <button id="drawerClose" class="btn icon" type="button" aria-label="Close">&times;</button>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <!-- One dialog for every prompt and confirmation: no window.alert/confirm/prompt. -->
+  <dialog id="dlg" class="dlg">
+    <form id="dlgForm" method="dialog">
+      <h2 id="dlgTitle"></h2>
+      <p id="dlgText" class="muted"></p>
+      <input id="dlgInput" type="text" maxlength="100" autocomplete="off" aria-label="Value" />
+      <div class="dlg-actions">
+        <button id="dlgCancel" class="btn" type="button">Cancel</button>
+        <button id="dlgOk" class="btn primary" type="submit" value="ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Sanitizer BEFORE the markdown parser and the page: canvas.js renders agent markdown only through
+       DOMPurify.sanitize(marked.parse(...)). richtext.js adds code, diagram, chart and math rendering. -->
+  <script src="/shared/lib/purify.min.js"></script>
+  <script src="/shared/lib/marked.min.js"></script>
+  <script src="/shared/lib/richtext.js"></script>
+  <!-- ONE classic script, like /fleet/: outside wwwroot/js, so no ES-module graph. -->
+  <script src="canvas.js"></script>
+</body>
+</html>

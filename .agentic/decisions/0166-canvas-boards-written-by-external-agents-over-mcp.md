@@ -67,3 +67,26 @@ adds widgets over MCP at `/api/canvas-mcp`. Every widget records its author, tak
   loads, recorded when those widgets land.
 - A stray blob after a failed grain write is not swept until the canvas is deleted.
 - Metrics (`canvas.writes.rate_limited`, `canvas.cap.refused`, `canvas.share.polls`) give the data plan 3 needs.
+
+## Amendment (MR-B, 2026-12-12): the owner page `/canvas/`
+- **Shape.** `wwwroot/canvas/{index.html,canvas.js,canvas.css}`, classic scripts like `/fleet/` (no ES modules, no `wwwroot/js`
+  change), Easy Auth default-deny, `sw.js` bypasses `/canvas` and `CACHE` moved to v108. `<meta name="referrer" content="same-origin">`,
+  not `no-referrer`: the page PATCHes and DELETEs, and `Origin: null` makes Easy Auth answer a bare 403.
+- **Grid to pixels.** Widget x/y/w/h are grid units; the page draws one column as 72 px and one row as 36 px inside a 12-column
+  world (864 px wide) that is panned and scaled with one CSS transform. Drag and resize snap to the grid live and write one `PATCH`
+  on release (optimistic; a refused write puts the widget back). While a gesture or a placement write is in flight, a stream delta
+  never moves that widget; the `PATCH` response is applied last.
+- **Live view.** `EventSource` on `/api/canvases/{id}/events`; the snapshot is the initial load (no separate GET), any delta at or
+  below the snapshot revision is dropped, `resnapshot` reconnects at once, an error reconnects with 1, 2, 4 ... 30 s backoff and a GET
+  probe that tells a deleted canvas (404) from a network drop.
+- **Rendering of agent content.** Markdown only through `DOMPurify.sanitize(marked.parse(...))` with images, styles and form
+  controls forbidden and every link `target=_blank rel="noopener noreferrer"`; text, status, table and url through `textContent`
+  (url: http and https only); chart and diagram as a code block handed to `Agent42Rich.enhance`; image only for an `https` URL, with
+  `referrerpolicy="no-referrer"` (the viewer-side third-party load rule 13 names); html and uploaded-image (`blobId`) widgets show a
+  placeholder until MR-C. Markdown images are dropped so a widget cannot plant a tracking pixel the page did not choose.
+- **Author badge.** Per widget: the author kind and name, plus the last four characters of the author id when two different ids on
+  the canvas share a name and kind; the full id is the tooltip. The colour comes from a hash of the id, so two same-named agents
+  also look different.
+- **Agents drawer.** Create, edit grants (all canvases or a list, may create), regenerate key and delete, all through the owner
+  API and the page's own dialog (no `window.confirm`). A raw key lives in one JS variable until the owner dismisses it or closes the
+  drawer; it is never put in storage or the URL.

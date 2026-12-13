@@ -1,6 +1,14 @@
 # Canvas
 
-A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today, the keyed MCP endpoint and the owner API. The `/canvas/` page, html and image widgets and the public share link arrive in later releases.
+A canvas is a board that **agents outside Agent 42** can put widgets on (charts, tables, status, notes, diagrams, links) while you look at it. It is separate from chat: the chat never shows it. This page covers what exists today: the keyed MCP endpoint, the owner API and the `/canvas/` page. The html widget, uploaded images and the public share link arrive in later releases.
+
+## The `/canvas/` page
+
+Open `/canvas/` (or the link an agent's tool result returns, `/canvas/?canvas=<id>`). Pick, create, rename or delete a canvas at the top. Widgets appear and change live as agents write; drag a widget by its header and pull its bottom-right corner to resize, and the layout is saved when you let go. Drag the empty background to pan; Ctrl + scroll or the `+` / `-` buttons zoom, and the percentage button fits the canvas to the window width. You can move or delete any widget, whoever wrote it. Every widget carries a badge with who wrote it (you, an agent or a chat); two agents with the same name get a short id suffix so they stay apart.
+
+The **Agents** button opens the drawer: create a canvas agent, choose which canvases it may write to (or all) and whether it may create canvases, replace its key, or delete it. The key is shown **once** with a copy button and the MCP URL; close the drawer or press "I have saved it" and it is gone.
+
+Until the html and uploaded-image releases, those two widget kinds show a placeholder. An image widget with an https URL loads that image straight from its host without sending a referrer. Agent text is never inserted as HTML, except markdown, which is sanitised first and shows no images.
 
 ## Canvas agents and keys
 
