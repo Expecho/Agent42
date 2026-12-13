@@ -162,7 +162,7 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .st-detail { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
 
 /* ————— agents drawer ————— */
-#drawer, #sharePanel, #historyPanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -8px 0 24px var(--shadow); display: flex; flex-direction: column; z-index: 200000; }
+#drawer, #sharePanel, #historyPanel, #mapsPanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -8px 0 24px var(--shadow); display: flex; flex-direction: column; z-index: 200000; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 .drawer-body { flex: 1; overflow: auto; padding: 14px; display: grid; gap: 12px; align-content: start; }
 .drawer-body p { margin: 0; }
@@ -200,5 +200,5 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
   .spacer { display: none; }
   .w-head { min-height: 36px; }
   .w-grip { width: 28px; height: 28px; }
-  #drawer, #sharePanel, #historyPanel { width: 100vw; border-left: 0; }
+  #drawer, #sharePanel, #historyPanel, #mapsPanel { width: 100vw; border-left: 0; }
 }

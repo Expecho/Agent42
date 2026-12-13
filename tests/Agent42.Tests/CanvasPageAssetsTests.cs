@@ -107,4 +107,19 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.Contains("d.rev <= S.snapRev", script, StringComparison.Ordinal);
         Assert.Contains("addEventListener(\"resnapshot\"", script, StringComparison.Ordinal);
     }
+    // ADR 0167: the Maps key drawer. The key is write-only: a password input that is cleared when sent, only the /api/maps-key
+    // endpoints, and no place that stores or renders a key value.
+    [Fact]
+    public async Task MapsDrawer_IsAWriteOnlyPasswordInput()
+    {
+        var page = await _client.GetStringAsync("/canvas/");
+        var script = await _client.GetStringAsync("/canvas/canvas.js");
+
+        Assert.Contains("id=\"mapsPanel\"", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"mapsBtn\"", page, StringComparison.Ordinal);
+        Assert.Contains("type: \"password\"", script, StringComparison.Ordinal);
+        Assert.Contains("api(\"PUT\", \"/api/maps-key\"", script, StringComparison.Ordinal);
+        Assert.Contains("input.value = \"\";", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("localStorage.setItem(\"maps", script, StringComparison.Ordinal);
+    }
 }
