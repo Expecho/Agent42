@@ -74,9 +74,25 @@ public static class CanvasLimits
 
     /// <summary>
     /// Total widget content bytes one canvas may hold in Blob: 4 MB, so even a canvas full of large widgets
-    /// stays a bounded read for the owner page. Counted on the latest content only (no history).
+    /// stays a bounded read for the owner page. Counts the latest content AND the retained revisions
+    /// (<see cref="MaxRevisionsPerWidget"/>), so history takes its share of this cap, never more.
     /// </summary>
     public const long MaxTotalBlobBytesPerCanvas = 4L * 1024 * 1024;
+
+    /// <summary>
+    /// Revisions of one widget's content kept, the current one included (ADR 0166 amendment, history): the current content and at
+    /// most <c>MaxRevisionsPerWidget - 1</c> superseded ones, oldest dropped first. 10 is a default, UNMEASURED.
+    ///
+    /// <para>Grain arithmetic: a retained revision is a <see cref="CanvasRevisionRecord"/> (rev, blob key of about 110 characters,
+    /// byte count, author id and name snapshot of up to 100 characters, kind, timestamp), about 480 bytes serialised with the
+    /// Cosmos JSON <c>$type</c> discriminators at its worst (measured in <c>CanvasHistoryTests</c>; typical names are far shorter,
+    /// so a typical one is about 350). At 100 widgets x 9 retained x 480 B the history adds about 430 KB to a canvas grain that held
+    /// 100 KB, so about 530 KB against the 2 MB item limit (a test asserts the serialised worst case stays under 1 MB). Blob arithmetic: at the 64 KB content cap that is 9 x 64 KB = 576 KB of old
+    /// content per widget on top of the current 64 KB, which is why retained bytes count toward
+    /// <see cref="MaxTotalBlobBytesPerCanvas"/> and the per-user cap (and why history yields to the cap, see <c>CanvasGrain</c>):
+    /// a canvas of large widgets keeps fewer revisions, a canvas of small notes keeps all ten.</para>
+    /// </summary>
+    public const int MaxRevisionsPerWidget = 10;
 
     /// <summary>
     /// Total widget content bytes one USER may hold across all canvases (ADR 0166 amendment, quotas): 100 MB. The theoretical

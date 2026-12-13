@@ -5385,3 +5385,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `AddAgent42Silo`'s required-services startup check treats every non-optional grain constructor parameter as a required port, `IServiceProvider` included. An optional parameter with a default (`ICanvasSweeper? sweeper = null`, `TimeProvider? clock = null`) keeps a host without the port activating; the tick then does nothing destructive.
 - **Evidence:** `src/Agent42.Agents/Canvas/CanvasIndexGrain.cs`, `tests/Agent42.Tests/CanvasRetentionSweepTests.cs`
 - **Verified:** 2026-12-13
+
+### A canvas widget's stored size is `StoredBytes()`, not `ContentBytes` (ADR 0166, history)
+
+- **Claim:** With history, a widget keeps its current content plus up to N-1 retained revision blobs. `CanvasWidgetRecord.StoredBytes()` is the sum; summing `ContentBytes` undercounts the per-canvas cap, the per-user counter, `ReconcileBytesAsync` and the frees on remove and canvas delete. A restore is a new Owner-authored write, so it also makes the owner the widget's author (D9: the agent that wrote it can no longer update it).
+- **Evidence:** `src/Agent42.Agents/Canvas/CanvasGrainModels.cs`, `src/Agent42.Backend/Canvas/CanvasService.Quota.cs`, `tests/Agent42.Tests/CanvasHistoryTests.cs`
+- **Verified:** 2026-12-13

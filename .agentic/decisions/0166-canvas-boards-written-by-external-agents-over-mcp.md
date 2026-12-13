@@ -276,3 +276,55 @@ the sweep cadence are defaults, unmeasured; revisit them with the `canvas.retent
   during a rollover could both start a sweep for one user; both only call the idempotent delete, and a canvas is deleted once.
 - **Not built.** Warn-before-delete, a trash or undo, and per-user defaults: a deleted canvas is gone, which is why the page shows a
   warning whenever a preset is set.
+
+## Amendment: history/undo (plan 3, item C)
+
+Built at the owner's instruction (go/no-go row C is an owner decision, not a metric) and, like items A and B, **without production
+measurements**. `MaxRevisionsPerWidget = 10` is a default, unmeasured; revisit it with the `canvas.history.restored` count and the
+`canvas.cap.refused` (`cap=bytes`, `cap=user-bytes`) numbers on `/dashboard`.
+
+- **Decision.** The grain keeps, per widget, the current content plus the last `CanvasLimits.MaxRevisionsPerWidget - 1` (= 9)
+  superseded contents instead of deleting the superseded blob. Considered and rejected: the fleet precedent of 20 versions per page
+  (`ArtifactLimits.MaxVersionsPerArtifact`; a canvas has up to 100 widgets, so 20 multiplies the blob bill by 20 for little gain on a
+  dashboard tile), and storing diffs (a widget is replaced whole and content is small; a diff chain is a corruption surface for nothing).
+- **Shape.** `CanvasWidgetRecord.Revisions` (trailing `[Id(15)]`, a `List<CanvasRevisionRecord>`, oldest first) and
+  `ContentWhenUtc` (`[Id(14)]`); `CanvasRevisionRecord` = `{Rev, ContentBlobKey, ContentBytes, AuthorId, AuthorName, AuthorKind, WhenUtc}`.
+  The author is a snapshot of who wrote THAT content. No default-true bool, a `List<T>`, no collection expression into state; proven on
+  the Cosmos JSON path in `GrainStorageSerializerTests` including a widget document with neither member (reads as no history). No
+  migration: a widget stored before has no history, which is correct.
+- **Grain item arithmetic.** A revision record is at most about 480 B serialised with `$type` (author name at its 100-character
+  limit, an `.img` key; measured in `CanvasHistoryTests`). 100 widgets x 9 x 480 B is about 430 KB on top of the 100 KB of widget
+  records: about 530 KB against the 2 MB item limit, and the test asserts the worst case stays under 1 MB.
+- **Prune order (the fleet canvas rule, `FleetCanvas.cs`).** `CanvasGrain.TryReplaceContent` appends the superseded content to the
+  list, drops the oldest entries beyond the bound from the manifest, commits, and only then returns their keys as `OrphanedBlobKeys`
+  for `CanvasService` to delete. A failed delete is a tolerated, logged orphan, as for any superseded blob before.
+- **Byte accounting changed.** A widget now holds `StoredBytes()` = current content + retained revisions, and that is what counts:
+  the per-canvas `MaxTotalBlobBytesPerCanvas` (4 MB), the per-user counter (100 MB), `ReconcileBytesAsync`, and the canvas-delete and
+  widget-remove frees. The grain reports the net change as `CanvasWriteResult.BytesDelta` and the service applies exactly that after the
+  commit (an update adds the new content, a prune subtracts the dropped revisions, a remove subtracts everything). **History yields to
+  the per-canvas cap**: an update that would not fit first drops that widget's oldest revisions, and is refused only if it does not fit
+  even with no history of the widget; so a canvas of large widgets keeps fewer revisions and a canvas of small notes keeps all ten.
+  The per-user cap does not prune: a refusal there says to delete or shrink something, and removing a widget frees its revisions. The
+  pre-check subtracts the bytes the revision bound alone frees (`CanvasRevisions.BoundFreedBytes`), so a widget at its bound is not
+  refused for bytes the write frees. Retained revisions of images count too (an image revision is at most 1 MB).
+- **Restore is a new write.** `POST .../history/{rev}/restore` reads the retained blob, re-validates it for the widget's kind (a text
+  kind through the content validator, an upload by its magic bytes and size), re-checks the user quota, puts it under a new unique
+  key and commits through the same `CommitContentAsync` as any update. The result is a NEW revision attributed to the Owner (the
+  widget's author becomes the owner, so the badge reads "you"); the content it replaces is retained like any other, and the revision it
+  came from stays in the list. Never an in-place rewind. Consequence: **an agent that wrote the widget can no longer change it** after
+  the owner restores it (D9: an agent changes only its own widgets); the owner can hand nothing back, which is the intended "taken over".
+- **Owner only.** `GET /api/canvases/{id}/widgets/{wid}/history` lists `{rev, bytes, whenUtc, authorName, authorKind}` newest first
+  (no blob keys, no author id); `.../history/{rev}/content` is `text/plain` with `nosniff`; `.../history/{rev}/restore` (POST) returns
+  the change. Easy Auth default-deny, `GetUserId()`, another user's ids are a 404. **Choice for image revisions: the content route
+  answers 404** (the page lists them without a preview; restore works), instead of a second image-serving route. An agent or chat
+  author reaching the service gets the identical "no such canvas" answer, the MCP and chat tool surfaces are unchanged (a test pins
+  that no tool name mentions history or restore), and the public share routes never read `Revisions` (their snapshot is an allowlist).
+- **Delete.** A canvas delete (and the retention sweep, which calls the same `DeleteCoreAsync`) clears the grain, frees
+  `StoredBytes()` from the counter and then deletes the whole canvas blob prefix, which covers every retained revision (they live
+  under the same prefix); the grain also returns every revision key as an orphan for the keyed delete.
+- **Metrics.** `canvas.history.restored`.
+- **Page.** A history button on each widget header opens a History panel (own UI, `textContent` only, no browser dialogs) listing the
+  current and earlier versions with author kind and name, an optional text preview, and Restore behind the page's own confirmation.
+  While there the badge code was fixed to compare the author kind case-insensitively: the API sends the enum name ("Owner") and the
+  page compared with "owner", so an owner badge had shown "Owner · name" and missed its colour.
+- **Not built.** Agent-visible history, per-revision diffs, restoring a deleted widget, and pruning history under the per-user cap.

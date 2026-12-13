@@ -109,7 +109,7 @@ public sealed partial class CanvasService
                 r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetRemoved, WidgetId: widget!.Id));
             if (removed.Ok)
             {
-                await ApplyBytesAsync(userId, -(long)widget!.ContentBytes);
+                await ApplyBytesAsync(userId, removed.Data!.BytesDelta);
             }
 
             return removed;
@@ -266,26 +266,37 @@ public sealed partial class CanvasService
         }
 
         var update = new CanvasWidgetUpdate { ExpectedRev = expectedRev, Title = title };
-        string? newKey = null;
-        long delta = 0;
-        if (content is not null || image is not null)
+        if (content is null && image is null)
         {
-            var invalid = ValidateUpdateContent(widget!, content, image);
-            if (!invalid.IsValid)
-            {
-                return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
-            }
+            return await CommitContentAsync(userId, canvasId, widget!, update, null, false);
+        }
 
-            var bytes = image?.Bytes ?? Utf8(content!);
-            delta = bytes.Length - widget!.ContentBytes;
+        var invalid = ValidateUpdateContent(widget!, content, image);
+        return invalid.IsValid
+            ? await CommitContentAsync(userId, canvasId, widget!, update, image?.Bytes ?? Utf8(content!), image is not null)
+            : CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
+    }
+
+    /// <summary>
+    /// The shared tail of an update and a restore: quota pre-check, blob put under a new unique key, grain commit, then the counter.
+    /// The superseded content is RETAINED as a revision by the grain (which also prunes), so the delta the counter moves by is the
+    /// grain's <see cref="CanvasChange.BytesDelta"/>, not new minus old. <paramref name="bytes"/> null is a title-only update.
+    /// </summary>
+    private async Task<CanvasResult<CanvasChange>> CommitContentAsync(
+        string userId, string canvasId, CanvasWidgetRecord widget, CanvasWidgetUpdate update, byte[]? bytes, bool image)
+    {
+        string? newKey = null;
+        if (bytes is not null)
+        {
+            var delta = bytes.Length - CanvasRevisions.BoundFreedBytes(widget);
             if (delta > 0 && await QuotaRefusalAsync(userId, delta) is { } overQuota)
             {
                 return overQuota;
             }
 
-            newKey = image is null
-                ? CanvasKeys.BlobKey(userId, canvasId, widget.Id, widget.Rev + 1)
-                : CanvasKeys.ImageBlobKey(userId, canvasId, widget.Id, widget.Rev + 1);
+            newKey = image
+                ? CanvasKeys.ImageBlobKey(userId, canvasId, widget.Id, widget.Rev + 1)
+                : CanvasKeys.BlobKey(userId, canvasId, widget.Id, widget.Rev + 1);
             if (!await TryPutAsync(newKey, bytes))
             {
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);
@@ -296,13 +307,13 @@ public sealed partial class CanvasService
         }
 
         var updated = await CommitAsync(
-            () => grains.Canvas(userId, canvasId).UpdateWidgetAsync(widget!.Id, update),
+            () => grains.Canvas(userId, canvasId).UpdateWidgetAsync(widget.Id, update),
             newKey,
             StreamKey(userId, canvasId),
             r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget));
         if (updated.Ok)
         {
-            await ApplyBytesAsync(userId, delta);
+            await ApplyBytesAsync(userId, updated.Data!.BytesDelta);
         }
 
         return updated;

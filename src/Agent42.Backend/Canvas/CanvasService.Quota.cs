@@ -35,14 +35,14 @@ public sealed partial class CanvasService
         });
     }
 
-    /// <summary>Recomputes the counter from the canvases' widget bytes, stores it and returns it.</summary>
+    /// <summary>Recomputes the counter from the canvases' widget bytes (current contents plus retained revisions), stores it and returns it.</summary>
     public async Task<long> ReconcileBytesAsync(string userId)
     {
         var sum = 0L;
         foreach (var entry in await grains.Index(userId).ListAsync())
         {
             var snapshot = await grains.Canvas(userId, entry.Id).GetAsync();
-            sum += snapshot.Widgets.Sum(w => (long)w.ContentBytes);
+            sum += snapshot.Widgets.Sum(w => w.StoredBytes());
         }
 
         await grains.Index(userId).SetTotalBytesAsync(sum);

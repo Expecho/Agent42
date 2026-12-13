@@ -48,8 +48,12 @@ public sealed record CanvasResult<T>(CanvasOutcome Status, string Message, T? Da
     internal CanvasResult<TOther> As<TOther>() => new(Status, Message);
 }
 
-/// <summary>What a write did: the canvas revision after it and the widget as stored (null for a remove, a rename or a delete).</summary>
-public sealed record CanvasChange(int Rev, CanvasWidgetRecord? Widget = null);
+/// <summary>
+/// What a write did: the canvas revision after it and the widget as stored (null for a remove, a rename or a delete).
+/// <paramref name="BytesDelta"/> is the net change of the canvas's stored blob bytes (current contents plus retained revisions)
+/// the grain reported, for the per-user counter.
+/// </summary>
+public sealed record CanvasChange(int Rev, CanvasWidgetRecord? Widget = null, long BytesDelta = 0);
 
 /// <summary>A widget with its content as text (the bytes decoded as UTF-8).</summary>
 public sealed record CanvasWidgetContent(CanvasWidgetRecord Widget, string Content);

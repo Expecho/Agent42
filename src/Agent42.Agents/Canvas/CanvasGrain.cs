@@ -31,7 +31,8 @@ public sealed class CanvasState
 /// <summary>
 /// See <see cref="ICanvasGrain"/>. Rides the shared <c>agent-state</c> provider on its own "canvas" state name
 /// (partitioned by grain type, so no new Cosmos container). Metadata only: at <see cref="CanvasLimits.MaxWidgetsPerCanvas"/>
-/// widgets it is about 100 KB against the 2 MB item limit.
+/// widgets it is about 100 KB, plus the revision records (<see cref="CanvasLimits.MaxRevisionsPerWidget"/>) of each widget, against
+/// the 2 MB item limit.
 /// </summary>
 public sealed class CanvasGrain(
     [PersistentState("canvas", AgentGrain.StorageProviderName)] IPersistentState<CanvasState> state,
@@ -94,8 +95,9 @@ public sealed class CanvasGrain(
         }
 
         widget.Rev = Math.Max(widget.Rev, 1);
+        widget.ContentWhenUtc = _time.GetUtcNow();
         S.Widgets.Add(widget);
-        return CommitAsync(widget);
+        return CommitAsync(widget, null, widget.ContentBytes);
     }
 
     public Task<CanvasWriteResult> UpdateWidgetAsync(string widgetId, CanvasWidgetUpdate update)
@@ -111,23 +113,11 @@ public sealed class CanvasGrain(
             return Task.FromResult(Refuse(CanvasWriteStatus.Conflict));
         }
 
+        var before = TotalBytes();
         var orphaned = new List<string>();
-        if (update.ContentBlobKey is { } key)
+        if (update.ContentBlobKey is { } key && !TryReplaceContent(widget, update, key, orphaned))
         {
-            if (TotalBytes() - widget.ContentBytes + update.ContentBytes > CanvasLimits.MaxTotalBlobBytesPerCanvas)
-            {
-                return Task.FromResult(Refuse(CanvasWriteStatus.BytesLimit));
-            }
-
-            // Only a different key orphans anything; re-pointing at the same blob (a retry) keeps it.
-            if (widget.ContentBlobKey.Length > 0 && widget.ContentBlobKey != key)
-            {
-                orphaned.Add(widget.ContentBlobKey);
-            }
-
-            widget.ContentBlobKey = key;
-            widget.ContentBytes = update.ContentBytes;
-            widget.Rev++;
+            return Task.FromResult(Refuse(CanvasWriteStatus.BytesLimit));
         }
 
         if (update.Title is not null)
@@ -135,7 +125,45 @@ public sealed class CanvasGrain(
             widget.Title = update.Title;
         }
 
-        return CommitAsync(widget, orphaned);
+        if (update.AuthorId is not null)
+        {
+            widget.AuthorId = update.AuthorId;
+            widget.AuthorName = update.AuthorName ?? "";
+            widget.AuthorKind = update.AuthorKind ?? "";
+        }
+
+        return CommitAsync(widget, orphaned, TotalBytes() - before);
+    }
+
+    /// <summary>
+    /// Swaps in new content: the superseded one is RETAINED as a revision (ADR 0166 amendment, history) and the oldest revisions
+    /// beyond the bound, or beyond what the per-canvas byte cap leaves room for, are dropped from the manifest and returned as
+    /// orphans for the caller to delete AFTER this commit (manifest first, blob second). False, with nothing changed, when it
+    /// cannot fit even with no history at all.
+    /// </summary>
+    private bool TryReplaceContent(CanvasWidgetRecord widget, CanvasWidgetUpdate update, string key, List<string> orphaned)
+    {
+        var history = widget.Revisions.ToList();
+        // Only a different key supersedes anything; re-pointing at the same blob (a retry) keeps it.
+        if (widget.ContentBlobKey.Length > 0 && widget.ContentBlobKey != key)
+        {
+            history.Add(CanvasRevisions.Snapshot(widget));
+        }
+
+        var withoutPrune = TotalBytes() - widget.StoredBytes() + update.ContentBytes + history.Sum(r => (long)r.ContentBytes);
+        var drop = CanvasRevisions.PlanPrune(history, withoutPrune, CanvasLimits.MaxTotalBlobBytesPerCanvas);
+        if (drop < 0)
+        {
+            return false;
+        }
+
+        orphaned.AddRange(history.Take(drop).Select(r => r.ContentBlobKey));
+        widget.Revisions = history.Skip(drop).ToList();
+        widget.ContentBlobKey = key;
+        widget.ContentBytes = update.ContentBytes;
+        widget.ContentWhenUtc = _time.GetUtcNow();
+        widget.Rev++;
+        return true;
     }
 
     public Task<CanvasWriteResult> MoveWidgetAsync(string widgetId, CanvasPlacement placement)
@@ -169,12 +197,12 @@ public sealed class CanvasGrain(
         }
 
         S.Widgets.Remove(widget);
-        return CommitAsync(null, [widget.ContentBlobKey]);
+        return CommitAsync(null, [widget.ContentBlobKey, .. widget.Revisions.Select(r => r.ContentBlobKey)], -widget.StoredBytes());
     }
 
     public async Task<CanvasWriteResult> DeleteAllAsync()
     {
-        var keys = S.Widgets.Select(w => w.ContentBlobKey).Where(k => k.Length > 0).ToList();
+        var keys = S.Widgets.SelectMany(w => w.Revisions.Select(r => r.ContentBlobKey).Prepend(w.ContentBlobKey)).Where(k => k.Length > 0).ToList();
         S.Title = "";
         S.Created = default;
         S.Rev = 0;
@@ -191,7 +219,8 @@ public sealed class CanvasGrain(
 
     private CanvasWidgetRecord? Find(string widgetId) => Exists ? S.Widgets.Find(w => w.Id == widgetId) : null;
 
-    private long TotalBytes() => S.Widgets.Sum(w => (long)w.ContentBytes);
+    /// <summary>Current contents plus retained revisions: what the per-canvas byte cap counts.</summary>
+    private long TotalBytes() => S.Widgets.Sum(w => w.StoredBytes());
 
     private CanvasSnapshot Snapshot() => new()
     {
@@ -207,7 +236,7 @@ public sealed class CanvasGrain(
 
     // Every successful write funnels here: bump, persist, report. A throwing write leaves a stale in-memory state
     // that Orleans discards on deactivation, the same as every other grain here.
-    private async Task<CanvasWriteResult> CommitAsync(CanvasWidgetRecord? widget, List<string>? orphaned = null)
+    private async Task<CanvasWriteResult> CommitAsync(CanvasWidgetRecord? widget, List<string>? orphaned = null, long bytesDelta = 0)
     {
         S.Rev++;
         S.LastWriteUtc = _time.GetUtcNow();
@@ -218,6 +247,7 @@ public sealed class CanvasGrain(
             CanvasRev = S.Rev,
             Widget = widget,
             OrphanedBlobKeys = orphaned ?? [],
+            BytesDelta = bytesDelta,
         };
     }
 }

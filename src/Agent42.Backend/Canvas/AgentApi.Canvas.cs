@@ -36,6 +36,9 @@ public sealed record CanvasAgentRequest(string? Name, bool AllCanvases, List<str
 
 public sealed record CanvasErrorResponse(string Error);
 
+/// <summary>One retained revision of a widget. No blob key and no way to name one: content is fetched by revision number.</summary>
+public sealed record CanvasRevisionResponse(int Rev, int Bytes, DateTimeOffset WhenUtc, string AuthorName, string AuthorKind);
+
 /// <summary>The owner page's usage meter: content bytes and canvas count against their caps.</summary>
 public sealed record CanvasUsageResponse(long TotalBytes, long MaxBytes, int Canvases, int MaxCanvases);
 
@@ -71,6 +74,9 @@ public static partial class AgentApi
         app.MapPut("/api/canvases/{id}/widgets/{widgetId}/content", PutCanvasWidgetContent);
         app.MapPatch("/api/canvases/{id}/widgets/{widgetId}", PatchCanvasWidget);
         app.MapDelete("/api/canvases/{id}/widgets/{widgetId}", DeleteCanvasWidget);
+        app.MapGet("/api/canvases/{id}/widgets/{widgetId}/history", GetCanvasWidgetHistory);
+        app.MapGet("/api/canvases/{id}/widgets/{widgetId}/history/{rev:int}/content", GetCanvasRevisionContent);
+        app.MapPost("/api/canvases/{id}/widgets/{widgetId}/history/{rev:int}/restore", RestoreCanvasRevision);
 
         app.MapGet("/api/canvas-agents", ListCanvasAgents);
         app.MapPost("/api/canvas-agents", CreateCanvasAgent);
@@ -245,6 +251,36 @@ public static partial class AgentApi
         => services.GetService<CanvasService>() is not { } canvases
             ? CanvasUnavailable()
             : CanvasReply(await canvases.RemoveWidgetAsync(http.GetUserId(), CanvasOwner(http), id, widgetId), ToChangeResponse);
+
+    // ---- history (owner only; the share viewer and the public routes never expose it) ----
+
+    private static async Task<IResult> GetCanvasWidgetHistory(string id, string widgetId, IServiceProvider services, HttpContext http)
+        => services.GetService<CanvasService>() is not { } canvases
+            ? CanvasUnavailable()
+            : CanvasReply(
+                await canvases.ListHistoryAsync(http.GetUserId(), CanvasOwner(http), id, widgetId),
+                list => list.Select(r => new CanvasRevisionResponse(r.Rev, r.Bytes, r.WhenUtc, r.AuthorName, r.AuthorKind)).ToList());
+
+    /// <summary>
+    /// A retained revision as <c>text/plain</c> with nosniff, like the live content route (html widgets exist). An uploaded-image
+    /// revision is a 404 here: the page lists it without a preview, and restoring it still works.
+    /// </summary>
+    private static async Task<IResult> GetCanvasRevisionContent(string id, string widgetId, int rev, IServiceProvider services, HttpContext http)
+    {
+        if (services.GetService<CanvasService>() is not { } canvases)
+        {
+            return CanvasUnavailable();
+        }
+
+        var result = await canvases.ReadRevisionContentAsync(http.GetUserId(), CanvasOwner(http), id, widgetId, rev);
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return result.Ok ? Results.Text(result.Data!, "text/plain; charset=utf-8") : CanvasFailure(result.Status, result.Message);
+    }
+
+    private static async Task<IResult> RestoreCanvasRevision(string id, string widgetId, int rev, IServiceProvider services, HttpContext http)
+        => services.GetService<CanvasService>() is not { } canvases
+            ? CanvasUnavailable()
+            : CanvasReply(await canvases.RestoreRevisionAsync(http.GetUserId(), CanvasOwner(http), id, widgetId, rev), ToChangeResponse);
 
     // ---- live stream (K9) ----
 

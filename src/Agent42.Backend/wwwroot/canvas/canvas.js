@@ -27,6 +27,7 @@
     editing: null,           // null | "new" | agent id
     share: null,             // { enabled, url, includeHtmlAndImages } of the open canvas, while the share panel is open
     focusId: null,           // a widget id from ?w=, focused once after the first snapshot of the linked canvas
+    history: null,           // { id, rows } of the widget whose history panel is open
   };
 
   // ---------- helpers ----------
@@ -417,6 +418,7 @@
     destroyCharts(rec.parts.body);
     rec.el.remove();
     S.widgets.delete(id);
+    if (S.history && S.history.id === id) closeHistory();
     growWorld();
     refreshBadges();
   }
@@ -440,6 +442,7 @@
     if (isNew || refetch) loadContent(rec);
     growWorld();
     refreshBadges();
+    if (refetch && S.history && S.history.id === w.id) loadHistory();
   }
 
   function place(rec) {
@@ -456,13 +459,16 @@
     const title = h("span", { class: "w-title" });
     const kind = h("span", { class: "w-kind" });
     const badge = h("span", { class: "w-badge" });
+    const hist = h("button", { class: "w-hist", type: "button", "aria-label": "Widget history", title: "History", text: "⟲" });
     const del = h("button", { class: "w-del", type: "button", "aria-label": "Delete widget", title: "Delete widget", text: "×" });
-    const head = h("div", { class: "w-head" }, title, kind, badge, del);
+    const head = h("div", { class: "w-head" }, title, kind, badge, hist, del);
     const body = h("div", { class: "w-body" });
     const grip = h("div", { class: "w-grip", title: "Resize" });
     rec.el = h("section", { class: "widget", "data-widget": rec.w.id, "data-kind": rec.w.kind }, head, body, grip);
     rec.parts = { title, kind, badge, body, head };
 
+    hist.addEventListener("pointerdown", ev => ev.stopPropagation());
+    hist.addEventListener("click", () => openHistory(rec));
     del.addEventListener("pointerdown", ev => ev.stopPropagation());
     del.addEventListener("click", () => deleteWidget(rec));
     head.addEventListener("pointerdown", ev => startGesture(ev, rec, head, "move"));
@@ -488,22 +494,26 @@
     return n % 360;
   }
 
+  // The API sends the author kind as its enum name ("Owner", "Agent", "Chat"); the page compares lower case.
+  const kindOf = w => String(w.authorKind || "").toLowerCase();
+
   // Two agents may share a display name. A name used by more than one author id on this canvas gets a short id
   // suffix, so they stay distinguishable; the full id is always in the tooltip.
   function refreshBadges() {
     const idsByName = new Map();
     for (const { w } of S.widgets.values()) {
-      const key = `${w.authorKind}:${w.authorName}`;
+      const key = `${kindOf(w)}:${w.authorName}`;
       if (!idsByName.has(key)) idsByName.set(key, new Set());
       idsByName.get(key).add(w.authorId);
     }
     for (const { w, parts } of S.widgets.values()) {
-      const dup = idsByName.get(`${w.authorKind}:${w.authorName}`).size > 1;
-      const label = w.authorKind === "owner" ? "you" : w.authorKind;
+      const kind = kindOf(w);
+      const dup = idsByName.get(`${kind}:${w.authorName}`).size > 1;
+      const label = kind === "owner" ? "you" : kind;
       parts.badge.textContent = `${label} · ${w.authorName}${dup ? " #" + w.authorId.slice(-4) : ""}`;
-      parts.badge.title = `Written by ${w.authorKind} "${w.authorName}" (${w.authorId})`;
-      parts.badge.dataset.kind = w.authorKind;
-      parts.badge.style.setProperty("--hue", w.authorKind === "owner" ? "" : String(hueOf(w.authorId)));
+      parts.badge.title = `Written by ${kind} "${w.authorName}" (${w.authorId})`;
+      parts.badge.dataset.kind = kind;
+      parts.badge.style.setProperty("--hue", kind === "owner" ? "" : String(hueOf(w.authorId)));
     }
   }
 
@@ -936,6 +946,109 @@
     $("#shareBody").replaceChildren(...kids);
   }
 
+  // ---------- widget history (ADR 0166 amendment) ----------
+
+  // The last few versions of a widget's content, kept by the server for the OWNER only (never in the share view, never visible
+  // to an agent). Restore writes an old version back as a NEW revision by the owner: nothing is rewound, so the version it
+  // replaces stays in this list. Everything here is textContent; an old version is shown as plain text in a <pre>.
+  const enc = encodeURIComponent;
+  const historyPath = (id, tail) => `/api/canvases/${enc(S.current)}/widgets/${enc(id)}/history${tail || ""}`;
+  const fmtSize = n => (n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
+
+  function closeHistory() {
+    $("#historyPanel").hidden = true;
+    S.history = null;
+  }
+
+  async function openHistory(rec) {
+    S.history = { id: rec.w.id, rows: null };
+    $("#historyPanel").hidden = false;
+    $("#historyTitle").textContent = "History: " + (rec.w.title || rec.w.kind);
+    $("#historyBody").replaceChildren(h("p", { class: "muted", text: "Loading…" }));
+    await loadHistory();
+  }
+
+  async function loadHistory() {
+    const open = S.history;
+    if (!open) return;
+    const r = await api("GET", historyPath(open.id));
+    if (S.history !== open) return;
+    if (!r.ok) { toast(errorOf(r)); closeHistory(); return; }
+    open.rows = r.data || [];
+    renderHistory();
+  }
+
+  const whoText = (kind, name) => {
+    const k = String(kind).toLowerCase();
+    return `${k === "owner" ? "you" : k} · ${name}`;
+  };
+
+  function renderHistory() {
+    const open = S.history, rec = open && S.widgets.get(open.id);
+    if (!rec || !open.rows) { closeHistory(); return; }
+    const kids = [
+      h("p", { class: "muted", text: "Restoring writes an old version back as a new revision by you. The version it replaces stays in this list, "
+        + "and only the most recent versions are kept." }),
+      h("div", { class: "hist-row hist-current" },
+        h("div", { class: "hist-meta" },
+          h("b", { text: `Current · revision ${rec.w.rev}` }),
+          h("span", { class: "muted", text: fmtSize(rec.w.contentBytes) }),
+          h("span", { class: "tag", text: whoText(rec.w.authorKind, rec.w.authorName) }))),
+    ];
+    if (!open.rows.length) kids.push(h("p", { class: "muted", text: "No earlier versions are kept for this widget yet." }));
+    for (const row of open.rows) kids.push(historyRow(rec, row));
+    $("#historyBody").replaceChildren(...kids);
+  }
+
+  function historyRow(rec, row) {
+    const when = row.whenUtc && !row.whenUtc.startsWith("0001") ? new Date(row.whenUtc).toLocaleString() : "unknown time";
+    const preview = h("pre", { class: "hist-preview", hidden: true });
+    const actions = h("div", { class: "agent-actions" });
+    if (rec.w.kind !== "image") {
+      const show = h("button", { class: "btn", type: "button", text: "Preview" });
+      show.addEventListener("click", () => togglePreview(row, preview, show));
+      actions.append(show);
+    }
+    actions.append(h("button", { class: "btn primary", type: "button", text: "Restore", onclick: () => restoreRevision(rec, row) }));
+    return h("div", { class: "hist-row", "data-rev": row.rev },
+      h("div", { class: "hist-meta" },
+        h("b", { text: `Revision ${row.rev}` }),
+        h("span", { class: "muted", text: `${fmtSize(row.bytes)} · ${when}` }),
+        h("span", { class: "tag", "data-kind": String(row.authorKind).toLowerCase(), text: whoText(row.authorKind, row.authorName) })),
+      actions, preview);
+  }
+
+  async function togglePreview(row, pre, button) {
+    if (!pre.hidden) { pre.hidden = true; button.textContent = "Preview"; return; }
+    const id = S.history && S.history.id;
+    let text;
+    try {
+      const res = await fetch(historyPath(id, `/${row.rev}/content`), { credentials: "same-origin" });
+      if (!res.ok) throw new Error(String(res.status));
+      text = await res.text();
+    } catch {
+      toast("This version has no text preview.");
+      return;
+    }
+    pre.textContent = text.length > 4000 ? text.slice(0, 4000) + "\n…" : text;
+    pre.hidden = false;
+    button.textContent = "Hide";
+  }
+
+  async function restoreRevision(rec, row) {
+    const yes = await ask({
+      title: `Restore revision ${row.rev}?`,
+      text: `It is written back as a new revision by you. The current content (revision ${rec.w.rev}) stays in history.`,
+      confirm: "Restore",
+    });
+    if (!yes) return;
+    const r = await api("POST", historyPath(rec.w.id, `/${row.rev}/restore`));
+    if (!r.ok) { toast(errorOf(r)); return; }
+    toast(`Restored revision ${row.rev}.`);
+    if (r.data && r.data.widget && S.widgets.has(rec.w.id)) upsert(r.data.widget, true);
+    await loadHistory();
+  }
+
   // ---------- boot ----------
 
   async function boot() {
@@ -955,9 +1068,11 @@
     $("#drawerClose").onclick = closeDrawer;
     $("#shareBtn").onclick = () => ($("#sharePanel").hidden ? openShare() : closeShare());
     $("#shareClose").onclick = closeShare;
+    $("#historyClose").onclick = closeHistory;
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape" || $("#dlg").open) return;
-      if (!$("#drawer").hidden) closeDrawer();
+      if (!$("#historyPanel").hidden) closeHistory();
+      else if (!$("#drawer").hidden) closeDrawer();
       else if (!$("#sharePanel").hidden) closeShare();
     });
     window.addEventListener("pagehide", closeStream);

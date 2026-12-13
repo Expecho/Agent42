@@ -313,3 +313,54 @@ test("a share link shows the canvas read-only in a fresh browser; html appears o
     await pub.close();
   }
 });
+
+// Widget history (ADR 0166 amendment, plan 3 item C): an agent updates a widget twice, the owner opens History in the page,
+// restores the first revision, and the widget shows the old content, now written by the owner (a new revision, not a rewind).
+test("history: restoring an earlier revision brings its content back as a new owner write", async ({ page, request }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-history-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `History ${stamp}` });
+  const added = await call("canvas_add_widget", { canvasId, kind: "text", title: "Note", content: "first version" });
+  const widgetId = added.widgetId;
+  await call("canvas_update_widget", { canvasId, widgetId, content: "second version" });
+  await call("canvas_update_widget", { canvasId, widgetId, content: "third version" });
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  const widget = page.locator('.widget[data-kind="text"]');
+  await expect(widget).toContainText("third version");
+  await expect(widget.locator(".w-badge")).toContainText(`e2e-history-${stamp}`);
+
+  // The panel lists the two earlier revisions, newest first, with their author.
+  await widget.locator(".w-hist").click();
+  await expect(page.locator("#historyPanel")).toBeVisible();
+  const rows = page.locator("#historyBody .hist-row[data-rev]");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Revision 2");
+  await expect(rows.last()).toContainText("Revision 1");
+  await expect(rows.last()).toContainText(`agent · e2e-history-${stamp}`);
+
+  // A preview shows the old text.
+  await rows.last().getByRole("button", { name: "Preview" }).click();
+  await expect(rows.last().locator(".hist-preview")).toHaveText("first version");
+
+  // Restore revision 1 through the page's own dialog (no browser dialogs).
+  await rows.last().getByRole("button", { name: "Restore" }).click();
+  await expect(page.locator("#dlg")).toBeVisible();
+  await page.locator("#dlgOk").click();
+
+  await expect(widget).toContainText("first version");
+  await expect(widget.locator(".w-badge")).toContainText("you");
+  await expect(widget.locator(".w-badge")).toHaveAttribute("data-kind", "owner");
+  // The version it replaced is in the list now: three earlier revisions, the newest being "third version".
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText("Revision 3");
+
+  // It survives a reload: the server holds the restored content as the current revision.
+  await page.reload();
+  await expect(page.locator('.widget[data-kind="text"]')).toContainText("first version");
+  await expect(page.locator('.widget[data-kind="text"] .w-badge')).toHaveAttribute("data-kind", "owner");
+});
