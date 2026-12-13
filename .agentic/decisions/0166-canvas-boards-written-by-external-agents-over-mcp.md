@@ -485,3 +485,26 @@ These supersede the revoke and keep-alive wording above where they differ; the e
   3600, `CanvasAppendBudget`, in-process, a default and unmeasured), and **not** toward the 600/h write budget, which a log appended once a second would burn
   in ten minutes. Owner appends are exempt from both. Authorization is the update rule: an agent appends only to a log it authored (D9), a chat only to a
   log it pushed (the adapter's own-widgets check), the owner to any. A widget of another kind is refused.
+
+## Amendment: code widget kind (canvas widgets plan 5)
+
+- **What.** A twelfth kind, `code` (wire name `code`, default size 6x6): a source snippet with syntax highlighting, or a unified diff. Content is JSON
+  `{"language","code","filename"}`. `language` and `code` are required; `language` passes `ArtifactLimits.IsValidLanguage` (a shape check, not an
+  allowlist) and must not be `mermaid` or `chart`; `code` is at most 2000 lines (counted after normalising line endings, a trailing newline adds none)
+  inside the global 64 KB; `filename` is an optional caption of at most 200 characters. Over a cap is refused, never truncated. `language: "diff"` is a
+  unified diff and `"text"` is no highlighting.
+- **The trap, closed twice.** `Agent42Rich.enhance` turns `pre > code.language-mermaid` into a diagram and `language-chart` into a Chart.js chart, so a
+  "code" widget could draw one from agent text past those kinds' limits. The validator refuses the two languages, and both renderers never pass them (or any
+  name `hljs.getLanguage` does not know, so no `highlightAuto` on agent text) to `enhance`: they render `language-plaintext` instead.
+- **Highlighting adds no `innerHTML` site.** The renderers build a `pre > code.language-X` with `textContent` and let `richtext.js` highlight it; the
+  `innerHTML` that holds highlight.js's escaped output lives in `richtext.js`, outside the single-`innerHTML` pins of `canvas.js` and
+  `canvas-viewer.js`. The owner page (`src/Agent42.Backend/wwwroot/canvas/index.html`) now loads same-origin `highlight.min.js` and the two theme stylesheets (the share viewer already
+  did); there is no new third-party origin and no new egress.
+- **Diffs** are classified by our own renderer, one element per line via `textContent`. File headers (`diff `, `---`, `+++`, `index `) count only before the
+  first `@@`, so a removed line whose text starts with `--` stays a removed line.
+- **P1 reconciled.** The chat-allowlist rule (P1 above) kept "code" out of a chat's reach because a chat that read untrusted content must not put
+  something executable in front of the owner. It meant executable content, which is the `html` kind. A `code` widget is inert text that is never run, so it
+  is chat-pushable (appended to `AllowedKinds` after `log`) and shown on a public share link with the switch off (an explicit arm in `AgentApi.IsShown` and a
+  row in `Every_Kind_Has_An_Explicit_Share_Decision`).
+- **Also in this change.** The merged checklist renderer and its CSS were present twice in `canvas.js`, `canvas-viewer.js` and both canvas CSS files
+  (identical copies, the later one winning); the duplicates are removed.

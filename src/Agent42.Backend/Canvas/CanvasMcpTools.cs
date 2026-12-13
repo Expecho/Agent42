@@ -78,7 +78,7 @@ public sealed class CanvasMcpTools
     public static async Task<CallToolResult> AddWidgetAsync(
         IHttpContextAccessor http,
         [Description("The canvas to add the widget to.")] string canvasId,
-        [Description("markdown, text, status, url, table, chart, diagram, metric, checklist, log, image or html.")] string kind,
+        [Description("markdown, text, status, url, table, chart, diagram, metric, checklist, log, code, image or html.")] string kind,
         [Description("The widget title, at most 100 characters.")] string title,
         [Description("The widget content: a string whose shape depends on kind (see the tool description). Omit for an uploaded image (give imageBase64 instead).")] string? content = null,
         [Description("An image widget only: the image file as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content, never both.")] string? imageBase64 = null,

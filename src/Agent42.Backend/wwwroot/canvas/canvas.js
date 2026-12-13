@@ -740,33 +740,21 @@
         list));
     },
 
-    // checklist: items with a state (ADR 0166 amendment). Text via textContent; the state maps to a class through a fixed allowlist
-    // (unknown renders as todo); the bar width comes from a number the renderer re-checks (a restored or old row is a second path).
-    checklist(body, text) {
+    // code: a source snippet or a unified diff (ADR 0166 amendment). Highlighting rides the shared renderer (a pre > code.language-X it
+    // highlights), but only for a name hljs knows and never mermaid or chart (those would become a diagram or a chart from agent text):
+    // anything else is language-plaintext. A diff is classified here, line by line, and every line is built with textContent.
+    code(body, text) {
       const c = parseJson(text);
-      if (!c || typeof c !== "object" || Array.isArray(c) || !Array.isArray(c.items)) throw new Error("a checklist is a JSON object with items");
-      const GLYPH = { todo: "\u25CB", doing: "\u25D0", done: "\u2713", failed: "\u2715" };
-      const items = c.items.filter(i => i && typeof i === "object");
-      const stateOf = i => (typeof i.state === "string" && Object.hasOwn(GLYPH, i.state)) ? i.state : "todo";
-      const done = items.filter(i => stateOf(i) === "done").length;
-      const explicit = typeof c.progress === "number" && Number.isFinite(c.progress) && c.progress >= 0 && c.progress <= 1;
-      const frac = explicit ? c.progress : items.length ? done / items.length : 0;
-      const label = explicit ? Math.round(c.progress * 100) + "%" : done + "/" + items.length;
-      const fill = h("div", { class: "cl-fill" });
-      fill.style.width = (frac * 100).toFixed(1) + "%";
-      const bar = h("div", { class: "cl-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)) }, fill);
-      const list = h("ul", { class: "cl-list" }, ...items.map(i => {
-        const st = stateOf(i);
-        return h("li", { class: "cl-item cl-" + st },
-          h("span", { class: "cl-glyph", role: "img", "aria-label": st, text: GLYPH[st] }),
-          h("span", { class: "cl-body" },
-            h("span", { class: "cl-text", text: String(i.text ?? "") }),
-            i.note ? h("span", { class: "cl-note", text: String(i.note) }) : null));
-      }));
-      body.append(h("div", { class: "checklist" },
-        c.title ? h("div", { class: "cl-title", text: String(c.title) }) : null,
-        h("div", { class: "cl-progress" }, bar, h("span", { class: "cl-count", text: label })),
-        list));
+      if (!c || typeof c !== "object" || Array.isArray(c) || typeof c.code !== "string") throw new Error("code is a JSON object with a language and code");
+      const lang = typeof c.language === "string" ? c.language : "text";
+      const wrap = h("div", { class: "codew" }, c.filename ? h("div", { class: "cd-file", text: String(c.filename) }) : null);
+      body.append(wrap);
+      if (lang === "diff") {
+        wrap.append(diffView(c.code));
+      } else {
+        const known = /^[a-z0-9+#-]{1,20}$/.test(lang) && lang !== "mermaid" && lang !== "chart" && typeof hljs !== "undefined" && hljs.getLanguage(lang);
+        codeBlock(wrap, known ? lang : "plaintext", c.code);
+      }
     },
 
     // log: one entry per line (ADR 0166 amendment). Each line is its own element via textContent, never innerHTML. The widget body is the
@@ -839,6 +827,22 @@
     `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}/${tail}?rev=${encodeURIComponent(rec.w.rev)}`;
 
   function renderUnknown(body) { note(body, "This widget kind is not supported by this page."); }
+
+  // A unified diff: the file headers are recognised only BEFORE the first @@, so a removed line whose text starts with "--" (a SQL or Lua
+  // comment, "---...") stays a removed line once a hunk has begun.
+  function diffView(source) {
+    const lines = source.replace(/\r\n?/g, "\n").split("\n");
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    let inHunk = false;
+    return h("div", { class: "diff", role: "group", "aria-label": "diff" }, ...lines.map(line => {
+      let cls = "df-ctx";
+      if (line.startsWith("@@")) { inHunk = true; cls = "df-hunk"; }
+      else if (!inHunk) cls = "df-meta";
+      else if (line.startsWith("+")) cls = "df-add";
+      else if (line.startsWith("-")) cls = "df-del";
+      return h("div", { class: "df-line " + cls, text: line });
+    }));
+  }
 
   function codeBlock(body, lang, text) {
     const code = h("code", { class: "language-" + lang, text });

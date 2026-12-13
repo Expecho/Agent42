@@ -170,7 +170,7 @@ public static partial class AgentApi
         {
             CanvasWidgetKind.Markdown or CanvasWidgetKind.Text or CanvasWidgetKind.Status or CanvasWidgetKind.Url
                 or CanvasWidgetKind.Table or CanvasWidgetKind.Chart or CanvasWidgetKind.Diagram or CanvasWidgetKind.Metric
-                or CanvasWidgetKind.Checklist or CanvasWidgetKind.Log => true,
+                or CanvasWidgetKind.Checklist or CanvasWidgetKind.Log or CanvasWidgetKind.Code => true,
             CanvasWidgetKind.Html => includeHtmlAndImages && allowHtml,
             CanvasWidgetKind.Image => includeHtmlAndImages,
             _ => false,
