@@ -139,6 +139,10 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             // what canvas_push asked for. The grain resolves it optionally; this host registers it so the tools can be driven.
             services.AddSingleton<FakeCanvasWriter>();
             services.AddSingleton<ICanvasWriter>(sp => sp.GetRequiredService<FakeCanvasWriter>());
+            // The canvas idle-sweep port (ADR 0166 amendment, retention): records what a reminder tick asked for. The index grain resolves it
+            // optionally; the real implementation lives in the Backend over CanvasService and is tested there.
+            services.AddSingleton<RecordingCanvasSweeper>();
+            services.AddSingleton<ICanvasSweeper>(sp => sp.GetRequiredService<RecordingCanvasSweeper>());
             // Long-term memory (ADR 0056): the recording stand-in, registered as its concrete type too so a
             // test can read which bank recalled and retained. Every AgentGrain host must register a
             // HindsightIntegration or activation fails; a null Client means no provider is attached at all.

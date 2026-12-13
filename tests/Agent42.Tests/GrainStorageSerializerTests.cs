@@ -406,6 +406,29 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.NotNull(legacy.Canvases);
     }
 
+    // ADR 0166 amendment (retention): the trailing RetentionDays and LastWriteUtc round-trip on the Cosmos JSON path, and state stored
+    // before them reads the safe defaults: retention OFF (0) and an UNKNOWN last write (default), which the sweep leaves alone.
+    [Fact]
+    public void CanvasRetention_Fields_RoundTrip_AndLegacyStateReadsOffAndUnknown()
+    {
+        var wrote = new DateTimeOffset(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
+        var index = Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState
+        {
+            Canvases = [new CanvasIndexEntry { Id = "c1", Title = "One", RetentionDays = 90 }, new CanvasIndexEntry { Id = "c2", Title = "Two" }],
+        }));
+        Assert.Equal([90, 0], index.Canvases.Select(c => c.RetentionDays));
+
+        var canvas = Serializer().Deserialize<CanvasState>(Serializer().Serialize(new CanvasState { Title = "One", Rev = 3, LastWriteUtc = wrote }));
+        Assert.Equal(wrote, canvas.LastWriteUtc);
+
+        var legacyIndex = Serializer().Deserialize<CanvasIndexState>(new BinaryData("""{"$type":"Agent42.Agents.CanvasIndexState","Canvases":{"$type":"System.Collections.Generic.List`1[[Agent42.Agents.CanvasIndexEntry, Agent42.Agents]], System.Private.CoreLib","$values":[{"$type":"Agent42.Agents.CanvasIndexEntry","Id":"c1","Title":"Old"}]}}"""));
+        Assert.Equal(0, Assert.Single(legacyIndex.Canvases).RetentionDays);
+
+        var legacyCanvas = Serializer().Deserialize<CanvasState>(new BinaryData("""{"$type":"Agent42.Agents.CanvasState","Title":"Old","Created":"2026-12-01T00:00:00+00:00","Rev":2}"""));
+        Assert.Equal(default, legacyCanvas.LastWriteUtc);
+        Assert.Equal("Old", legacyCanvas.Title);
+    }
+
     // AC3: no default-true bool, so the two flags survive Cosmos omitting defaults: false stays false, true stays true.
     [Fact]
     public void CanvasAgentRegistry_RoundTrips_AccessFlagsAndIds()

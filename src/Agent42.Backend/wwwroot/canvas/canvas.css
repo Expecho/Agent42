@@ -48,6 +48,8 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 #canvasSelect { min-width: 160px; max-width: 280px; }
 .usage { font: 500 11px/1 var(--mono, "IBM Plex Mono", monospace); color: var(--faint); white-space: nowrap; }
 .usage.warn { color: var(--bad); }
+.retention { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.retention-note { font-size: 12px; color: var(--bad); }
 .conn { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
 .conn.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 .conn.off { background: var(--bad); }

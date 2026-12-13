@@ -159,3 +159,5 @@ The user instructed "build plan 3 anyway" on 2026-12-13 although no production m
 ### S2 (A, quotas) progress
 
 Built on `feature/canvas-quotas`. Design and defaults are in the ADR 0166 amendment "quotas (plan 3, item A)". Divergences from C2: none in substance; the canvas-count cap already existed (`MaxCanvasesPerUser`), so only the byte counter and the per-user write budget are new. The byte cap is an optional `CanvasService` constructor argument so tests can use a small cap.
+
+**S3 (item B, retention), 2026-12-13:** built per C3. Preset (off/30/90/365 days) on the index row, `LastWriteUtc` on the canvas (legacy canvases with no timestamp are never idle), per-user `__canvassweep` reminder on the index grain that only starts `ICanvasSweeper` (a tick awaiting the sweep would wait on its own mailbox), the sweep re-decides under the per-canvas lock and deletes through `DeleteCoreAsync`. Optional constructor parameter for the port (an `IServiceProvider` parameter fails the silo's required-services check). Thresholds unmeasured.

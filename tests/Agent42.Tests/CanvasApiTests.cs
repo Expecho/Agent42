@@ -88,6 +88,28 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, $"/api/canvases/{id}", User)).StatusCode);
     }
 
+    // ADR 0166 amendment (retention): off by default, a preset sticks and shows in the list, a non-preset is a 400, 0 turns it off.
+    [Fact]
+    public async Task Retention_IsOffByDefault_AcceptsAPreset_AndRefusesAnythingElse()
+    {
+        const string User = "canvas-api-retention";
+        var id = await NewCanvas(User);
+        var Days = async () => (await Json<List<CanvasSummaryResponse>>(await Send(HttpMethod.Get, "/api/canvases", User))).Single(c => c.Id == id).RetentionDays;
+        Assert.Equal(0, await Days());
+
+        var set = await Send(HttpMethod.Put, $"/api/canvases/{id}/retention", User, new { days = 90 });
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        Assert.Equal(90, (await Json<CanvasSummaryResponse>(set)).RetentionDays);
+        Assert.Equal(90, await Days());
+
+        var bad = await Send(HttpMethod.Put, $"/api/canvases/{id}/retention", User, new { days = 45 });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        Assert.Equal(90, await Days());
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"/api/canvases/{id}/retention", User, new { days = 0 })).StatusCode);
+        Assert.Equal(0, await Days());
+    }
+
     [Fact]
     public async Task Create_WithoutTitle_Is400()
     {
@@ -109,6 +131,7 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
             (HttpMethod.Get, $"/api/canvases/{id}", null),
             (HttpMethod.Patch, $"/api/canvases/{id}", new { title = "x" }),
             (HttpMethod.Delete, $"/api/canvases/{id}", null),
+            (HttpMethod.Put, $"/api/canvases/{id}/retention", new { days = 30 }),
             (HttpMethod.Get, $"/api/canvases/{id}/events", null),
             (HttpMethod.Get, $"/api/canvases/{id}/widgets/{widget}/content", null),
             (HttpMethod.Put, $"/api/canvases/{id}/widgets/{widget}/content", new { content = "x" }),

@@ -123,6 +123,35 @@ test("the Agents drawer shows a new key once", async ({ page }) => {
   await expect(page.locator(".agent", { hasText: "drawer-agent" })).toHaveCount(0);
 });
 
+// Idle retention (ADR 0166 amendment): OFF by default; choosing a preset shows the deletion warning and survives a reload; back to
+// "never" clears it. The page uses a native select and a note, never window.alert/confirm/prompt.
+test("retention is off by default; a preset shows the warning and persists", async ({ page }) => {
+  page.on("dialog", (d) => { throw new Error("native dialog: " + d.message()); });
+  await page.goto("/canvas/");
+  await page.getByRole("button", { name: "+ New" }).first().click();
+  await page.locator("#dlgInput").fill("retention board");
+  await page.locator("#dlgOk").click();
+
+  const select = page.locator("#retentionSelect");
+  await expect(select).toBeEnabled();
+  await expect(select).toHaveValue("0");
+  await expect(page.locator("#retentionNote")).toBeHidden();
+
+  await select.selectOption("90");
+  await expect(page.locator("#retentionNote")).toContainText("deleted after 90 days");
+  await expect(page.locator("#retentionNote")).toContainText("all of its widgets");
+
+  await page.reload();
+  await expect(page.locator("#retentionSelect")).toHaveValue("90");
+
+  await page.locator("#retentionSelect").selectOption("0");
+  await expect(page.locator("#retentionNote")).toBeHidden();
+
+  // Clean up through the page's own confirmation dialog.
+  await page.locator("#deleteBtn").click();
+  await page.locator("#dlgOk").click();
+});
+
 // The link a chat writes: /canvas/?c={canvas}&w={widget} (plan canvas-chat-push). The old ?canvas= link keeps working.
 test("a chat link focuses and highlights its widget; a missing widget is a notice; ?canvas= still opens", async ({ page, request }) => {
   const stamp = Date.now();
