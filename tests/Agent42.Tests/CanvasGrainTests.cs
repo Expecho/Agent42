@@ -26,6 +26,25 @@ public sealed class CanvasGrainTests(SharedClusterFixture fixture) : SharedClust
     }
 
     [Fact]
+    public async Task AMetricWidget_RoundTripsThroughTheGrain_AndAnUnparseableKindStillReads()
+    {
+        var grain = Canvas("cg-metric", "c1");
+        await grain.CreateAsync("Board");
+        var metric = Widget("w1");
+        metric.Kind = "metric";
+        var odd = Widget("w2");
+        odd.Kind = "hologram";
+        await grain.AddWidgetAsync(metric);
+        await grain.AddWidgetAsync(odd);
+
+        var snapshot = await grain.GetAsync();
+
+        Assert.Equal(["metric", "hologram"], snapshot.Widgets.Select(w => w.Kind));
+        Assert.True(CanvasWidgetKinds.TryParse(snapshot.Widgets[0].Kind, out var kind) && kind == CanvasWidgetKind.Metric);
+        Assert.False(CanvasWidgetKinds.TryParse(snapshot.Widgets[1].Kind, out _));
+    }
+
+    [Fact]
     public async Task Unknown_IsNotExists_AndEveryWriteRefusesNotFound()
     {
         var grain = Canvas("cg-none", "c1");

@@ -19,6 +19,10 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Image, "{\"url\":\"https://example.com/p.png\"}" },
         { CanvasWidgetKind.Image, "{\"blobId\":\"abc12345-def\"}" },
         { CanvasWidgetKind.Html, "<h1>Hi</h1><script>1+1</script>" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"Tests\",\"value\":3}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"Tests failing\",\"value\":3,\"unit\":\"tests\",\"delta\":-2,\"good\":\"down\",\"trend\":[9,7,5,3]}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"Size\",\"value\":\"1.2 GB\",\"delta\":\"+5%\",\"trend\":[]}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":\"n/a\",\"extra\":{\"any\":[1]}}" },
     };
 
     public static TheoryData<CanvasWidgetKind, string> InvalidContent => new()
@@ -55,6 +59,22 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Image, "{}" },
         { CanvasWidgetKind.Image, "{\"blobId\":\"../etc/passwd\"}" },
         { CanvasWidgetKind.Image, "https://example.com/p.png" },
+        { CanvasWidgetKind.Metric, "[]" },
+        { CanvasWidgetKind.Metric, "{\"value\":3}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\"}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":null}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":true}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"" + new string('a', 101) + "\",\"value\":1}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":\"" + new string('a', 41) + "\"}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"delta\":\"" + new string('a', 41) + "\"}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"unit\":\"" + new string('a', 17) + "\"}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1e999}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":111111111111111111111111111111111}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"good\":\"sideways\"}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":[1,\"2\"]}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":[1e999]}" },
+        { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":5}" },
     };
 
     [Theory]
@@ -234,6 +254,14 @@ public sealed class CanvasWidgetValidatorTests
     {
         Assert.Equal(ok, CanvasWidgetKinds.TryParse(value, out var kind));
         Assert.Equal(expected, kind);
+    }
+
+    [Fact]
+    public void Metric_Trend_At_The_Point_Cap_Is_Accepted()
+    {
+        var trend = string.Join(',', Enumerable.Repeat("1", CanvasLimits.MaxMetricTrendPoints));
+
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Metric, $"{{\"label\":\"x\",\"value\":1,\"trend\":[{trend}]}}").IsValid);
     }
 
     [Fact]

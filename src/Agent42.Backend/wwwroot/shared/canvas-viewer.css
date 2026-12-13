@@ -74,4 +74,15 @@ a { color: var(--accent); }
 .st-warn .dot { background: var(--warn); }
 .st-error .dot { background: var(--bad); }
 .st-info .dot { background: var(--accent); }
+.metric { display: grid; gap: 4px; }
+.mt-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; word-break: break-word; }
+.mt-value { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.mt-num { font-size: 32px; font-weight: 600; line-height: 1.1; word-break: break-word; }
+.mt-unit { color: var(--muted); font-size: 14px; }
+.mt-delta { font-size: 13px; }
+.mt-good { color: var(--ok); }
+.mt-bad { color: var(--bad); }
+.mt-flat { color: var(--muted); }
+.mt-spark { width: 100%; height: 36px; margin-top: 4px; }
+.mt-spark polyline { stroke: var(--accent); stroke-width: 2; }
 .st-detail { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
