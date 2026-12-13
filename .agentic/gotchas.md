@@ -5410,6 +5410,18 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Evidence:** `src/Agent42.Agents/Canvas/CanvasWidgetValidator.Code.cs`, `src/Agent42.Backend/wwwroot/canvas/canvas.js`, `tests/Agent42.Tests/CanvasPageAssetsTests.cs`, `tests/e2e/canvas.spec.mjs`
 - **Verified:** 2026-12-13
 
+### A canvas question's answer is bound to the widget Rev, so a prompt swapped under the owner can never inherit their click (ADR 0168)
+
+- **Claim:** The owner's answer (`POST /api/canvases/{id}/widgets/{widgetId}/answer`) carries the widget `Rev` its card was drawn from, and `CanvasGrain.AnswerAsync` answers a Conflict on any other revision, so an agent that rewrote the prompt (same choice ids) between the read and the click gets a 409 and the page redraws. The expiry is stamped once at creation (`ExpiresUtc`) and an update never moves it; an answered or declined question refuses a content update (`CanvasWriteStatus.Answered`); only the asking agent may reword a question. The answer text is on the record but the widget response never carries it (`GET .../answer`, owner only). Keep a question out of `IsShown` for every switch value, and the new `widget-answered` event is not forwarded by the share stream (default-deny).
+- **Evidence:** `src/Agent42.Agents/Canvas/CanvasGrain.cs`, `src/Agent42.Backend/Canvas/CanvasService.Questions.cs`, `tests/Agent42.Tests/CanvasQuestionTests.cs`, `tests/Agent42.Tests/CanvasShareApiTests.cs`
+- **Verified:** 2026-12-13
+
+### `/canvas/` carries `frame-ancestors 'self'` from a middleware, not from the page (ADR 0168)
+
+- **Claim:** The owner canvas page has a one-click consequential action, so `CanvasPageHeaders.UseCanvasPageHeaders()` sets `Content-Security-Policy: frame-ancestors 'self'` on every `/canvas` response, and it must be installed BEFORE `UseDefaultFiles()` in every host (Program.cs and DevHost; a `<meta>` CSP cannot carry `frame-ancestors`). the share viewer page, the fleet page and the rest must NOT inherit it. `StaticAssetsServerFixture` mirrors the order.
+- **Evidence:** `src/Agent42.Backend/Canvas/CanvasPageHeaders.cs`, `tests/Agent42.Tests/CanvasQuestionTests.cs`, `tests/Agent42.Tests/CanvasPageAssetsTests.cs`
+- **Verified:** 2026-12-13
+
 ### The user's Google Maps key rides in the query string: log the exception type only, and prove it against the REAL client pipeline (ADR 0167)
 
 - **Claim:** `CanvasMapRenderer` appends the user's key as `&key=` to a Static Maps request, so (a) a failure logs the exception type and the HTTP status only, never `ex.Message` or the URI (some `HttpRequestException` paths carry the URI), (b) the named client `google-static-maps` has NO resilience handlers (a retry would bill the key twice) and a bounded 2 MB read, and (c) the leak guard is `CanvasMapKeyLeakTests`, which calls the production registration against a real loopback server with OpenTelemetry's HTTP client instrumentation, a log capture and the response; a fake `HttpMessageHandler` bypasses logging and instrumentation and proves nothing. That probe needs `AlwaysOnSampler`: under the default `ParentBased` sampler a client span under the unsampled TestServer span is dropped and the test would pass with zero spans. The map is never cached (`private, no-store`) because the Google terms on caching were not verified. There is no operator-key fallback and a map is never chat-pushable.

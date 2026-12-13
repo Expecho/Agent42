@@ -769,6 +769,8 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
 
         public Task<CanvasWriteResult> UpdateWidgetAsync(string widgetId, CanvasWidgetUpdate update) => Write(() => inner.UpdateWidgetAsync(widgetId, update));
 
+        public Task<CanvasWriteResult> AnswerAsync(string widgetId, int rev, string answer, bool declined) => Write(() => inner.AnswerAsync(widgetId, rev, answer, declined));
+
         public Task<CanvasWriteResult> MoveWidgetAsync(string widgetId, CanvasPlacement placement) => Write(() => inner.MoveWidgetAsync(widgetId, placement));
 
         public Task<CanvasWriteResult> RemoveWidgetAsync(string widgetId) => Write(() => inner.RemoveWidgetAsync(widgetId));

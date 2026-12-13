@@ -8,6 +8,9 @@ public static class CanvasEventTypes
     public const string WidgetAdded = "widget-added";
     public const string WidgetUpdated = "widget-updated";
     public const string WidgetMoved = "widget-moved";
+
+    /// <summary>The owner answered or declined a question (ADR 0168). Never forwarded to a share viewer (default-deny).</summary>
+    public const string WidgetAnswered = "widget-answered";
     public const string WidgetRemoved = "widget-removed";
     public const string CanvasRenamed = "canvas-renamed";
     public const string CanvasDeleted = "canvas-deleted";

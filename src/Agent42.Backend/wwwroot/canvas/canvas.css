@@ -92,6 +92,18 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 /* per-kind bodies: agent text, always set as text */
 .w-text { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }
 .w-link { word-break: break-all; }
+/* question (ADR 0168): an outside agent asks the owner; the banner names the asker, the card is the owner's only input surface. */
+.question { display: grid; gap: 8px; align-content: start; }
+.q-from { margin: 0; font-size: 12px; color: var(--accent); border-left: 3px solid var(--amber-deep); padding-left: 8px; }
+.q-prompt { margin: 0; font-size: 15px; font-weight: 600; word-break: break-word; white-space: pre-wrap; }
+.q-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.q-form { display: grid; gap: 8px; }
+.q-field { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.q-field input[type="text"], .q-field input[type="number"], .q-field select { font: inherit; font-size: 13px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 5px 8px; min-height: 32px; }
+.q-field.q-check { display: flex; align-items: center; gap: 6px; }
+.q-meta { margin: 0; font-size: 12px; color: var(--muted); }
+.q-result { margin: 0; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--panel-2); font-size: 13px; word-break: break-word; white-space: pre-wrap; }
+.q-result.q-answered { border-color: color-mix(in srgb, var(--ok) 50%, var(--line)); }
 .w-map { display: grid; gap: 8px; justify-items: center; height: 100%; }
 .w-map .w-img { width: 100%; }
 .w-img { display: block; max-width: 100%; max-height: 100%; margin: 0 auto; object-fit: contain; }

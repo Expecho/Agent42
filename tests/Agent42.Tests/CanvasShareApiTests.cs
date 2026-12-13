@@ -432,6 +432,8 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         [CanvasWidgetKind.Log] = (true, true, true),
         // A map is third-party content drawn on the key of the owner: the same switch as an image (ADR 0167).
         [CanvasWidgetKind.Map] = (false, true, true),
+        // A question is for the owner only: hidden on every setting (ADR 0168).
+        [CanvasWidgetKind.Question] = (false, false, false),
     };
 
     [Fact]

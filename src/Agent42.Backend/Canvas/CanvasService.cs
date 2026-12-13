@@ -391,6 +391,15 @@ public sealed partial class CanvasService(
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Conflict, "The widget changed since you read it. Read it again and retry.");
             case CanvasWriteStatus.Invalid:
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, GridRefusal);
+            case CanvasWriteStatus.Answered:
+                return CanvasResult<CanvasChange>.Fail(
+                    CanvasOutcome.Conflict, "This question already has a final answer (or was declined) and cannot change. Ask a new question instead.");
+            case CanvasWriteStatus.Expired:
+                return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Conflict, "This question has expired and cannot be answered.");
+            case CanvasWriteStatus.QuestionLimit:
+                CanvasMetrics.CapReached(CanvasMetrics.Caps.Questions);
+                return CanvasResult<CanvasChange>.Fail(
+                    CanvasOutcome.LimitReached, $"The canvas holds the maximum of {CanvasLimits.MaxOpenQuestionsPerCanvas} open questions. Wait for answers or remove one first.");
             default:
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.NotFound, CanvasMessages.WidgetNotFound);
         }

@@ -30,6 +30,10 @@ public interface ICanvasGrain : IGrainWithStringKey
     [Alias("UpdateWidgetAsync")]
     Task<CanvasWriteResult> UpdateWidgetAsync(string widgetId, CanvasWidgetUpdate update);
 
+    /// <summary>The owner answers or declines a question widget (ADR 0168): first answer wins, bound to the widget revision the owner saw.</summary>
+    [Alias("AnswerAsync")]
+    Task<CanvasWriteResult> AnswerAsync(string widgetId, int rev, string answer, bool declined);
+
     /// <summary>Moves, resizes and/or restacks a widget (<see cref="CanvasWriteStatus.Invalid"/> when outside the grid).</summary>
     [Alias("MoveWidgetAsync")]
     Task<CanvasWriteResult> MoveWidgetAsync(string widgetId, CanvasPlacement placement);

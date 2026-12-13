@@ -340,6 +340,84 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         }
     }
 
+    // ---- the question widget (ADR 0168): the owner answers, nobody else ----
+
+    private const string QuestionContent = "{\"prompt\":\"Deploy?\",\"type\":\"choice\",\"choices\":[{\"id\":\"yes\",\"label\":\"Yes\"},{\"id\":\"no\",\"label\":\"No\"}]}";
+
+    private async Task<(string Canvas, string Widget)> AskAsync(string user)
+    {
+        var canvas = await NewCanvas(user);
+        var agent = await NewAgent(user, "Scout");
+        var added = await Fixture.Canvases.AddWidgetAsync(user, new CanvasAuthor(agent.Agent.Id, "Scout", CanvasAuthorKind.Agent), canvas, "question", "Deploy?", QuestionContent);
+        Assert.True(added.Ok, added.Message);
+        return (canvas, added.Data!.Widget!.Id);
+    }
+
+    [Fact]
+    public async Task AnswerRoute_TheOwnerAnswers_FirstWins_AndTheSnapshotNeverCarriesTheAnswerText()
+    {
+        const string User = "canvas-api-answer";
+        var (canvas, widget) = await AskAsync(User);
+        var route = $"/api/canvases/{canvas}/widgets/{widget}/answer";
+
+        var stale = await Send(HttpMethod.Post, route, User, new { rev = 7, answer = "yes" });
+        var invalid = await Send(HttpMethod.Post, route, User, new { rev = 1, answer = "maybe" });
+        var ok = await Send(HttpMethod.Post, route, User, new { rev = 1, answer = "yes" });
+        var again = await Send(HttpMethod.Post, route, User, new { rev = 1, answer = "yes" });
+        var different = await Send(HttpMethod.Post, route, User, new { rev = 1, answer = "no" });
+
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.Equal("answered", (await Json<CanvasChangeResponse>(ok)).Widget!.QuestionState);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, different.StatusCode);
+
+        var read = await Json<CanvasAnswerResponse>(await Send(HttpMethod.Get, route, User));
+        Assert.Equal(("answered", "yes", 1), (read.State, read.Answer!.Value.GetProperty("choice").GetString(), read.AnsweredRev));
+        var snapshot = await Send(HttpMethod.Get, $"/api/canvases/{canvas}", User);
+        var text = await snapshot.Content.ReadAsStringAsync();
+        Assert.Contains("\"questionState\":\"answered\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("choice", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnswerRoute_Decline_IsFinal()
+    {
+        const string User = "canvas-api-decline";
+        var (canvas, widget) = await AskAsync(User);
+        var route = $"/api/canvases/{canvas}/widgets/{widget}/answer";
+
+        var declined = await Send(HttpMethod.Post, route, User, new { rev = 1, declined = true });
+        var late = await Send(HttpMethod.Post, route, User, new { rev = 1, answer = "yes" });
+
+        Assert.Equal("declined", (await Json<CanvasChangeResponse>(declined)).Widget!.QuestionState);
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+    }
+
+    [Fact]
+    public async Task AnswerRoute_AnotherUsersCanvas_IsA404_ForTheAnswerAndTheRead()
+    {
+        var (canvas, widget) = await AskAsync("canvas-api-owner-q");
+        var route = $"/api/canvases/{canvas}/widgets/{widget}/answer";
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, route, "canvas-api-intruder-q", new { rev = 1, answer = "yes" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, route, "canvas-api-intruder-q")).StatusCode);
+        Assert.Equal("open", (await Json<CanvasAnswerResponse>(await Send(HttpMethod.Get, route, "canvas-api-owner-q"))).State);
+    }
+
+    [Fact]
+    public async Task AnswerRoute_OnAWidgetThatIsNotAQuestion_IsA404()
+    {
+        const string User = "canvas-api-answer-text";
+        var canvas = await NewCanvas(User);
+        var widget = await AddWidget(User, canvas);
+
+        var response = await Send(HttpMethod.Post, $"/api/canvases/{canvas}/widgets/{widget}/answer", User, new { rev = 1, answer = "yes" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     // Reads one SSE frame (skipping keep-alive comments) as (event name, data line).
     private static async Task<(string Name, string Data)> ReadEventAsync(StreamReader reader, CancellationToken ct)
     {

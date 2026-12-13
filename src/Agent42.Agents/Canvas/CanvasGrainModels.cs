@@ -70,6 +70,30 @@ public sealed class CanvasWidgetRecord
     [Id(15)]
     public List<CanvasRevisionRecord> Revisions { get; set; } = [];
 
+    /// <summary>
+    /// The owner's answer to a <c>question</c> widget, in canonical JSON (<see cref="CanvasQuestionSpec.TryCanonicalAnswer"/>); empty when
+    /// unanswered. Metadata of the grain, not content (ADR 0168). Trailing fields <c>16..20</c> all default to "nothing": no bool, no
+    /// collection, so a document stored before them reads as an open, unexpiring non-question.
+    /// </summary>
+    [Id(16)]
+    public string Answer { get; set; } = "";
+
+    /// <summary>When the question was answered or declined; default means never.</summary>
+    [Id(17)]
+    public DateTimeOffset AnsweredUtc { get; set; }
+
+    /// <summary>When the question expires, stamped at creation from <c>expiresInMinutes</c> and never moved; default means it does not (not a question).</summary>
+    [Id(18)]
+    public DateTimeOffset ExpiresUtc { get; set; }
+
+    /// <summary>"" while open (or expired, which is derived from <see cref="ExpiresUtc"/>), else <c>answered</c> or <c>declined</c>.</summary>
+    [Id(19)]
+    public string QuestionState { get; set; } = "";
+
+    /// <summary>The widget <see cref="Rev"/> the answer was given for (the prompt the owner actually saw); 0 while unanswered.</summary>
+    [Id(20)]
+    public int AnsweredRev { get; set; }
+
     /// <summary>Blob bytes this widget holds: the current content plus every retained revision (a method, so it is not serialised).</summary>
     public long StoredBytes() => ContentBytes + Revisions.Sum(r => (long)r.ContentBytes);
 
@@ -163,6 +187,15 @@ public enum CanvasWriteStatus
 
     /// <summary>A position or size outside the grid.</summary>
     Invalid,
+
+    /// <summary>The question already holds a different answer (or a decline): its content and its answer are final.</summary>
+    Answered,
+
+    /// <summary>The question has expired and cannot be answered or revived.</summary>
+    Expired,
+
+    /// <summary><see cref="CanvasLimits.MaxOpenQuestionsPerCanvas"/> reached.</summary>
+    QuestionLimit,
 }
 
 /// <summary>The outcome of a grain write. Nothing changed unless <see cref="Status"/> is <see cref="CanvasWriteStatus.Ok"/>.</summary>
