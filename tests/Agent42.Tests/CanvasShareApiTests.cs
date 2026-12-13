@@ -427,6 +427,7 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         [CanvasWidgetKind.Image] = (false, true, true),
         [CanvasWidgetKind.Html] = (false, true, false),
         [CanvasWidgetKind.Metric] = (true, true, true),
+        [CanvasWidgetKind.Checklist] = (true, true, true),
     };
 
     [Fact]

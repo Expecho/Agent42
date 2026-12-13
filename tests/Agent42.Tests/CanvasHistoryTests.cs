@@ -200,6 +200,22 @@ public sealed class CanvasHistoryTests(CanvasMcpFixture fixture) : SharedCluster
     }
 
     [Fact]
+    public async Task Restore_OfAChecklist_BringsTheEarlierListBack()
+    {
+        var h = NewHarness();
+        var canvas = await h.NewCanvasAsync();
+        const string first = "{\"items\":[{\"text\":\"Run tests\",\"state\":\"doing\"}]}";
+        const string second = "{\"items\":[{\"text\":\"Run tests\",\"state\":\"done\"}],\"progress\":1}";
+        var widget = await h.AddAsync(canvas, first, kind: "checklist");
+        Assert.True((await h.UpdateAsync(canvas, widget, second)).Ok);
+
+        var restored = await h.Service.RestoreRevisionAsync(h.User, Owner, canvas, widget, 1);
+
+        Assert.True(restored.Ok, restored.Message);
+        Assert.Equal(first, (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, widget)).Data!.Content);
+    }
+
+    [Fact]
     public async Task Restore_RevalidatesTheContent_AndRefusesAnUnknownOrMissingRevision()
     {
         var h = NewHarness();

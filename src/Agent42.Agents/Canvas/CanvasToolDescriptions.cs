@@ -41,7 +41,7 @@ public static class CanvasToolDescriptions
 
     /// <summary>The content limits, shared by the MCP and the chat add tools.</summary>
     public const string LimitsText =
-        "Content over the limit is REFUSED, never truncated (64 KB in general; text 8 KB; diagram 20 KB; metric label 100 characters, value and delta 40, unit 16, trend 60 numbers; table at most 200 rows x 20 columns, " +
+        "Content over the limit is REFUSED, never truncated (64 KB in general; text 8 KB; diagram 20 KB; metric label 100 characters, value and delta 40, unit 16, trend 60 numbers; checklist 50 items, item text and note 200 characters, title 100; table at most 200 rows x 20 columns, " +
         "cells at most 500 characters; chart at most 5000 data points; title at most 100 characters). ";
 
     /// <summary>One content example per kind the chat may push (no image, no html). The MCP add description continues from it.</summary>
@@ -53,7 +53,8 @@ public static class CanvasToolDescriptions
         "table: {\"columns\":[\"Name\",\"Count\"],\"rows\":[[\"apples\",3],[\"pears\",5]]} (every row has one cell per column; cells are strings, numbers, booleans or null). " +
         "chart: {\"type\":\"bar\",\"data\":{\"labels\":[\"Mon\",\"Tue\"],\"datasets\":[{\"label\":\"Visits\",\"data\":[12,19]}]}} (a plain-JSON Chart.js config: no functions, no callbacks). " +
         "diagram: \"flowchart TD\\n  A[Start] --> B[Done]\" (Mermaid source, 20 KB). " +
-        "metric: {\"label\":\"Tests failing\",\"value\":3,\"unit\":\"tests\",\"delta\":-2,\"good\":\"down\",\"trend\":[9,7,5,3]} (one headline number; label and value required, value a number or a string such as \"1.2 GB\"; unit, delta, good (up or down: which direction is good, to colour a numeric delta; default up) and trend (up to 60 numbers, drawn as a sparkline) optional). ";
+        "metric: {\"label\":\"Tests failing\",\"value\":3,\"unit\":\"tests\",\"delta\":-2,\"good\":\"down\",\"trend\":[9,7,5,3]} (one headline number; label and value required, value a number or a string such as \"1.2 GB\"; unit, delta, good (up or down: which direction is good, to colour a numeric delta; default up) and trend (up to 60 numbers, drawn as a sparkline) optional). " +
+        "checklist: {\"title\":\"Release 1.4\",\"items\":[{\"text\":\"Run tests\",\"state\":\"done\",\"note\":\"5361 passed\"},{\"text\":\"Deploy\",\"state\":\"doing\"}],\"progress\":0.5} (items 1 to 50, each with text (required) and state todo, doing, done or failed (required), note optional; title and progress (0 to 1) optional: without progress the page shows done out of total; send the whole list again to update). ";
 
     /// <summary>The chat tool names (the chat's <c>canvas</c> selectable key; <see cref="ListName"/> is shared with the MCP surface).</summary>
     public const string ChatPushName = "canvas_push";
@@ -75,7 +76,7 @@ public static class CanvasToolDescriptions
         "give the user in your reply as a Markdown link. Use it when the user asks you to put, pin or keep something on their canvas. " +
         "Do NOT paste the same content in your reply as well: say what you pushed and give the link. Position is automatic. " +
         LimitsText +
-        "kind is one of markdown, text, status, url, table, chart, diagram, metric (NOT image or html: those are refused here), " +
+        "kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist (NOT image or html: those are refused here), " +
         "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
         KindExamples +
         $"The widget is attributed to this chat. At most {CanvasToolLimits.MaxPushesPerTurn} pushes per turn.";
@@ -91,7 +92,7 @@ public static class CanvasToolDescriptions
         "Add one widget to a canvas and return its widgetId. The author is taken from the API key you call with, never from an argument. " +
         "Position (x, y) and size (w, h, in 12-column grid units) are optional: omit them and the widget is auto-placed without overlap. " +
         LimitsText +
-        "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, metric, image, html, " +
+        "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, image, html, " +
         "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
         KindExamples +
         "image: {\"url\":\"https://example.com/photo.png\"} (an https URL; http and data: are refused). To upload an image instead, leave content out and pass the file as the " +

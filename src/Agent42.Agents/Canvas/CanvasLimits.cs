@@ -84,6 +84,18 @@ public static class CanvasLimits
     /// <summary>Raw text of one metric number, in characters: a 60 KB digit run is not a valid number.</summary>
     public const int MaxMetricNumberChars = 32;
 
+    /// <summary>Checklist items. 50 covers a long task plan; a longer list is a document, not a checklist.</summary>
+    public const int MaxChecklistItems = 50;
+
+    /// <summary>Checklist item text, in characters.</summary>
+    public const int MaxChecklistTextChars = 200;
+
+    /// <summary>Checklist item note, in characters.</summary>
+    public const int MaxChecklistNoteChars = 200;
+
+    /// <summary>Checklist title, in characters.</summary>
+    public const int MaxChecklistTitleChars = 100;
+
     /// <summary>Status detail length, in characters.</summary>
     public const int MaxStatusDetailChars = 500;
 
