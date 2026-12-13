@@ -414,6 +414,37 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         public void Advance(TimeSpan by) => _now += by;
     }
 
+    // The share filter is default-deny (ADR 0166 amendment): adding a CanvasWidgetKind member fails this table until it is classified.
+    private static readonly Dictionary<CanvasWidgetKind, (bool SwitchOff, bool SwitchOn, bool SwitchOnNoHtml)> ShareDecisions = new()
+    {
+        [CanvasWidgetKind.Markdown] = (true, true, true),
+        [CanvasWidgetKind.Text] = (true, true, true),
+        [CanvasWidgetKind.Status] = (true, true, true),
+        [CanvasWidgetKind.Url] = (true, true, true),
+        [CanvasWidgetKind.Table] = (true, true, true),
+        [CanvasWidgetKind.Chart] = (true, true, true),
+        [CanvasWidgetKind.Diagram] = (true, true, true),
+        [CanvasWidgetKind.Image] = (false, true, true),
+        [CanvasWidgetKind.Html] = (false, true, false),
+    };
+
+    [Fact]
+    public void Every_Kind_Has_An_Explicit_Share_Decision()
+    {
+        Assert.Equal(CanvasWidgetKinds.All.Order(), ShareDecisions.Keys.Order());
+        foreach (var kind in CanvasWidgetKinds.All)
+        {
+            var d = ShareDecisions[kind];
+            Assert.True(d.SwitchOff == AgentApi.IsShown(kind, false), $"{kind} switch off");
+            Assert.True(d.SwitchOn == AgentApi.IsShown(kind, true), $"{kind} switch on");
+            Assert.True(d.SwitchOnNoHtml == AgentApi.IsShown(kind, true, allowHtml: false), $"{kind} switch on, allowHtml false");
+        }
+    }
+
+    [Fact]
+    public void An_Unclassified_Kind_Is_Hidden()
+        => Assert.False(AgentApi.IsShown((CanvasWidgetKind)999, true, true));
+
     /// <summary>Counts <see cref="CanvasMetrics.SharePollName"/> while alive (a MeterListener on the app's own meter).</summary>
     private sealed class SharePollCounter : IDisposable
     {

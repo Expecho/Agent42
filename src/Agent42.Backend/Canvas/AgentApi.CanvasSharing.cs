@@ -156,21 +156,24 @@ public static partial class AgentApi
 
     // ---- the public view of a canvas ----
 
-    /// <summary>html and image widgets (and any kind this build does not know) are shown only when the owner ticked the switch.</summary>
+    /// <summary>The name-based entry: an unparseable kind is never shown.</summary>
     private static bool IsShownToViewer(string kindName, bool includeHtmlAndImages, bool allowHtml = true)
-    {
-        if (!CanvasWidgetKinds.TryParse(kindName, out var kind))
-        {
-            return false;
-        }
+        => CanvasWidgetKinds.TryParse(kindName, out var kind) && IsShown(kind, includeHtmlAndImages, allowHtml);
 
-        return kind switch
+    /// <summary>
+    /// Default-deny (ADR 0166 amendment): only the inert kinds named below are shown; html and image only when the owner ticked the
+    /// switch; every other kind, including one added later, is hidden until it gets an arm here. Public only because this repo has no
+    /// <c>InternalsVisibleTo</c>; <c>CanvasShareApiTests</c> pins every enum member to a row.
+    /// </summary>
+    public static bool IsShown(CanvasWidgetKind kind, bool includeHtmlAndImages, bool allowHtml = true)
+        => kind switch
         {
+            CanvasWidgetKind.Markdown or CanvasWidgetKind.Text or CanvasWidgetKind.Status or CanvasWidgetKind.Url
+                or CanvasWidgetKind.Table or CanvasWidgetKind.Chart or CanvasWidgetKind.Diagram => true,
             CanvasWidgetKind.Html => includeHtmlAndImages && allowHtml,
             CanvasWidgetKind.Image => includeHtmlAndImages,
-            _ => true,
+            _ => false,
         };
-    }
 
     private static SharedCanvasResponse ToSharedCanvasResponse(CanvasSnapshot snapshot, bool includeHtmlAndImages, bool live = false)
         => new(

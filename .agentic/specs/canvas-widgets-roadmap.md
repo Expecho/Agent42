@@ -8,7 +8,7 @@ its own branch off an up-to-date `main`, each in a fresh session. The shared kno
 
 | # | Plan | Size | Depends on | Notes |
 |---|------|------|------------|-------|
-| 0 | [`plan-canvas-share-allowlist.md`](plan-canvas-share-allowlist.md) | tiny | nothing | Flips the share-view kind filter to default-deny and adds a guard test. **Recommended first:** today a new kind is visible on a public link unless someone remembers an arm. |
+| 0 | [`plan-canvas-share-allowlist.md`](completed/plan-canvas-share-allowlist.md) (done) | tiny | nothing | Flips the share-view kind filter to default-deny and adds a guard test. **Recommended first:** today a new kind is visible on a public link unless someone remembers an arm. |
 | 1 | [`plan-canvas-metric-widget.md`](plan-canvas-metric-widget.md) | small | nothing | Kind `metric`: number, unit, delta, sparkline. |
 | 2 | [`plan-canvas-checklist-widget.md`](plan-canvas-checklist-widget.md) | small | nothing | Kind `checklist`: todo/doing/done/failed, progress bar. |
 | 3 | [`plan-canvas-log-widget.md`](plan-canvas-log-widget.md) | medium | nothing | Kind `log` **and** an append operation (new MCP tool `canvas_append_widget`, chat `append`, owner API); log keeps no history (and must orphan the superseded blob). Two MRs. Touches the update path. |
