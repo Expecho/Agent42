@@ -32,6 +32,10 @@ From a chat, **html and image widgets are not pushed**: a chat may have read web
 
 Like every tool, **Canvas** follows the tools picker's two halves of "never chosen": if you never saved a tool selection, it is on; if you ever pressed Save, it is off until you tick it. It is not offered in incognito chats, in GitHub Copilot chats or to fleet agents. See ADR 0166 (amendment: chat tools).
 
+## Your Google Maps key
+
+The **Maps** button opens a drawer where you save your own Google Maps API key (a password field; it is encrypted, never shown again and never sent to a browser). Map widgets are drawn with this key and no other: Agent 42 has no map key of its own, so without one a map widget shows a notice. Every map draw is a billed Google request on your account, so restrict the key to the Maps Static API in Google Cloud and set a quota. Remove the key from the same drawer at any time. See ADR 0167.
+
 ## Canvas agents and keys
 
 You create **canvas agents**, one per outside tool (for example "Claude Code" or "build bot"). Each gets its own API key, shown **once** when you create or regenerate it, and a list of canvases it may write to (or all of them). Deleting an agent revokes its key at once. Several agents can write to the same canvas, and every widget shows which agent wrote it. The name comes from the key, so an agent cannot sign as someone else.

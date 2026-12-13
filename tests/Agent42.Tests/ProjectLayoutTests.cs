@@ -183,6 +183,7 @@ public sealed class ProjectLayoutTests
         { "UserSkills/AgentApi.UserSkills.cs", "MapUserSkillEndpoints" },
         { "Web/AgentApi.Web.cs", "MapWebEndpoints" },
         { "Web/AgentApi.WebSearch.cs", "MapWebSearchSettingsEndpoints" },
+        { "Canvas/AgentApi.MapsKey.cs", "MapMapsKeyEndpoints" },
         { "Search/AgentApi.Search.cs", "MapSearchEndpoints" },
         { "ClientTools/AgentApi.ClientTools.cs", "MapClientToolEndpoints" },
         { "SharedState/AgentApi.SharedState.cs", "MapSharedStateEndpoints" },

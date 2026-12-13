@@ -53,6 +53,7 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.UserProfileState",
         "Agent42.Agents.UserProviderConfigState",
         "Agent42.Agents.UserWebSearchConfigState",
+        "Agent42.Agents.UserMapsConfigState",
         "Agent42.Agents.UserPushState",
         "Agent42.Agents.UserShareLinksState",
         "Agent42.Agents.UserSkillsState",
@@ -1445,6 +1446,21 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
 
         Assert.False(restored.Config.AnyPublicUrlAllowed);
         Assert.Equal(2, restored.Config.Version);
+    }
+
+    // ADR 0167: the per-user Maps key round-trips on the Cosmos JSON path, and a document with no member reads strict.
+    [Fact]
+    public void MapsConfig_RoundTripsThroughCosmosJson_AndAnOldDocumentReadsEmpty()
+    {
+        var written = new UserMapsConfigState { Config = new UserMapsConfig("m-cipher", 4) };
+
+        var restored = Serializer().Deserialize<UserMapsConfigState>(Serializer().Serialize(written));
+
+        Assert.Equal(("m-cipher", 4, true), (restored.Config.KeyCiphertext, restored.Config.Version, restored.Config.HasKey));
+
+        var bare = Serializer().Deserialize<UserMapsConfigState>(new BinaryData("""{"$type":"Agent42.Agents.UserMapsConfigState","Config":{"Version":2}}"""));
+        Assert.False(bare.Config.HasKey);
+        Assert.Equal(2, bare.Config.Version);
     }
 
     // ADR 0137: StoredModel.Hint ([Id(9)]) and AgentGrainState.AutoModel ([Id(20)]) round-trip on the Cosmos JSON path,
