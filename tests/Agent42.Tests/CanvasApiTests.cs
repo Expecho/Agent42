@@ -135,6 +135,7 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
             (HttpMethod.Get, $"/api/canvases/{id}/events", null),
             (HttpMethod.Get, $"/api/canvases/{id}/widgets/{widget}/content", null),
             (HttpMethod.Put, $"/api/canvases/{id}/widgets/{widget}/content", new { content = "x" }),
+            (HttpMethod.Post, $"/api/canvases/{id}/widgets/{widget}/append", new { text = "x" }),
             (HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", new { x = 1 }),
             (HttpMethod.Delete, $"/api/canvases/{id}/widgets/{widget}", null),
         };
@@ -173,6 +174,30 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
 
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"/api/canvases/{id}/widgets/{widget}", User)).StatusCode);
         Assert.Empty((await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User))).Widgets);
+    }
+
+    // ADR 0166 amendment (log append): the owner appends to a log (even one an agent wrote), and a non-log, an empty or an oversize text is a 400.
+    [Fact]
+    public async Task Owner_CanAppendToALog_AndBadAppendsAre400()
+    {
+        const string User = "canvas-api-append";
+        var id = await NewCanvas(User);
+        var added = await Fixture.Canvases.AddWidgetAsync(
+            User, new CanvasAuthor(User, "Owner", CanvasAuthorKind.Owner), id, "log", "Run", "one\ntwo");
+        var log = added.Data!.Widget!.Id;
+        var text = await AddWidget(User, id);
+
+        var appended = await Send(HttpMethod.Post, $"/api/canvases/{id}/widgets/{log}/append", User, new { text = "three\nfour" });
+
+        Assert.Equal(HttpStatusCode.OK, appended.StatusCode);
+        Assert.Equal(2, (await Json<CanvasChangeResponse>(appended)).Widget!.Rev);
+        var content = await Send(HttpMethod.Get, $"/api/canvases/{id}/widgets/{log}/content", User);
+        Assert.Equal("one\ntwo\nthree\nfour", await content.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"/api/canvases/{id}/widgets/{text}/append", User, new { text = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"/api/canvases/{id}/widgets/{log}/append", User, new { text = "" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, $"/api/canvases/{id}/widgets/{log}/append", User, new { text = new string('x', 9000) })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"/api/canvases/{id}/widgets/nope/append", User, new { text = "x" })).StatusCode);
     }
 
     [Fact]

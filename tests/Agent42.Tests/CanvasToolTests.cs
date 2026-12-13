@@ -152,6 +152,49 @@ public sealed class CanvasToolTests
         Assert.Equal(("chat:a", "fresh"), (update.Author.Id, update.Content));
     }
 
+    // ADR 0166 amendment (log append): the chat adds lines through the port, to its own widgets only, on its own, counted toward the cap.
+    [Fact]
+    public async Task Append_GoesThroughThePort_ForTheSameChatsWidgetsOnly()
+    {
+        var writer = new FakeCanvasWriter();
+        var chatA = Tools(writer, "a");
+        var chatB = Tools(writer, "b");
+        await CallAsync(chatA, Chat(), "canvas_push", new { canvasId = "canvas-1", kind = "log", title = "Run", content = "start" });
+
+        var byB = await CallAsync(chatB, Chat(), "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", append = "hijack" });
+        var byA = await CallAsync(chatA, Chat(), "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", append = "line 2\nline 3" });
+
+        Assert.Contains("refused", byB, StringComparison.Ordinal);
+        Assert.StartsWith("Appended to widget widget-1 (rev 2)", byA, StringComparison.Ordinal);
+        var append = Assert.Single(writer.Appends);
+        Assert.Equal(("chat:a", "line 2\nline 3"), (append.Author.Id, append.Text));
+        Assert.Empty(writer.Updates);
+    }
+
+    [Fact]
+    public async Task Append_WithContentOrATitle_IsRefusedBeforeThePort_AndCountsTowardTheCap()
+    {
+        var writer = new FakeCanvasWriter();
+        var tools = Tools(writer);
+        var turn = Chat();
+        await CallAsync(tools, turn, "canvas_push", new { canvasId = "canvas-1", kind = "log", title = "Run", content = "start" });
+
+        var withContent = await CallAsync(tools, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", content = "x", append = "y" });
+        var withTitle = await CallAsync(tools, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", title = "t", append = "y" });
+        Assert.Contains("on its own", withContent, StringComparison.Ordinal);
+        Assert.Contains("on its own", withTitle, StringComparison.Ordinal);
+        Assert.Empty(writer.Appends);
+
+        for (var i = 0; i < CanvasToolLimits.MaxPushesPerTurn - 1; i++)
+        {
+            Assert.StartsWith("Appended", await CallAsync(tools, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", append = "l" + i }), StringComparison.Ordinal);
+        }
+
+        var over = await CallAsync(tools, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", append = "more" });
+        Assert.Contains("the limit", over, StringComparison.Ordinal);
+        Assert.Equal(CanvasToolLimits.MaxPushesPerTurn - 1, writer.Appends.Count);
+    }
+
     [Fact]
     public async Task Update_WithNothingToChange_IsRefusedBeforeThePort()
     {

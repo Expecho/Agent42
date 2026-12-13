@@ -24,6 +24,9 @@ public static class CanvasToolDescriptions
     /// <inheritdoc cref="ListName"/>
     public const string RemoveWidgetName = "canvas_remove_widget";
 
+    /// <inheritdoc cref="ListName"/>
+    public const string AppendWidgetName = "canvas_append_widget";
+
     /// <summary>Lists the owner's canvases.</summary>
     public const string CanvasList =
         "List the canvases of the user this key belongs to. Returns canvasId, title, widget count and revision for each. " +
@@ -86,7 +89,8 @@ public static class CanvasToolDescriptions
     public const string ChatUpdate =
         "Replace the content (and optionally the title) of a widget THIS chat pushed earlier, e.g. to refresh a status or a table. " +
         "Send the COMPLETE new content, not a diff; the content shape per kind is the same as canvas_push and validated the same way. " +
-        "A widget written by anyone else (another chat, an agent, the user) is refused: push a new widget instead.";
+        "A widget written by anyone else (another chat, an agent, the user) is refused: push a new widget instead. " +
+        "To add lines to the END of a log widget you pushed (kind log) without resending it, pass append (one entry per line, at most 8 KB and 200 lines) instead of content: the oldest lines roll off beyond 500.";
 
     /// <summary>Adds a widget. Carries one JSON example per kind.</summary>
     public const string CanvasAddWidget =
@@ -106,6 +110,14 @@ public static class CanvasToolDescriptions
         "Replace the content (and optionally the title, position or size) of an existing widget. Send the COMPLETE new content, not a diff. " +
         "The content shape per kind is the same as canvas_add_widget and is validated the same way; over-limit content is refused and the old content stays. For an image widget, send a replacement file as imageBase64 instead of content. " +
         "The widget keeps its original author; the key you call with is not recorded as a new author. Omit x, y, w, h to keep the current placement.";
+
+    /// <summary>Appends lines to a log widget.</summary>
+    public const string CanvasAppendWidget =
+        "Append one or more lines to the END of a log widget (kind log) that this key created, without resending the rest. Pass the new lines as text, " +
+        "one entry per line. The server keeps the newest 500 lines (and 32 KB): when the log is full the OLDEST lines roll off, so it is a tail, not an archive. " +
+        "One call takes at most 8 KB and 200 lines, each line at most 500 characters; over that is refused and nothing is appended. " +
+        "BATCH lines: append at most about once a second, several lines per call, because appends are limited (3600 an hour per user, 60 a minute per key). " +
+        "Create the log first with canvas_add_widget (kind log). A widget of another kind is refused; use canvas_update_widget to replace its content.";
 
     /// <summary>Removes a widget.</summary>
     public const string CanvasRemoveWidget =

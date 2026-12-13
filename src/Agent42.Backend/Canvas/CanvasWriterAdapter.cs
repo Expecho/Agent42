@@ -28,6 +28,17 @@ public sealed class CanvasWriterAdapter(CanvasService service) : ICanvasWriter
     public async Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
         CancellationToken cancellationToken = default)
+        => await OwnWidgetRefusalAsync(userId, author, canvasId, widgetId)
+           ?? Outcome(await service.UpdateWidgetAsync(userId, author, canvasId, widgetId, title, content, expectedRev: null, imageBase64: null));
+
+    public async Task<CanvasPushOutcome> AppendAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, string text,
+        CancellationToken cancellationToken = default)
+        => await OwnWidgetRefusalAsync(userId, author, canvasId, widgetId)
+           ?? Outcome(await service.AppendWidgetAsync(userId, author, canvasId, widgetId, text));
+
+    /// <summary>The refusal when the canvas or widget is not visible, or the widget was not written by this author; null to go ahead.</summary>
+    private async Task<CanvasPushOutcome?> OwnWidgetRefusalAsync(string userId, CanvasAuthor author, string canvasId, string widgetId)
     {
         var canvas = await service.GetCanvasAsync(userId, author, canvasId);
         if (!canvas.Ok)
@@ -42,12 +53,7 @@ public sealed class CanvasWriterAdapter(CanvasService service) : ICanvasWriter
         }
 
         // Compared by the stored author id: the name is a mutable label (plan P2).
-        if (widget.AuthorId != author.Id)
-        {
-            return CanvasPushOutcome.Fail(NotYours);
-        }
-
-        return Outcome(await service.UpdateWidgetAsync(userId, author, canvasId, widgetId, title, content, expectedRev: null, imageBase64: null));
+        return widget.AuthorId != author.Id ? CanvasPushOutcome.Fail(NotYours) : null;
     }
 
     private static CanvasPushOutcome Outcome(CanvasResult<CanvasChange> result)

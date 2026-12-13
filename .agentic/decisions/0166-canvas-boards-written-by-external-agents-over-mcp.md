@@ -465,3 +465,23 @@ These supersede the revoke and keep-alive wording above where they differ; the e
 - **Chat and share.** Chat-pushable (appended to `AllowedKinds` after `checklist`; inert data) with a positive `CanvasToolTests` row. Shown on a
   public share link with the switch off: an explicit arm in `AgentApi.IsShown` and a row in `Every_Kind_Has_An_Explicit_Share_Decision`. Tool
   descriptions carry the example and the limits, so `ToolSchemas.golden.txt` changed.
+
+## Amendment: log widget kind, part 2: the append operation (canvas widgets plan 4)
+
+- **What.** Appending lines to a `log` without resending it, across three surfaces: the MCP tool `canvas_append_widget(canvasId, widgetId, text)`, the
+  chat's `canvas_update` gaining an optional `append` argument (exclusive with `content` and `title`, own widgets only, counted toward the per-turn
+  cap, through `ICanvasWriter.AppendAsync`), and the owner route `POST /api/canvases/{id}/widgets/{widgetId}/append` `{"text"}`. It is its own tool
+  because `canvas_update_widget` already has 11 parameters (a twelfth is an S107 build error) and its "Nothing to update" branch would refuse an
+  append-only call. The tool is in the `McpSurfaceScope.CanvasTools` set (a tool in no set is listed nowhere).
+- **The one rolling window.** `CanvasService.AppendWidgetAsync` adds the new lines, then drops the **oldest whole lines** until 500 lines and 32 KB hold
+  (never mid-character, never the new text). The new text is never truncated: over 8 KB, 200 lines or a 500-character line it is refused and nothing
+  changes. This is the deliberate exception to "never truncate", stated in the tool description so the agent knows old lines roll off.
+- **Read-modify-write under the per-canvas lock** (`CanvasService.Append.cs`), because a chat has no read tool and two appenders must not lose a line. It
+  calls `CommitContentAsync` from inside the lock (the semaphore is not reentrant, so `UpdateWidgetAsync` would deadlock). The lock is in-process only
+  (rule 12), so across the two replicas of a revision rollover the commit passes `ExpectedRev` and **retries once on a Conflict** (re-read, re-compose).
+  The concurrency test proves the in-process case only. The append's blob key carries a random suffix: a refused write discards its own new blob, and a
+  second replica can have written the same `{rev + 1}` key, so a shared key would delete the winner's content.
+- **Budgets.** An append counts toward the per-key minute limit (60) and the user's separate **append budget** (`CanvasLimits.MaxAppendsPerHourPerUser` =
+  3600, `CanvasAppendBudget`, in-process, a default and unmeasured), and **not** toward the 600/h write budget, which a log appended once a second would burn
+  in ten minutes. Owner appends are exempt from both. Authorization is the update rule: an agent appends only to a log it authored (D9), a chat only to a
+  log it pushed (the adapter's own-widgets check), the owner to any. A widget of another kind is refused.

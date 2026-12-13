@@ -283,9 +283,10 @@ public sealed partial class CanvasService
     /// The shared tail of an update and a restore: quota pre-check, blob put under a new unique key, grain commit, then the counter.
     /// The superseded content is RETAINED as a revision by the grain (which also prunes), so the delta the counter moves by is the
     /// grain's <see cref="CanvasChange.BytesDelta"/>, not new minus old. <paramref name="bytes"/> null is a title-only update.
+    /// <paramref name="uniqueKey"/> adds a random suffix to the blob key (an append, which can race another replica for the same revision).
     /// </summary>
     private async Task<CanvasResult<CanvasChange>> CommitContentAsync(
-        string userId, string canvasId, CanvasWidgetRecord widget, CanvasWidgetUpdate update, byte[]? bytes, bool image)
+        string userId, string canvasId, CanvasWidgetRecord widget, CanvasWidgetUpdate update, byte[]? bytes, bool image, bool uniqueKey = false)
     {
         string? newKey = null;
         if (bytes is not null)
@@ -300,6 +301,12 @@ public sealed partial class CanvasService
             newKey = image
                 ? CanvasKeys.ImageBlobKey(userId, canvasId, widget.Id, widget.Rev + 1)
                 : CanvasKeys.BlobKey(userId, canvasId, widget.Id, widget.Rev + 1);
+            if (uniqueKey)
+            {
+                // An append re-reads and may retry after a stale revision. A second replica can have written the same {rev + 1} key, and a refused
+                // write discards its own new blob, so a shared key would delete the winner's content: make this key its own.
+                newKey += "-" + Guid.NewGuid().ToString("N")[..8];
+            }
             if (!await TryPutAsync(newKey, bytes))
             {
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);

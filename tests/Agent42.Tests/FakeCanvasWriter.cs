@@ -15,8 +15,11 @@ public sealed class FakeCanvasWriter : ICanvasWriter
 
     public sealed record Update(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string? Title, string? Content);
 
+    public sealed record Append(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string Text);
+
     private readonly ConcurrentQueue<Push> _pushes = new();
     private readonly ConcurrentQueue<Update> _updates = new();
+    private readonly ConcurrentQueue<Append> _appends = new();
     private readonly ConcurrentDictionary<string, (string AuthorId, int Rev)> _widgets = new(StringComparer.Ordinal);
 
     /// <summary>Every recorded push, in order.</summary>
@@ -24,6 +27,9 @@ public sealed class FakeCanvasWriter : ICanvasWriter
 
     /// <summary>Every update that was allowed, in order.</summary>
     public IReadOnlyList<Update> Updates => [.. _updates];
+
+    /// <summary>Every append that was allowed, in order.</summary>
+    public IReadOnlyList<Append> Appends => [.. _appends];
 
     /// <summary>When set, every call is refused with this text.</summary>
     public string? NextError { get; set; }
@@ -35,6 +41,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
     {
         _pushes.Clear();
         _updates.Clear();
+        _appends.Clear();
         _widgets.Clear();
         NextError = null;
         Throws = null;
@@ -94,5 +101,29 @@ public sealed class FakeCanvasWriter : ICanvasWriter
         _updates.Enqueue(new Update(userId, author, canvasId, widgetId, title, content));
         _widgets[widgetId] = (widget.AuthorId, widget.Rev + 1);
         return Task.FromResult(CanvasPushOutcome.Success(widgetId, widget.Rev + 1, _pushes.Count + _updates.Count));
+    }
+
+    public Task<CanvasPushOutcome> AppendAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, string text,
+        CancellationToken cancellationToken = default)
+    {
+        if (NextError is { } error)
+        {
+            return Task.FromResult(CanvasPushOutcome.Fail(error));
+        }
+
+        if (!_widgets.TryGetValue(widgetId, out var widget))
+        {
+            return Task.FromResult(CanvasPushOutcome.Fail("Widget not found."));
+        }
+
+        if (widget.AuthorId != author.Id)
+        {
+            return Task.FromResult(CanvasPushOutcome.Fail("That widget was written by someone else."));
+        }
+
+        _appends.Enqueue(new Append(userId, author, canvasId, widgetId, text));
+        _widgets[widgetId] = (widget.AuthorId, widget.Rev + 1);
+        return Task.FromResult(CanvasPushOutcome.Success(widgetId, widget.Rev + 1, _pushes.Count + _updates.Count + _appends.Count));
     }
 }
