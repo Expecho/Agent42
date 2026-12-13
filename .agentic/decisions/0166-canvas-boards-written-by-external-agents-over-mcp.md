@@ -208,3 +208,34 @@ writer next to the keyed MCP agents. The seven points below were fixed in that p
 - **Egress (ADR 0013).** Pushed content goes to an Agent 42-owned store (the canvas grains and blob), not to a third party, so this is
   not an ADR 0013 extension. A later share link (above) is the only path that shows it to anyone else, with its own default of leaving
   out html and images.
+
+## Amendment: quotas (plan 3, item A)
+
+Plan 3 ("canvas hardening") was built **without production measurements**, at the owner's instruction on 2026-12-13. Every threshold
+below is a default, unmeasured; revisit with the `canvas.cap.refused` and `canvas.writes.user_budget_rejected` numbers on `/dashboard`.
+
+- **Per-user byte quota.** `CanvasLimits.MaxTotalBytesPerUser` = 100 MB of widget content across all of a user's canvases. The
+  theoretical maximum is 50 canvases x 4 MB = 200 MB, so the cap actually bites. Over-cap content is **refused, never truncated**, and
+  the refusal says "Delete or shrink a widget or canvas first". Deleting a widget, replacing content with smaller content, or deleting
+  a canvas frees quota. Owner writes are subject to it too (it is a storage cap, not a rate limit).
+- **Where the counter lives.** `CanvasIndexState.TotalBytes` (trailing `[Id(1)]`, default 0, proven on the Cosmos JSON path in
+  `GrainStorageSerializerTests`) in the per-user index grain, not in process: it survives a restart and a revision-rollover overlap.
+  `CanvasService` checks before the blob put and applies the delta **after** the canvas grain commit, once, so a failed put or
+  grain write never moves it.
+- **Self-healing instead of a transaction.** The counter write is a second grain call after the commit, so a crash between them (or a
+  failed counter write, which is logged and never fails the write) leaves drift. `ReconcileBytesAsync` recomputes the sum from the
+  canvas snapshots (at most 50 reads) and runs when a write would be refused (a counter that says "over" is re-derived before it is
+  believed, so drift can never lock a user out) and whenever the owner page reads `GET /api/canvas-usage`. Considered and rejected:
+  reserving bytes in the grain before the write (a crash between reserve and commit leaks quota permanently, with no cheap heal).
+  Known limit: the check and the apply are not atomic across two canvases of one user, so concurrent writes can overshoot the cap by
+  the writes in flight; the next write is refused.
+- **Per-user write budget.** `CanvasUserWriteBudget`: 600 writes an hour per user across **all** of the user's agent keys and chat
+  authors combined (per-key limits of 60 a minute multiply with the number of keys; this bounds the sum). Owner exempt. A refusal is
+  `RateLimited`. It reuses `CanvasWriteLimiter` with an hour window.
+- **Metrics.** `canvas.cap.refused` gains `cap=user-bytes`; new counter `canvas.writes.user_budget_rejected`.
+- **Owner page.** `GET /api/canvas-usage` returns `{totalBytes, maxBytes, canvases, maxCanvases}`; `/canvas/` shows it as a small
+  meter in the top bar (`textContent` only).
+- **Rule 12.** The per-user budget window is process-local and joins the list beside the per-author write limiter. The byte counter is
+  **not** on that list: it is durable on purpose (a billing-style limit must not reset on a restart).
+- **Plan 3 go/no-go (S1).** A go (built without data), B go, C go (owner decision), D go but off by default behind a flag until M2 is
+  run; see the plan's Progress section.

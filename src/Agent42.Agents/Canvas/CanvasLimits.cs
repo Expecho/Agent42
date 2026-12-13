@@ -78,6 +78,19 @@ public static class CanvasLimits
     /// </summary>
     public const long MaxTotalBlobBytesPerCanvas = 4L * 1024 * 1024;
 
+    /// <summary>
+    /// Total widget content bytes one USER may hold across all canvases (ADR 0166 amendment, quotas): 100 MB. The theoretical
+    /// maximum is 50 canvases x 4 MB = 200 MB, so this actually bites (a user with every canvas full is refused at half). The number
+    /// is a default, UNMEASURED (no production data when it was set); revisit it with the <c>canvas.cap.refused</c> numbers.
+    /// </summary>
+    public const long MaxTotalBytesPerUser = 100L * 1024 * 1024;
+
+    /// <summary>
+    /// Widget writes per hour per USER across all of the user's agent keys and chat authors combined (the owner is exempt). Per-key
+    /// limits are 60 a minute each, so many keys multiply; this bounds the sum. A default, UNMEASURED.
+    /// </summary>
+    public const int MaxWritesPerHourPerUser = 600;
+
     /// <summary>Widget writes per minute per agent key. A runaway agent loop is stopped, a human-paced one is not.</summary>
     public const int MaxWritesPerMinutePerKey = 60;
 

@@ -74,6 +74,9 @@ test("a widget written over MCP appears live, survives a reload, and a drag pers
   await expect(page.locator('.widget[data-kind="markdown"]')).toContainText("Hello from the agent");
   await expect(page.locator('.widget[data-kind="status"]')).toContainText("Build passed");
 
+  // The usage meter (ADR 0166 amendment, quotas): bytes of content and canvases against their caps.
+  await expect(page.locator("#usage")).toHaveText(/\d+\.\d \/ 100\.0 MB · \d+ \/ 50 canvases/);
+
   // Drag the markdown widget by its header: three columns right, two rows down.
   const head = page.locator('.widget[data-kind="markdown"] .w-head');
   const before = await page.locator('.widget[data-kind="markdown"]').boundingBox();

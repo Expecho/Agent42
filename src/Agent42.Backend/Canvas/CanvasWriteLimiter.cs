@@ -6,9 +6,9 @@ namespace Agent42.Backend;
 /// In-process sliding-window limiter for canvas writes, keyed by author id (CLAUDE.md rule 12: single replica, so a process-local
 /// window is the whole truth). Every attempt counts, accepted or not, so a loop hammering a refusal is stopped too.
 /// </summary>
-public sealed class CanvasWriteLimiter(TimeProvider? clock = null, int limit = CanvasLimits.MaxWritesPerMinutePerKey)
+public sealed class CanvasWriteLimiter(TimeProvider? clock = null, int limit = CanvasLimits.MaxWritesPerMinutePerKey, TimeSpan? window = null)
 {
-    private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
+    private readonly TimeSpan _window = window ?? TimeSpan.FromMinutes(1);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Lock _gate = new();
@@ -25,7 +25,7 @@ public sealed class CanvasWriteLimiter(TimeProvider? clock = null, int limit = C
                 _hits[authorId] = queue = new Queue<DateTimeOffset>();
             }
 
-            while (queue.Count > 0 && now - queue.Peek() >= Window)
+            while (queue.Count > 0 && now - queue.Peek() >= _window)
             {
                 queue.Dequeue();
             }

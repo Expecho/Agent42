@@ -102,11 +102,17 @@ public sealed partial class CanvasService
                 return refusal;
             }
 
-            return await CommitAsync(
+            var removed = await CommitAsync(
                 () => grains.Canvas(userId, canvasId).RemoveWidgetAsync(widget!.Id),
                 null,
                 StreamKey(userId, canvasId),
                 r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetRemoved, WidgetId: widget!.Id));
+            if (removed.Ok)
+            {
+                await ApplyBytesAsync(userId, -(long)widget!.ContentBytes);
+            }
+
+            return removed;
         });
     }
 
@@ -214,6 +220,11 @@ public sealed partial class CanvasService
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, GridRefusal);
         }
 
+        if (await QuotaRefusalAsync(userId, bytes.Length) is { } overQuota)
+        {
+            return overQuota;
+        }
+
         var widget = NewRecord(userId, canvasId, author, kind, title, rect, bytes.Length);
         if (image)
         {
@@ -226,11 +237,17 @@ public sealed partial class CanvasService
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);
         }
 
-        return await CommitAsync(
+        var added = await CommitAsync(
             () => canvas.AddWidgetAsync(widget),
             widget.ContentBlobKey,
             StreamKey(userId, canvasId),
             r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetAdded, r.Widget));
+        if (added.Ok)
+        {
+            await ApplyBytesAsync(userId, bytes.Length);
+        }
+
+        return added;
     }
 
     private async Task<CanvasResult<CanvasChange>> UpdateCoreAsync(
@@ -250,6 +267,7 @@ public sealed partial class CanvasService
 
         var update = new CanvasWidgetUpdate { ExpectedRev = expectedRev, Title = title };
         string? newKey = null;
+        long delta = 0;
         if (content is not null || image is not null)
         {
             var invalid = ValidateUpdateContent(widget!, content, image);
@@ -259,6 +277,12 @@ public sealed partial class CanvasService
             }
 
             var bytes = image?.Bytes ?? Utf8(content!);
+            delta = bytes.Length - widget!.ContentBytes;
+            if (delta > 0 && await QuotaRefusalAsync(userId, delta) is { } overQuota)
+            {
+                return overQuota;
+            }
+
             newKey = image is null
                 ? CanvasKeys.BlobKey(userId, canvasId, widget.Id, widget.Rev + 1)
                 : CanvasKeys.ImageBlobKey(userId, canvasId, widget.Id, widget.Rev + 1);
@@ -271,11 +295,17 @@ public sealed partial class CanvasService
             update.ContentBytes = bytes.Length;
         }
 
-        return await CommitAsync(
+        var updated = await CommitAsync(
             () => grains.Canvas(userId, canvasId).UpdateWidgetAsync(widget!.Id, update),
             newKey,
             StreamKey(userId, canvasId),
             r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget));
+        if (updated.Ok)
+        {
+            await ApplyBytesAsync(userId, delta);
+        }
+
+        return updated;
     }
 
     private static CanvasValidation ValidateUpdateContent(CanvasWidgetRecord widget, string? content, CanvasImageUpload? image)

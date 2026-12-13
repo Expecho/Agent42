@@ -389,6 +389,23 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.NotNull(Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState())).Canvases);
     }
 
+    // ADR 0166 amendment (quotas): the trailing TotalBytes counter round-trips as a long, and an index stored before it reads 0.
+    [Fact]
+    public void CanvasIndex_TotalBytes_RoundTrips_AndALegacyIndexReadsZero()
+    {
+        var restored = Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState
+        {
+            Canvases = [new CanvasIndexEntry { Id = "c1", Title = "One" }],
+            TotalBytes = 5_000_000_000,
+        }));
+        Assert.Equal(5_000_000_000, restored.TotalBytes);
+        Assert.Single(restored.Canvases);
+
+        var legacy = Serializer().Deserialize<CanvasIndexState>(new BinaryData("""{"$type":"Agent42.Agents.CanvasIndexState","Canvases":{"$type":"System.Collections.Generic.List`1[[Agent42.Agents.CanvasIndexEntry, Agent42.Agents]], System.Private.CoreLib","$values":[]}}"""));
+        Assert.Equal(0, legacy.TotalBytes);
+        Assert.NotNull(legacy.Canvases);
+    }
+
     // AC3: no default-true bool, so the two flags survive Cosmos omitting defaults: false stays false, true stays true.
     [Fact]
     public void CanvasAgentRegistry_RoundTrips_AccessFlagsAndIds()

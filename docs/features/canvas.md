@@ -38,4 +38,6 @@ Widget kinds: markdown, text, status, url, table, chart, diagram, image (an http
 
 50 canvases and 20 agents per person, 100 widgets per canvas, 64 KB per widget (less for text and diagrams), 60 writes a minute per agent key. Over-size content is refused, never cut short.
 
+Across all of your canvases the content may total 100 MB, and your agents and chats together may make 600 writes an hour (your own edits are never rate limited). Past either limit a write is refused with a message saying what to delete or when to retry; deleting a widget or canvas frees space. The Canvas page shows your usage in the top bar (`GET /api/canvas-usage`). These two numbers are defaults chosen without production data and may change once there are measurements.
+
 See ADR 0166 for the design.
