@@ -399,3 +399,15 @@ These supersede the revoke and keep-alive wording above where they differ; the e
 - **Process-local state (rule 12 list, for the parent to carry into CLAUDE.md).** `CanvasShareLiveGate` (per-token and global stream counters,
   the `canvas.share.live.connections` gauge) and the hub subscriptions of public streams join the single-replica list beside the share poll
   limiter. A restart only costs viewers a reconnect.
+
+## Amendment: share filter is default-deny (canvas share allowlist plan)
+
+- **Trigger.** Six more widget kinds are planned (metric, checklist, log, code, map, question). `IsShownToViewer` ended in `_ => true`, so any
+  new enum member would have appeared on a public share link the moment it existed. It is now default-deny: the seven inert kinds (markdown,
+  text, status, url, table, chart, diagram) are named explicitly; html and image stay behind the owner's switch (html also needs `allowHtml`,
+  so the public content route never serves html source as text); every other kind returns false until its plan adds an arm. No behaviour
+  change for the nine existing kinds.
+- **Guards.** The decision is a function over the enum, `AgentApi.IsShown(kind, includeHtmlAndImages, allowHtml)` (public only because the
+  repo has no `InternalsVisibleTo`); `IsShownToViewer(string, ...)` parses then calls it, and the snapshot and the live stream both use it.
+  `Every_Kind_Has_An_Explicit_Share_Decision` enumerates `CanvasWidgetKinds.All` against an expected-visibility table, so a new member fails
+  until classified; `An_Unclassified_Kind_Is_Hidden` (`(CanvasWidgetKind)999`) fails on the old `_ => true` and passes now.
