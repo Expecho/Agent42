@@ -154,6 +154,7 @@ POST /api/speech [AcceptsMetadata,AntiforgeryMetadata,DisableCookieRedirectMetad
 POST /searxng/{**path} [AntiforgeryMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PUT /api/agents/{id} [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PUT /api/agents/{id}/webhook [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+PUT /api/canvases/{id}/retention [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PUT /api/canvases/{id}/share [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PUT /api/canvases/{id}/widgets/{widgetId}/content [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PUT /api/chat-connections/{id} [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]

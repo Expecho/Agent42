@@ -183,6 +183,7 @@
     const none = !S.current;
     $("#renameBtn").disabled = none;
     $("#shareBtn").disabled = none;
+    renderRetention();
     $("#deleteBtn").disabled = none;
     sel.disabled = S.canvases.length === 0;
     $("#empty").hidden = !none;
@@ -208,6 +209,36 @@
     el.textContent = `${mb(r.data.totalBytes)} / ${mb(r.data.maxBytes)} MB · ${r.data.canvases} / ${r.data.maxCanvases} canvases`;
     el.classList.toggle("warn", r.data.totalBytes >= r.data.maxBytes * 0.9 || r.data.canvases >= r.data.maxCanvases);
     el.hidden = false;
+  }
+
+  // Idle retention (ADR 0166 amendment): off by default; a preset deletes the canvas, widgets and all, after that many days without a
+  // change. A shared canvas is never swept. The note is the warning, shown whenever a preset is set. textContent only.
+  const RETENTION_PRESETS = [
+    [0, "Never (keep forever)"], [30, "After 30 idle days"], [90, "After 90 idle days"], [365, "After 365 idle days"],
+  ];
+
+  function renderRetention() {
+    const sel = $("#retentionSelect");
+    if (!sel.options.length) {
+      sel.replaceChildren(...RETENTION_PRESETS.map(([days, label]) => h("option", { value: String(days), text: label })));
+    }
+    const c = S.canvases.find(x => x.id === S.current);
+    const days = c?.retentionDays || 0;
+    sel.disabled = !c;
+    sel.value = String(days);
+    const note = $("#retentionNote");
+    note.hidden = days === 0;
+    note.textContent = days === 0 ? "" :
+      `Warning: this canvas and all of its widgets are deleted after ${days} days without a change. A shared canvas is kept.`;
+  }
+
+  async function setRetention() {
+    const c = S.canvases.find(x => x.id === S.current);
+    if (!c) return;
+    const days = Number($("#retentionSelect").value);
+    const r = await api("PUT", `/api/canvases/${encodeURIComponent(c.id)}/retention`, { days });
+    if (!r.ok) toast(errorOf(r)); else c.retentionDays = r.data.retentionDays;
+    renderRetention();
   }
 
   async function createCanvas() {
@@ -918,6 +949,7 @@
     $("#newBtn").onclick = createCanvas;
     $("#emptyNew").onclick = createCanvas;
     $("#renameBtn").onclick = renameCanvas;
+    $("#retentionSelect").onchange = setRetention;
     $("#deleteBtn").onclick = deleteCanvas;
     $("#agentsBtn").onclick = () => ($("#drawer").hidden ? openDrawer() : closeDrawer());
     $("#drawerClose").onclick = closeDrawer;

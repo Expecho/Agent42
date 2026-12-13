@@ -5373,3 +5373,15 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `CanvasService` limits only `Agent` authors to their own widgets; a `Chat` or `Owner` author may update, move or remove any widget. The chat's `canvas_update` therefore goes through `CanvasWriterAdapter`, which refuses a widget whose author id is not the chat's own (`chat:{conversationId}`) before it calls the service. Any new `ICanvasWriter` for a Chat author needs the same check, and a test that a chat cannot touch an owner's or an agent's widget.
 - **Evidence:** `src/Agent42.Backend/Canvas/CanvasWriterAdapter.cs`, `src/Agent42.Agents/Canvas/CanvasTools.cs`, `tests/Agent42.Tests/CanvasWriterAdapterTests.cs`
 - **Verified:** 2026-12-13
+
+### A reminder tick must not await work that calls back into the same grain (canvas retention sweep, ADR 0166)
+
+- **Claim:** The canvas sweep removes index rows and moves the byte counter on the SAME index grain that received the `__canvassweep` tick, so a tick that awaited it would wait on its own mailbox. `CanvasIndexGrain.ReceiveReminder` only calls `ICanvasSweeper.StartSweep`, and `CanvasSweeper` runs the sweep on its own task, one per user.
+- **Evidence:** `src/Agent42.Agents/Canvas/CanvasIndexGrain.cs`, `src/Agent42.Backend/Canvas/CanvasSweeper.cs`, `tests/Agent42.Tests/CanvasRetentionSweepTests.cs`
+- **Verified:** 2026-12-13
+
+### A grain takes an optional port as an optional constructor parameter, never `IServiceProvider`
+
+- **Claim:** `AddAgent42Silo`'s required-services startup check treats every non-optional grain constructor parameter as a required port, `IServiceProvider` included. An optional parameter with a default (`ICanvasSweeper? sweeper = null`, `TimeProvider? clock = null`) keeps a host without the port activating; the tick then does nothing destructive.
+- **Evidence:** `src/Agent42.Agents/Canvas/CanvasIndexGrain.cs`, `tests/Agent42.Tests/CanvasRetentionSweepTests.cs`
+- **Verified:** 2026-12-13

@@ -40,4 +40,8 @@ Widget kinds: markdown, text, status, url, table, chart, diagram, image (an http
 
 Across all of your canvases the content may total 100 MB, and your agents and chats together may make 600 writes an hour (your own edits are never rate limited). Past either limit a write is refused with a message saying what to delete or when to retry; deleting a widget or canvas frees space. The Canvas page shows your usage in the top bar (`GET /api/canvas-usage`). These two numbers are defaults chosen without production data and may change once there are measurements.
 
+## Auto-delete of idle canvases
+
+Each canvas has an **Auto-delete** choice in the top bar of `/canvas/`: **Never** (the default, nothing is ever deleted), or after **30, 90 or 365 idle days**. Idle means no write of any kind (a widget added, changed or moved, a rename) for that long. When you pick a preset the page shows a warning: the canvas **and all of its widgets are deleted**, and there is no undo. A canvas with a **share link** is never deleted while the link exists. A canvas written before this feature existed has no recorded last write and is left alone until its next write. The sweep runs a few times a day (a reminder per user, only while some canvas has a preset) and deletes exactly as the Delete button does, so its blobs, share link and storage quota go too. `PUT /api/canvases/{id}/retention` with `{"days": 90}` sets it; `GET /api/canvases` shows `retentionDays`. The windows are defaults chosen without production data. See ADR 0166 (amendment: retention).
+
 See ADR 0166 for the design.

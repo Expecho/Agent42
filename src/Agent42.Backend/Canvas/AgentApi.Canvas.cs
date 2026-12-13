@@ -3,8 +3,10 @@ using Agent42.Agents;
 
 namespace Agent42.Backend;
 
-/// <summary>A canvas in the owner's list.</summary>
-public sealed record CanvasSummaryResponse(string Id, string Title, DateTimeOffset Created);
+/// <summary>A canvas in the owner's list. <see cref="RetentionDays"/> is 0 (off, the default) or an idle-retention preset.</summary>
+public sealed record CanvasSummaryResponse(string Id, string Title, DateTimeOffset Created, int RetentionDays = 0);
+
+public sealed record CanvasRetentionRequest(int Days);
 
 /// <summary>A widget's metadata. No blob key: content is fetched from <c>/widgets/{id}/content</c>.</summary>
 public sealed record CanvasWidgetResponse(
@@ -61,6 +63,7 @@ public static partial class AgentApi
         app.MapGet("/api/canvases/{id}", GetCanvas);
         app.MapPatch("/api/canvases/{id}", RenameCanvas);
         app.MapDelete("/api/canvases/{id}", DeleteCanvas);
+        app.MapPut("/api/canvases/{id}/retention", SetCanvasRetention);
         app.MapGet("/api/canvases/{id}/events", StreamCanvasEvents);
         app.MapGet("/api/canvases/{id}/widgets/{widgetId}/content", GetCanvasWidgetContent);
         app.MapGet("/api/canvases/{id}/widgets/{widgetId}/frame", GetCanvasWidgetFrame);
@@ -83,7 +86,7 @@ public static partial class AgentApi
             ? CanvasUnavailable()
             : CanvasReply(
                 await canvases.ListCanvasesAsync(http.GetUserId(), CanvasOwner(http)),
-                list => list.Select(c => new CanvasSummaryResponse(c.Id, c.Title, c.Created)).ToList());
+                list => list.Select(c => new CanvasSummaryResponse(c.Id, c.Title, c.Created, c.RetentionDays)).ToList());
 
     private static async Task<IResult> GetCanvasUsage(IServiceProvider services, HttpContext http)
         => services.GetService<CanvasService>() is not { } canvases
@@ -116,6 +119,13 @@ public static partial class AgentApi
         => services.GetService<CanvasService>() is not { } canvases
             ? CanvasUnavailable()
             : CanvasEmpty(await canvases.DeleteCanvasAsync(http.GetUserId(), CanvasOwner(http), id));
+
+    private static async Task<IResult> SetCanvasRetention(string id, CanvasRetentionRequest request, IServiceProvider services, HttpContext http)
+        => services.GetService<CanvasService>() is not { } canvases
+            ? CanvasUnavailable()
+            : CanvasReply(
+                await canvases.SetRetentionAsync(http.GetUserId(), CanvasOwner(http), id, request.Days),
+                c => new CanvasSummaryResponse(c.Id, c.Title, c.Created, c.RetentionDays));
 
     // ---- widgets ----
 

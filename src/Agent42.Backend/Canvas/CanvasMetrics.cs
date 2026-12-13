@@ -23,6 +23,7 @@ public static class CanvasMetrics
     public const string CapRefusedName = "canvas.cap.refused";
     public const string UserBudgetRejectedName = "canvas.writes.user_budget_rejected";
     public const string SharePollName = "canvas.share.polls";
+    public const string RetentionDeletedName = "canvas.retention.deleted";
 
     private static readonly Meter Meter = new(LiveTelemetryCaptureExtensions.OtelSourceName);
 
@@ -37,6 +38,12 @@ public static class CanvasMetrics
 
     private static readonly Counter<long> SharePolls =
         Meter.CreateCounter<long>(SharePollName, unit: "{poll}", description: "Polls of a shared canvas snapshot.");
+
+    private static readonly Counter<long> RetentionDeleted =
+        Meter.CreateCounter<long>(RetentionDeletedName, unit: "{canvas}", description: "Canvases the idle retention sweep removed, tagged by reason (idle, dangling).");
+
+    /// <summary>One canvas removed by the retention sweep; <paramref name="reason"/> is <c>idle</c> or <c>dangling</c>.</summary>
+    public static void RetentionSwept(string reason) => RetentionDeleted.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     /// <summary>One write refused by the limiter.</summary>
     public static void WriteRateLimited() => RateLimited.Add(1);

@@ -239,3 +239,40 @@ below is a default, unmeasured; revisit with the `canvas.cap.refused` and `canva
   **not** on that list: it is durable on purpose (a billing-style limit must not reset on a restart).
 - **Plan 3 go/no-go (S1).** A go (built without data), B go, C go (owner decision), D go but off by default behind a flag until M2 is
   run; see the plan's Progress section.
+
+## Amendment: retention (plan 3, item B)
+
+Built **without production measurements**, like item A, at the owner's instruction on 2026-12-13. The windows below (30, 90, 365 days) and
+the sweep cadence are defaults, unmeasured; revisit them with the `canvas.retention.deleted` numbers on `/dashboard`.
+
+- **Opt-in per canvas, default OFF.** Deleting a user's data by default is the wrong direction for a board that is about keeping
+  evidence. `CanvasIndexEntry.RetentionDays` (trailing `[Id(3)]`, default 0 = off) holds the owner's choice: 0 or one of
+  `CanvasRetentionLimits.Presets` (30, 90, 365). It sits on the index row, not on the canvas state, so the index grain can tell whether
+  any canvas of the user has a preset without reading every canvas. Set with `PUT /api/canvases/{id}/retention` `{days}` (owner only;
+  a non-preset is a 400, an agent or chat author is refused); `GET /api/canvases` carries `retentionDays`. No migration: a stored row
+  reads 0.
+- **Idle means all of:** a preset is set, the canvas has a recorded last write, that write is older than the window, and the canvas has
+  **no share link** (a canvas somebody can open is in use). The last write is `CanvasState.LastWriteUtc` (trailing `[Id(4)]`, also on
+  `CanvasSnapshot`), stamped by every committed write (create, widget add/update/move/remove, rename). **A canvas stored before the
+  field has no timestamp and is treated as NOT idle** (unknown is left alone, as ADR 0140's chat sweep does), until its next write.
+  Consequence worth knowing: setting a preset on such a canvas does nothing until it is written once. Open SSE subscribers are ignored
+  on purpose (a tab left open must not pin a canvas forever).
+- **Reminder shape (H2, ADR 0140).** One reserved reminder `__canvassweep` **per user**, on the canvas index grain (not one per canvas:
+  that would multiply registrations). It is **state-driven**: registered or re-periodised when a preset is set, unregistered when the last
+  preset is cleared or the last preset canvas is removed, and a **stale tick** (no preset left, e.g. a failed unregister) unregisters
+  itself. Period `Clamp(shortest window / 4, 15 min, 6 h)`, which is 6 h for every shipped preset. The tick never runs a model.
+- **The port.** The index grain is in Agents and cannot reach `CanvasService` (Backend), whose delete path the sweep must reuse exactly.
+  `ICanvasSweeper` (Agents) is an OPTIONAL constructor parameter of the grain (a host without it still activates and its tick deletes
+  nothing and unregisters nothing), implemented by `CanvasSweeper` over `CanvasService`, registered in `AddCanvasService`. The tick
+  only calls `StartSweep(userId)`, which returns at once: the sweep calls back into the same index grain (remove the row, move the byte
+  counter), so a tick that awaited it would wait on its own mailbox. The sweep therefore runs on its own task, one at a time per user.
+- **Delete path.** `CanvasService.SweepIdleAsync` calls `DeleteCoreAsync`, the Delete button's body: share link first, grain
+  `DeleteAllAsync`, byte-quota delta, blobs, index row. The idle decision is **re-made under the canvas lock** from fresh reads. The lock is
+  taken without waiting: a held lock is a write (or a delete) in flight, so that canvas is **skipped** and the next tick takes it. A
+  preset row whose canvas grain no longer exists (a delete that stopped half way, gotchas: a delete leaves dangling ids) is removed too.
+  Only rows WITH a preset are ever examined, so an opted-out canvas is never touched.
+- **Metrics.** `canvas.retention.deleted` (tag `reason` = `idle` or `dangling`).
+- **Rule 12.** The per-user "sweep running" set in `CanvasSweeper` is process-local and joins the single-replica list. Two replicas
+  during a rollover could both start a sweep for one user; both only call the idempotent delete, and a canvas is deleted once.
+- **Not built.** Warn-before-delete, a trash or undo, and per-user defaults: a deleted canvas is gone, which is why the page shows a
+  warning whenever a preset is set.

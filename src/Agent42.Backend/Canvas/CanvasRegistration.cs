@@ -31,5 +31,8 @@ public static class CanvasRegistration
 
         // The chat tools' port (plan canvas-chat-push): the grain resolves it optionally, so a host without it says "unavailable".
         services.TryAddSingleton<ICanvasWriter, CanvasWriterAdapter>();
+
+        // The idle-retention sweep's port (ADR 0166 amendment): the index grain resolves it optionally and only asks it to start.
+        services.TryAddSingleton<ICanvasSweeper, CanvasSweeper>();
     }
 }

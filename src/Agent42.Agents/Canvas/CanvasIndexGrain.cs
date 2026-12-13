@@ -15,6 +15,13 @@ public sealed class CanvasIndexEntry
 
     [Id(2)]
     public DateTimeOffset Created { get; set; }
+
+    /// <summary>
+    /// Idle days after which the sweep deletes the canvas (<see cref="CanvasRetentionLimits"/>). Trailing field, default 0 = OFF: a row
+    /// written before it, and every new canvas, is never swept (no default-true flag, gotchas: Cosmos omits defaults).
+    /// </summary>
+    [Id(3)]
+    public int RetentionDays { get; set; }
 }
 
 [GenerateSerializer]
@@ -71,12 +78,25 @@ public interface ICanvasIndexGrain : IGrainWithStringKey
     /// <summary>Replaces the counter with a recomputed sum (the self-heal; see <c>CanvasService.ReconcileBytesAsync</c>).</summary>
     [Alias("SetTotalBytesAsync")]
     Task SetTotalBytesAsync(long total);
+
+    /// <summary>
+    /// Sets a canvas's idle-retention days (0 = off, else one of <see cref="CanvasRetentionLimits.Presets"/>) and registers or
+    /// unregisters the user's sweep reminder to match. False when the row does not exist or the value is not a preset.
+    /// </summary>
+    [Alias("SetRetentionAsync")]
+    Task<bool> SetRetentionAsync(string canvasId, int days);
 }
 
-/// <summary>See <see cref="ICanvasIndexGrain"/>. Shared <c>agent-state</c> provider, state name "canvas-index".</summary>
+/// <summary>
+/// See <see cref="ICanvasIndexGrain"/>. Shared <c>agent-state</c> provider, state name "canvas-index". Also hosts the user's idle
+/// sweep reminder (<see cref="CanvasRetentionLimits.SweepReminderName"/>, ADR 0166 amendment): STATE-DRIVEN, registered while any
+/// canvas has a retention preset and unregistered when none does (also by a stale tick). The tick only asks the optional
+/// <see cref="ICanvasSweeper"/> port (an OPTIONAL constructor parameter, so a host without it still activates) to start; the delete itself runs in the Backend over <c>CanvasService</c>.
+/// </summary>
 public sealed class CanvasIndexGrain(
-    [PersistentState("canvas-index", AgentGrain.StorageProviderName)] IPersistentState<CanvasIndexState> state)
-    : Grain, ICanvasIndexGrain
+    [PersistentState("canvas-index", AgentGrain.StorageProviderName)] IPersistentState<CanvasIndexState> state,
+    ICanvasSweeper? sweeper = null)
+    : Grain, ICanvasIndexGrain, IRemindable
 {
     public Task<IReadOnlyList<CanvasIndexEntry>> ListAsync() => Task.FromResult<IReadOnlyList<CanvasIndexEntry>>([.. state.State.Canvases]);
 
@@ -110,13 +130,75 @@ public sealed class CanvasIndexGrain(
 
     public async Task<bool> RemoveAsync(string canvasId)
     {
+        var hadPreset = state.State.Canvases.Exists(c => c.Id == canvasId && c.RetentionDays > 0);
         if (state.State.Canvases.RemoveAll(c => c.Id == canvasId) == 0)
         {
             return false;
         }
 
         await state.WriteStateAsync();
+        if (hadPreset)
+        {
+            await ReconcileSweepReminderAsync();
+        }
+
         return true;
+    }
+
+    public async Task<bool> SetRetentionAsync(string canvasId, int days)
+    {
+        var entry = state.State.Canvases.Find(c => c.Id == canvasId);
+        if (entry is null || !CanvasRetentionLimits.IsValid(days))
+        {
+            return false;
+        }
+
+        entry.RetentionDays = days;
+        await state.WriteStateAsync();
+        await ReconcileSweepReminderAsync();
+        return true;
+    }
+
+    /// <summary>
+    /// One tick of the sweep. Never runs a model and never deletes here: it unregisters when no canvas has a preset any more (a
+    /// stale tick) and otherwise asks the optional port to start the sweep, which skips canvases being written.
+    /// </summary>
+    public async Task ReceiveReminder(string reminderName, TickStatus status)
+    {
+        if (reminderName != CanvasRetentionLimits.SweepReminderName)
+        {
+            return;
+        }
+
+        if (!state.State.Canvases.Exists(c => c.RetentionDays > 0))
+        {
+            await UnregisterSweepReminderAsync();
+            return;
+        }
+
+        sweeper?.StartSweep(this.GetPrimaryKeyString());
+    }
+
+    // Registers (or re-periods) the reminder while any canvas has a preset, else unregisters it. Idempotent.
+    private async Task ReconcileSweepReminderAsync()
+    {
+        var shortest = state.State.Canvases.Where(c => c.RetentionDays > 0).Select(c => c.RetentionDays).DefaultIfEmpty(0).Min();
+        if (shortest == 0)
+        {
+            await UnregisterSweepReminderAsync();
+            return;
+        }
+
+        var period = CanvasRetentionLimits.SweepPeriod(TimeSpan.FromDays(shortest));
+        await this.RegisterOrUpdateReminder(CanvasRetentionLimits.SweepReminderName, period, period);
+    }
+
+    private async Task UnregisterSweepReminderAsync()
+    {
+        if (await this.GetReminder(CanvasRetentionLimits.SweepReminderName) is { } reminder)
+        {
+            await this.UnregisterReminder(reminder);
+        }
     }
 
     public Task<long> GetTotalBytesAsync() => Task.FromResult(state.State.TotalBytes);

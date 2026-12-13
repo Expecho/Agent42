@@ -90,6 +90,10 @@ public sealed class CanvasSnapshot
     /// <summary>Insertion order.</summary>
     [Id(4)]
     public List<CanvasWidgetRecord> Widgets { get; set; } = [];
+
+    /// <summary>The last committed write (<see cref="CanvasState.LastWriteUtc"/>); default means unknown (a canvas from before the field).</summary>
+    [Id(5)]
+    public DateTimeOffset LastWriteUtc { get; set; }
 }
 
 /// <summary>What a grain write did.</summary>

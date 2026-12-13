@@ -26,7 +26,8 @@ public sealed partial class CanvasService(
     CanvasWriteLimiter limiter,
     ILogger<CanvasService> logger,
     CanvasUserWriteBudget? budget = null,
-    long? userByteCap = null)
+    long? userByteCap = null,
+    TimeProvider? clock = null)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
 

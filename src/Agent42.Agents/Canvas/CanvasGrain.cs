@@ -19,6 +19,13 @@ public sealed class CanvasState
     /// <summary>A <see cref="List{T}"/>, never an <c>IReadOnlyList</c> (a collection expression there does not round-trip).</summary>
     [Id(3)]
     public List<CanvasWidgetRecord> Widgets { get; set; } = [];
+
+    /// <summary>
+    /// When the last committed write landed (create, widget write, move, rename). Trailing field, default means UNKNOWN: a canvas
+    /// stored before it has no timestamp and the retention sweep leaves it alone until its next write (fail safe, ADR 0166 amendment).
+    /// </summary>
+    [Id(4)]
+    public DateTimeOffset LastWriteUtc { get; set; }
 }
 
 /// <summary>
@@ -27,9 +34,12 @@ public sealed class CanvasState
 /// widgets it is about 100 KB against the 2 MB item limit.
 /// </summary>
 public sealed class CanvasGrain(
-    [PersistentState("canvas", AgentGrain.StorageProviderName)] IPersistentState<CanvasState> state)
+    [PersistentState("canvas", AgentGrain.StorageProviderName)] IPersistentState<CanvasState> state,
+    TimeProvider? timeProvider = null)
     : Grain, ICanvasGrain
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+
     private CanvasState S => state.State;
 
     private bool Exists => S.Created != default;
@@ -42,6 +52,7 @@ public sealed class CanvasGrain(
         {
             S.Title = title;
             S.Created = DateTimeOffset.UtcNow;
+            S.LastWriteUtc = _time.GetUtcNow();
             S.Rev++;
             await state.WriteStateAsync();
         }
@@ -167,6 +178,7 @@ public sealed class CanvasGrain(
         S.Title = "";
         S.Created = default;
         S.Rev = 0;
+        S.LastWriteUtc = default;
         S.Widgets = [];
         await state.ClearStateAsync();
         return new CanvasWriteResult { Status = CanvasWriteStatus.Ok, OrphanedBlobKeys = keys };
@@ -188,6 +200,7 @@ public sealed class CanvasGrain(
         Created = S.Created,
         Rev = S.Rev,
         Widgets = [.. S.Widgets],
+        LastWriteUtc = S.LastWriteUtc,
     };
 
     private CanvasWriteResult Refuse(CanvasWriteStatus status) => new() { Status = status, CanvasRev = S.Rev };
@@ -197,6 +210,7 @@ public sealed class CanvasGrain(
     private async Task<CanvasWriteResult> CommitAsync(CanvasWidgetRecord? widget, List<string>? orphaned = null)
     {
         S.Rev++;
+        S.LastWriteUtc = _time.GetUtcNow();
         await state.WriteStateAsync();
         return new CanvasWriteResult
         {
