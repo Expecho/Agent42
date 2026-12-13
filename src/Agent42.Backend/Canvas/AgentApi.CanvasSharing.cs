@@ -175,6 +175,9 @@ public static partial class AgentApi
             CanvasWidgetKind.Image => includeHtmlAndImages,
             // A map is an image drawn by Google on the key of the owner: third-party content on the owner's bill, so the same switch (ADR 0167).
             CanvasWidgetKind.Map => includeHtmlAndImages,
+            // A question is addressed to the owner and its answer goes back to an outside agent: it never appears on a public link, whatever
+            // the switch says (ADR 0168). Explicit, not left to the default, so the intent is on the page.
+            CanvasWidgetKind.Question => false,
             _ => false,
         };
 

@@ -25,6 +25,8 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":\"n/a\",\"extra\":{\"any\":[1]}}" },
         { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"Run tests\",\"state\":\"todo\"}]}" },
         { CanvasWidgetKind.Code, "{\"language\":\"csharp\",\"code\":\"var x = 1;\\nvar y = 2;\",\"filename\":\"Program.cs\"}" },
+        { CanvasWidgetKind.Question, "{\"prompt\":\"Deploy 1.4 to prod?\",\"type\":\"choice\",\"choices\":[{\"id\":\"yes\",\"label\":\"Yes\"},{\"id\":\"no\",\"label\":\"No\"}],\"expiresInMinutes\":60}" },
+        { CanvasWidgetKind.Question, "{\"prompt\":\"Ticket\",\"type\":\"form\",\"fields\":[{\"id\":\"ticket\",\"label\":\"Ticket number\",\"kind\":\"text\",\"required\":true},{\"id\":\"env\",\"label\":\"Env\",\"kind\":\"select\",\"options\":[\"dev\",\"prod\"]}],\"extra\":1}" },
         { CanvasWidgetKind.Map, "{\"center\":{\"lat\":52.37,\"lng\":4.89},\"zoom\":12}" },
         { CanvasWidgetKind.Map, "{\"markers\":[{\"lat\":-90,\"lng\":180,\"label\":\"Z\"},{\"lat\":0,\"lng\":0}],\"type\":\"hybrid\",\"path\":[{\"lat\":1,\"lng\":2}],\"extra\":true}" },
         { CanvasWidgetKind.Code, "{\"language\":\"diff\",\"code\":\"@@ -1 +1 @@\\n-old\\n+new\\n\"}" },
@@ -92,6 +94,10 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":5}" },
         { CanvasWidgetKind.Checklist, "[]" },
         { CanvasWidgetKind.Code, "[]" },
+        { CanvasWidgetKind.Question, "[]" },
+        { CanvasWidgetKind.Question, "{}" },
+        { CanvasWidgetKind.Question, "{\"prompt\":\"x\",\"type\":\"choice\",\"choices\":[{\"id\":\"a\",\"label\":\"A\"}]}" },
+        { CanvasWidgetKind.Question, "{\"prompt\":\"x\",\"type\":\"form\",\"fields\":[{\"id\":\"p\",\"label\":\"Password\",\"kind\":\"password\"}]}" },
         { CanvasWidgetKind.Map, "[]" },
         { CanvasWidgetKind.Map, "{}" },
         { CanvasWidgetKind.Map, "{\"center\":{\"lat\":1,\"lng\":1}}" },
@@ -174,10 +180,11 @@ public sealed class CanvasWidgetValidatorTests
     }
 
     [Fact]
-    public void OnlyTheLog_KeepsNoHistory()
+    public void OnlyTheLogAndTheQuestion_KeepNoHistory()
     {
         Assert.False(CanvasWidgetKinds.KeepsHistory("log"));
-        Assert.All(CanvasWidgetKinds.All.Where(k => k != CanvasWidgetKind.Log), k => Assert.True(CanvasWidgetKinds.KeepsHistory(CanvasWidgetKinds.Name(k))));
+        Assert.False(CanvasWidgetKinds.KeepsHistory("question"));
+        Assert.All(CanvasWidgetKinds.All.Where(k => k is not (CanvasWidgetKind.Log or CanvasWidgetKind.Question)), k => Assert.True(CanvasWidgetKinds.KeepsHistory(CanvasWidgetKinds.Name(k))));
         Assert.True(CanvasWidgetKinds.KeepsHistory("no-such-kind"));
     }
 

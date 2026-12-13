@@ -17,6 +17,7 @@ public enum CanvasWidgetKind
     Log,
     Code,
     Map,
+    Question,
 }
 
 /// <summary>Parsing, wire names and default sizes for <see cref="CanvasWidgetKind"/>.</summary>
@@ -52,7 +53,8 @@ public static class CanvasWidgetKinds
     /// The grain orphans the superseded blob for such a kind instead of retaining it. Takes the stored wire name; an unknown name
     /// keeps history like any other.
     /// </summary>
-    public static bool KeepsHistory(string kindName) => !(TryParse(kindName, out var kind) && kind == CanvasWidgetKind.Log);
+    public static bool KeepsHistory(string kindName)
+        => !(TryParse(kindName, out var kind) && kind is CanvasWidgetKind.Log or CanvasWidgetKind.Question);
 
     /// <summary>The default (width, height) in grid units, used when the caller gives none.</summary>
     public static (int W, int H) DefaultSize(CanvasWidgetKind kind) => kind switch
@@ -71,6 +73,7 @@ public static class CanvasWidgetKinds
         CanvasWidgetKind.Log => (6, 5),
         CanvasWidgetKind.Code => (6, 6),
         CanvasWidgetKind.Map => (6, 6),
+        CanvasWidgetKind.Question => (4, 4),
         _ => (4, 4),
     };
 }

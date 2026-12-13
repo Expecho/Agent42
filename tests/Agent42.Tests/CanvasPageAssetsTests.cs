@@ -15,6 +15,24 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
 {
     private readonly HttpClient _client = fixture.Client;
 
+    // ADR 0168: the owner page now holds a one-click consequential action, so only this origin may frame it. The share viewer and the
+    // fleet page are other surfaces and must not inherit the header.
+    [Fact]
+    public async Task OnlyTheOwnerCanvasPage_CarriesFrameAncestorsSelf()
+    {
+        foreach (var path in new[] { "/canvas/", "/canvas/canvas.js" })
+        {
+            var response = await _client.GetAsync(path);
+            Assert.Equal(["frame-ancestors 'self'"], response.Headers.GetValues("Content-Security-Policy"));
+        }
+
+        foreach (var path in new[] { "/shared/canvas.html", "/fleet/", "/" })
+        {
+            var response = await _client.GetAsync(path);
+            Assert.False(response.Headers.Contains("Content-Security-Policy"), path);
+        }
+    }
+
     [Fact]
     public async Task CanvasPage_AndAssets_AreServed()
     {

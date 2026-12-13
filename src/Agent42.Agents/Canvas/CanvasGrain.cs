@@ -94,6 +94,11 @@ public sealed class CanvasGrain(
             return Task.FromResult(Refuse(CanvasWriteStatus.BytesLimit));
         }
 
+        if (widget.Kind == CanvasWidgetKinds.Name(CanvasWidgetKind.Question) && OpenQuestions() >= CanvasLimits.MaxOpenQuestionsPerCanvas)
+        {
+            return Task.FromResult(Refuse(CanvasWriteStatus.QuestionLimit));
+        }
+
         widget.Rev = Math.Max(widget.Rev, 1);
         widget.ContentWhenUtc = _time.GetUtcNow();
         S.Widgets.Add(widget);
@@ -111,6 +116,12 @@ public sealed class CanvasGrain(
         if (update.ExpectedRev is { } expected && expected != widget.Rev)
         {
             return Task.FromResult(Refuse(CanvasWriteStatus.Conflict));
+        }
+
+        // An answered or declined question is final: the agent asks a new one (the owner answered THIS prompt).
+        if (update.ContentBlobKey is not null && widget.QuestionState.Length > 0)
+        {
+            return Task.FromResult(Refuse(CanvasWriteStatus.Answered));
         }
 
         var before = TotalBytes();
@@ -172,6 +183,55 @@ public sealed class CanvasGrain(
         widget.ContentWhenUtc = _time.GetUtcNow();
         widget.Rev++;
         return true;
+    }
+
+    /// <summary>
+    /// The owner answers (or declines) a question. State machine: the FIRST answer wins and is final; the same answer again is an
+    /// idempotent Ok with no write; a different one is <see cref="CanvasWriteStatus.Answered"/>. <paramref name="rev"/> is the widget
+    /// revision the owner's card showed: a mismatch is a Conflict (the agent swapped the prompt under them). An expired question is
+    /// refused, never revived. <paramref name="answer"/> is already validated and canonical (the service owns the schema).
+    /// </summary>
+    public async Task<CanvasWriteResult> AnswerAsync(string widgetId, int rev, string answer, bool declined)
+    {
+        var widget = Find(widgetId);
+        if (widget is null || widget.Kind != CanvasWidgetKinds.Name(CanvasWidgetKind.Question))
+        {
+            return Refuse(CanvasWriteStatus.NotFound);
+        }
+
+        var state = declined ? CanvasQuestionStates.Declined : CanvasQuestionStates.Answered;
+        if (widget.QuestionState.Length > 0)
+        {
+            var same = widget.AnsweredRev == rev && widget.QuestionState == state && widget.Answer == answer;
+            if (same)
+            {
+                return new CanvasWriteResult { Status = CanvasWriteStatus.Ok, CanvasRev = S.Rev, Widget = widget };
+            }
+
+            return Refuse(widget.AnsweredRev == rev ? CanvasWriteStatus.Answered : CanvasWriteStatus.Conflict);
+        }
+
+        if (CanvasQuestionStates.Of(widget, _time.GetUtcNow()) == CanvasQuestionStates.Expired)
+        {
+            return Refuse(CanvasWriteStatus.Expired);
+        }
+
+        if (widget.Rev != rev)
+        {
+            return Refuse(CanvasWriteStatus.Conflict);
+        }
+
+        widget.Answer = answer;
+        widget.QuestionState = state;
+        widget.AnsweredRev = rev;
+        widget.AnsweredUtc = _time.GetUtcNow();
+        return await CommitAsync(widget);
+    }
+
+    private int OpenQuestions()
+    {
+        var now = _time.GetUtcNow();
+        return S.Widgets.Count(w => w.Kind == CanvasWidgetKinds.Name(CanvasWidgetKind.Question) && CanvasQuestionStates.Of(w, now) == CanvasQuestionStates.Open);
     }
 
     public Task<CanvasWriteResult> MoveWidgetAsync(string widgetId, CanvasPlacement placement)

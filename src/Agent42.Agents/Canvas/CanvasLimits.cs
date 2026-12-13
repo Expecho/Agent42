@@ -126,6 +126,45 @@ public static class CanvasLimits
     /// <summary>Map draws per user per hour for share viewers, a SEPARATE budget so a link holder cannot starve the maps of the owner.</summary>
     public const int MaxShareMapRendersPerHour = 30;
 
+    /// <summary>Prompt of a question widget, in characters (ADR 0168).</summary>
+    public const int MaxQuestionPromptChars = 500;
+
+    /// <summary>Choices of a choice question (2 to this).</summary>
+    public const int MaxQuestionChoices = 6;
+
+    /// <summary>Label of a choice, and of a select option, in characters.</summary>
+    public const int MaxQuestionChoiceLabelChars = 60;
+
+    /// <summary>Fields of a form question (1 to this).</summary>
+    public const int MaxQuestionFields = 5;
+
+    /// <summary>Label of a form field, in characters.</summary>
+    public const int MaxQuestionFieldLabelChars = 80;
+
+    /// <summary>Options of a select field (2 to this).</summary>
+    public const int MaxQuestionSelectOptions = 10;
+
+    /// <summary>One text answer, in characters.</summary>
+    public const int MaxQuestionAnswerTextChars = 500;
+
+    /// <summary>Longest an agent may ask a question stay open: 7 days. The expiry is fixed when the question is created.</summary>
+    public const int MaxQuestionExpiryMinutes = 10_080;
+
+    /// <summary>Expiry of a question that names none: 24 hours.</summary>
+    public const int DefaultQuestionExpiryMinutes = 1_440;
+
+    /// <summary>
+    /// The stored answer of a question, in UTF-8 bytes. Five 500-character text fields are 2 500 characters before the JSON overhead, so
+    /// 2 KB would make a valid form unsubmittable; 4 KB fits them (ASCII) and an over-cap answer is refused with a message, never cut.
+    /// Grain arithmetic: the answer lives on the widget record, so at the 100-widget cap it is at most 100 x (4 KB + about 200 bytes of
+    /// the other new fields) = about 420 KB on top of the canvas grain, inside the 2 MB item together with the revisions (a test in
+    /// <c>CanvasHistoryTests</c> asserts the serialised worst case stays under 1 MB).
+    /// </summary>
+    public const int MaxQuestionAnswerBytes = 4 * 1024;
+
+    /// <summary>Open (unanswered, unexpired) questions on one canvas. Each is a prompt waiting for the owner, so it is bounded far below the widget cap.</summary>
+    public const int MaxOpenQuestionsPerCanvas = 10;
+
     /// <summary>Status detail length, in characters.</summary>
     public const int MaxStatusDetailChars = 500;
 

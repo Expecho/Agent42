@@ -693,3 +693,72 @@ test("a map widget asks for a key, draws once the user saved one, and stays off 
     await request.delete("/api/maps-key");
   }
 });
+
+// The question widget (ADR 0168). An outside agent asks the owner; the owner answers on the page; the first answer is final; a card drawn from
+// a prompt the agent has since reworded is refused and redrawn; a public link never shows a question, whatever the switch says.
+test("a question: the owner answers a choice and a form, the first answer is final, a stale card is redrawn, and a public link never shows it", async ({ page, request, browser }) => {
+  const stamp = Date.now();
+  const { call, canvasId, url } = await sharedCanvas(request, stamp);
+  const choice = (version) => JSON.stringify({
+    prompt: `Deploy ${version} to prod?`, type: "choice", choices: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }], expiresInMinutes: 60,
+  });
+  const asked = await call("canvas_add_widget", { canvasId, kind: "question", title: "Deploy?", content: choice("1.4") });
+  const form = await call("canvas_add_widget", {
+    canvasId, kind: "question", title: "Ticket",
+    content: JSON.stringify({ prompt: "Which ticket?", type: "form", fields: [{ id: "ticket", label: "Ticket number", kind: "text", required: true }, { id: "urgent", label: "Urgent", kind: "bool" }] }),
+  });
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  const card = page.locator(".widget", { hasText: "Deploy 1.4 to prod?" });
+  await expect(card).toContainText(`e2e-live-${stamp}, an outside agent. Your answer is sent to it.`);
+  await expect(card.getByRole("button", { name: "Decline" })).toBeVisible();
+
+  // A card drawn from 1.4 while the agent rewords it to 1.5: the live update redraws it, so the owner answers the prompt they can read.
+  await call("canvas_update_widget", { canvasId, widgetId: asked.widgetId, content: choice("1.5") });
+  const reworded = page.locator(".widget", { hasText: "Deploy 1.5 to prod?" });
+  await expect(reworded).toBeVisible();
+  // A direct answer for the old revision is refused by the server (the bait-and-switch guard).
+  const stale = await request.post(`/api/canvases/${canvasId}/widgets/${asked.widgetId}/answer`, { data: { rev: 1, answer: "yes" } });
+  expect(stale.status()).toBe(409);
+
+  await reworded.getByRole("button", { name: "Yes" }).click();
+  await expect(reworded).toContainText("Answered: Yes");
+  await expect(reworded.getByRole("button", { name: "Yes" })).toHaveCount(0);
+  const again = await request.post(`/api/canvases/${canvasId}/widgets/${asked.widgetId}/answer`, { data: { rev: 2, answer: "no" } });
+  expect(again.status()).toBe(409);
+
+  const ticket = page.locator(".widget", { hasText: "Which ticket?" });
+  await ticket.getByRole("button", { name: "Send" }).click();
+  expect(await ticket.locator("input[type=text]").evaluate((el) => el.validity.valueMissing)).toBe(true);
+  await ticket.getByLabel("Ticket number").fill("ABC-42");
+  await ticket.getByLabel("Urgent").check();
+  await ticket.getByRole("button", { name: "Send" }).click();
+  await expect(ticket).toContainText("Answered: Ticket number: ABC-42; Urgent: true");
+
+  const stored = await (await request.get(`/api/canvases/${canvasId}/widgets/${form.widgetId}/answer`)).json();
+  expect(stored.state).toBe("answered");
+  expect(stored.answer.values.ticket).toBe("ABC-42");
+
+  // A public link never shows a question, with the html and image switch on or off.
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    await viewer.goto(url);
+    await expect(viewer.locator('.widget[data-kind="text"]')).toBeVisible();
+    await expect(viewer.locator('.widget[data-kind="question"]')).toHaveCount(0);
+    await request.put(`/api/canvases/${canvasId}/share`, { data: { enabled: true, includeHtmlAndImages: true } });
+    await viewer.reload();
+    await expect(viewer.locator('.widget[data-kind="text"]')).toBeVisible();
+    await expect(viewer.locator('.widget[data-kind="question"]')).toHaveCount(0);
+    expect(await viewer.content()).not.toContain("ABC-42");
+  } finally {
+    await pub.close();
+  }
+
+  // Decline is final too.
+  const second = await call("canvas_add_widget", { canvasId, kind: "question", title: "Skip?", content: choice("2.0") });
+  const skip = page.locator(".widget", { hasText: "Deploy 2.0 to prod?" });
+  await skip.getByRole("button", { name: "Decline" }).click();
+  await expect(skip).toContainText("Declined.");
+  expect((await request.post(`/api/canvases/${canvasId}/widgets/${second.widgetId}/answer`, { data: { rev: 1, answer: "yes" } })).status()).toBe(409);
+});

@@ -31,6 +31,7 @@ public sealed class StaticAssetsServerFixture : IAsyncLifetime
         });
         appBuilder.WebHost.UseTestServer();
         _app = appBuilder.Build();
+        Agent42.Backend.CanvasPageHeaders.UseCanvasPageHeaders(_app); // before the static files, as in Program.cs (ADR 0168)
         _app.UseDefaultFiles();
         _app.UseStaticFiles();
         Agent42.Backend.SharedViewerPreview.UseSharedViewerPreview(_app); // the real middleware over the real wwwroot

@@ -8,10 +8,14 @@ public sealed record CanvasSummaryResponse(string Id, string Title, DateTimeOffs
 
 public sealed record CanvasRetentionRequest(int Days);
 
-/// <summary>A widget's metadata. No blob key: content is fetched from <c>/widgets/{id}/content</c>.</summary>
+/// <summary>
+/// A widget's metadata. No blob key: content is fetched from <c>/widgets/{id}/content</c>. The last three are a question's state, expiry and
+/// answer time (ADR 0168) and are absent for every other kind; never the answer text (the owner GET route serves that).
+/// </summary>
 public sealed record CanvasWidgetResponse(
     string Id, string Kind, string Title, string AuthorId, string AuthorName, string AuthorKind,
-    int X, int Y, int W, int H, int Z, int Rev, int ContentBytes);
+    int X, int Y, int W, int H, int Z, int Rev, int ContentBytes,
+    string? QuestionState = null, DateTimeOffset? ExpiresUtc = null, DateTimeOffset? AnsweredUtc = null);
 
 /// <summary>One canvas with its widgets and revision (the same shape as the SSE <c>snapshot</c> event data).</summary>
 public sealed record CanvasSnapshotResponse(string Id, string Title, DateTimeOffset Created, int Rev, IReadOnlyList<CanvasWidgetResponse> Widgets);
@@ -465,7 +469,10 @@ public static partial class AgentApi
     }
 
     private static CanvasWidgetResponse ToWidgetResponse(CanvasWidgetRecord w)
-        => new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes);
+        => w.ExpiresUtc == default
+            ? new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes)
+            : new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes,
+                CanvasQuestionStates.Of(w, TimeProvider.System.GetUtcNow()), w.ExpiresUtc, w.AnsweredUtc == default ? null : w.AnsweredUtc);
 
     private static CanvasSnapshotResponse ToCanvasResponse(string id, CanvasSnapshot s)
         => new(id, s.Title, s.Created, s.Rev, [.. s.Widgets.Select(ToWidgetResponse)]);

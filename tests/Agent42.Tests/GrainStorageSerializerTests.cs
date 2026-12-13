@@ -424,6 +424,45 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(30L, legacy.StoredBytes());
     }
 
+    // ADR 0168: the question fields round-trip on the Cosmos JSON path, and a widget stored before them reads as unanswered with no expiry
+    // (trailing fields with defaults: no migration, no default-true bool, no collection).
+    [Fact]
+    public void CanvasQuestionFields_RoundTrip_AndAWidgetFromBeforeThemReadsUnanswered()
+    {
+        var when = new DateTimeOffset(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
+        var state = new CanvasState
+        {
+            Title = "Board",
+            Created = when,
+            Widgets =
+            [
+                new CanvasWidgetRecord
+                {
+                    Id = "q1", Kind = "question", Rev = 2, ContentBlobKey = "u/c/q1/2", ContentBytes = 90,
+                    Answer = "{\"values\":{\"t\":\"A-1\"}}", AnsweredUtc = when, ExpiresUtc = when.AddHours(1), QuestionState = "answered", AnsweredRev = 2,
+                },
+            ],
+        };
+
+        var bytes = Serializer().Serialize(state);
+        var restored = Serializer().Deserialize<CanvasState>(bytes).Widgets.Single();
+
+        Assert.Equal(("{\"values\":{\"t\":\"A-1\"}}", when, when.AddHours(1), "answered", 2), (restored.Answer, restored.AnsweredUtc, restored.ExpiresUtc, restored.QuestionState, restored.AnsweredRev));
+
+        // The document an earlier deployment wrote has none of the five members.
+        var document = System.Text.Json.Nodes.JsonNode.Parse(bytes.ToString())!;
+        var widgets = document["Widgets"]!;
+        var widget = (widgets["$values"] ?? widgets).AsArray()[0]!.AsObject();
+        foreach (var name in new[] { "Answer", "AnsweredUtc", "ExpiresUtc", "QuestionState", "AnsweredRev" })
+        {
+            Assert.True(widget.Remove(name), name);
+        }
+
+        var legacy = Serializer().Deserialize<CanvasState>(new BinaryData(document.ToJsonString())).Widgets.Single();
+        Assert.Equal(("", default(DateTimeOffset), default(DateTimeOffset), "", 0), (legacy.Answer, legacy.AnsweredUtc, legacy.ExpiresUtc, legacy.QuestionState, legacy.AnsweredRev));
+        Assert.Equal(CanvasQuestionStates.Open, CanvasQuestionStates.Of(legacy, when));
+    }
+
     [Fact]
     public void CanvasIndex_RoundTrips_AndAnEmptyIndexKeepsAList()
     {

@@ -348,6 +348,7 @@
     delta("widget-added", d => upsert(d.widget, true));
     delta("widget-updated", d => upsert(d.widget, true));
     delta("widget-moved", d => upsert(d.widget, false));
+    delta("widget-answered", d => upsert(d.widget, true));
     delta("widget-removed", d => removeWidget(d.widgetId));
     delta("canvas-renamed", d => {
       const c = S.canvases.find(x => x.id === id);
@@ -816,6 +817,30 @@
       void drawMap(box, rec, ticket);
     },
 
+    // question: an outside agent asks the OWNER (ADR 0168). The banner names the asker (the key name, never the content) and says the answer is
+    // sent to it. Everything is textContent and real controls. The answer carries the widget rev this card was drawn from, so a prompt the agent
+    // swapped under the owner is a 409 and a re-render, never an answer to a question they did not read.
+    question(body, text, rec) {
+      const q = parseJson(text);
+      if (!q || typeof q !== "object" || typeof q.prompt !== "string" || (q.type !== "choice" && q.type !== "form")) throw new Error("a question is a JSON object with a prompt and a type");
+      const ticket = rec.qTicket = (rec.qTicket || 0) + 1;
+      clearTimeout(rec.qTimer);
+      const asker = rec.w.authorName || "an agent";
+      const card = h("div", { class: "question" },
+        h("p", { class: "q-from", text: "Asked by " + asker + ", an outside agent. Your answer is sent to it." }),
+        h("p", { class: "q-prompt", text: q.prompt }));
+      body.append(card);
+      const expires = rec.w.expiresUtc ? Date.parse(rec.w.expiresUtc) : NaN;
+      const state = rec.w.questionState === "answered" || rec.w.questionState === "declined" ? rec.w.questionState
+        : (Number.isFinite(expires) && Date.now() >= expires ? "expired" : "open");
+      if (state !== "open") { void showAnswer(card, q, rec, state, ticket); return; }
+      if (Number.isFinite(expires)) {
+        card.append(h("p", { class: "q-meta", text: "Expires in " + remaining(expires - Date.now()) + "." }));
+        rec.qTimer = setTimeout(() => { if (body.isConnected && ticket === rec.qTicket) refreshContent(rec); }, Math.min(expires - Date.now() + 500, 2147483000));
+      }
+      card.append(q.type === "choice" ? choiceControls(q, rec) : formControls(q, rec));
+    },
+
     // html runs ONLY inside a sandboxed iframe whose document is the frame route: the response header (CSP sandbox, no
     // allow-same-origin, connect-src none) is the safety, the attribute is the second layer. Never srcdoc, never innerHTML.
     html(body, _text, rec) {
@@ -832,6 +857,95 @@
   };
 
   // /api/canvases/{id}/widgets/{wid}/{frame|image}?rev=N (the revision keeps a replaced image or page from a stale cache).
+  const remaining = ms => {
+    const m = Math.max(1, Math.round(ms / 60000));
+    return m < 90 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " days";
+  };
+
+  // The owner answers (or declines). Controls are disabled while the request is in flight. A 409 means the question changed or was answered
+  // meanwhile: say so and resubscribe, which redraws every card from the server's state.
+  async function sendAnswer(rec, payload, controls) {
+    const buttons = controls.querySelectorAll("button, input, select");
+    buttons.forEach(b => { b.disabled = true; });
+    const r = await api("POST", `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}/answer`, { rev: rec.w.rev, ...payload });
+    if (r.ok && r.data && r.data.widget) { upsert(r.data.widget, true); return; }
+    toast(errorOf(r));
+    if (r.status === 409) reconnect(S.current, 0);
+    else buttons.forEach(b => { b.disabled = false; });
+  }
+
+  const declineButton = (rec, controls) => h("button", { class: "btn", type: "button", text: "Decline", onclick: () => sendAnswer(rec, { declined: true }, controls) });
+
+  function choiceControls(q, rec) {
+    const controls = h("div", { class: "q-actions" });
+    for (const c of Array.isArray(q.choices) ? q.choices : []) {
+      controls.append(h("button", { class: "btn primary", type: "button", text: String(c.label ?? c.id), onclick: () => sendAnswer(rec, { answer: String(c.id) }, controls) }));
+    }
+    controls.append(declineButton(rec, controls));
+    return controls;
+  }
+
+  function formControls(q, rec) {
+    const fields = (Array.isArray(q.fields) ? q.fields : []).map(f => ({ f, input: fieldInput(f) }));
+    const form = h("form", { class: "q-form" }, ...fields.map(({ f, input }) =>
+      h("label", { class: "q-field" + (f.kind === "bool" ? " q-check" : "") }, f.kind === "bool" ? input : null, String(f.label ?? f.id) + (f.required ? " *" : ""), f.kind === "bool" ? null : input)));
+    const send = h("button", { class: "btn primary", type: "submit", text: "Send" });
+    form.append(h("div", { class: "q-actions" }, send, declineButton(rec, form)));
+    form.addEventListener("submit", ev => {
+      ev.preventDefault();
+      if (!form.reportValidity()) return;
+      const answer = {};
+      for (const { f, input } of fields) {
+        const v = fieldValue(f, input);
+        if (v !== undefined) answer[f.id] = v;
+      }
+      void sendAnswer(rec, { answer }, form);
+    });
+    return form;
+  }
+
+  function fieldInput(f) {
+    let input;
+    if (f.kind === "select") {
+      input = h("select", {}, h("option", { value: "", text: "—" }), ...(Array.isArray(f.options) ? f.options : []).map(o => h("option", { value: String(o), text: String(o) })));
+    } else if (f.kind === "bool") {
+      input = h("input", { type: "checkbox" });
+    } else if (f.kind === "number") {
+      input = h("input", { type: "number", step: "any" });
+    } else {
+      input = h("input", { type: "text", maxlength: "500" });
+    }
+    if (f.required && f.kind !== "bool") input.required = true;
+    return input;
+  }
+
+  function fieldValue(f, input) {
+    if (f.kind === "bool") return input.checked;
+    if (f.kind === "number") return Number.isNaN(input.valueAsNumber) ? undefined : input.valueAsNumber;
+    const v = f.kind === "select" ? input.value : input.value.trim();
+    return v === "" ? undefined : v;
+  }
+
+  // The read-only result: the answer of the owner, fetched from the owner-only GET (the widget response never carries the answer text).
+  async function showAnswer(card, q, rec, state, ticket) {
+    const result = h("p", { class: "q-result", text: state === "expired" ? "Expired. Nobody answered in time." : state === "declined" ? "Declined." : "Answered." });
+    card.append(result);
+    if (state !== "answered") return;
+    const r = await api("GET", `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}/answer`);
+    if (ticket !== rec.qTicket || !card.isConnected || !r.ok || !r.data || !r.data.answer) return;
+    result.className = "q-result q-answered";
+    result.textContent = "Answered: " + answerText(q, r.data.answer);
+  }
+
+  function answerText(q, a) {
+    if (typeof a.choice === "string") {
+      const c = (Array.isArray(q.choices) ? q.choices : []).find(x => x.id === a.choice);
+      return String(c ? c.label : a.choice);
+    }
+    const values = a.values && typeof a.values === "object" ? a.values : {};
+    return (Array.isArray(q.fields) ? q.fields : []).filter(f => Object.hasOwn(values, f.id)).map(f => String(f.label ?? f.id) + ": " + String(values[f.id])).join("; ");
+  }
+
   const widgetRoute = (rec, tail) =>
     `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}/${tail}?rev=${encodeURIComponent(rec.w.rev)}`;
 

@@ -298,6 +298,7 @@ app.UseCanvasMcpKeyGate();
 // self-enforcing surface is wired in one place.
 app.UseLocalBridge();
 
+app.UseCanvasPageHeaders();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseSharedViewerPreview();

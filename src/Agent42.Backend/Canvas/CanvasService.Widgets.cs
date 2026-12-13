@@ -233,6 +233,7 @@ public sealed partial class CanvasService
         }
 
         widget.Z = placement?.Z ?? (snapshot.Widgets.Count == 0 ? 0 : snapshot.Widgets.Max(w => w.Z) + 1);
+        StampExpiry(widget, kind, bytes);
         if (!await TryPutAsync(widget.ContentBlobKey, bytes))
         {
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);
@@ -264,6 +265,12 @@ public sealed partial class CanvasService
         if (expectedRev is { } expected && expected != widget!.Rev)
         {
             return Refusal(new CanvasWriteResult { Status = CanvasWriteStatus.Conflict });
+        }
+
+        // The banner on a question names the agent that asked it, so nobody else may reword it (the owner deletes it instead).
+        if ((content is not null || image is not null) && IsQuestion(widget!) && author.Kind != CanvasAuthorKind.Agent)
+        {
+            return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Forbidden, "Only the agent that asked a question can change it. Remove it instead.");
         }
 
         var update = new CanvasWidgetUpdate { ExpectedRev = expectedRev, Title = title };
