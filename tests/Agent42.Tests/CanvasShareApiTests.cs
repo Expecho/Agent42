@@ -430,6 +430,8 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         [CanvasWidgetKind.Checklist] = (true, true, true),
         [CanvasWidgetKind.Code] = (true, true, true),
         [CanvasWidgetKind.Log] = (true, true, true),
+        // A map is third-party content drawn on the key of the owner: the same switch as an image (ADR 0167).
+        [CanvasWidgetKind.Map] = (false, true, true),
     };
 
     [Fact]

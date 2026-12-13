@@ -41,7 +41,7 @@ public sealed class TestHttpServer : IAsyncDisposable
     /// <summary>The server's base URL, e.g. <c>http://127.0.0.1:52413</c>.</summary>
     public string BaseUrl => $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
 
-    public sealed record HttpReply(int Status, string ContentType, string Body, string? Location = null);
+    public sealed record HttpReply(int Status, string ContentType, string Body, string? Location = null, byte[]? BodyBytes = null);
 
     private async Task AcceptLoopAsync(Func<string, HttpReply> respond)
     {
@@ -89,7 +89,7 @@ public sealed class TestHttpServer : IAsyncDisposable
                 var startLine = head.ToString().Split("\r\n")[0];
                 var reply = respond(startLine);
 
-                var body = Encoding.UTF8.GetBytes(reply.Body);
+                var body = reply.BodyBytes ?? Encoding.UTF8.GetBytes(reply.Body);
                 var header = new StringBuilder()
                     .Append($"HTTP/1.1 {reply.Status} X\r\n")
                     .Append($"Content-Type: {reply.ContentType}\r\n")

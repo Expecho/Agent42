@@ -81,7 +81,7 @@ public static class CanvasToolDescriptions
         "give the user in your reply as a Markdown link. Use it when the user asks you to put, pin or keep something on their canvas. " +
         "Do NOT paste the same content in your reply as well: say what you pushed and give the link. Position is automatic. " +
         LimitsText +
-        "kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, log, code (NOT image or html: those are refused here), " +
+        "kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, log, code (NOT image, html or map: those are refused here), " +
         "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
         KindExamples +
         $"The widget is attributed to this chat. At most {CanvasToolLimits.MaxPushesPerTurn} pushes per turn.";
@@ -98,9 +98,10 @@ public static class CanvasToolDescriptions
         "Add one widget to a canvas and return its widgetId. The author is taken from the API key you call with, never from an argument. " +
         "Position (x, y) and size (w, h, in 12-column grid units) are optional: omit them and the widget is auto-placed without overlap. " +
         LimitsText +
-        "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, log, code, image, html, " +
+        "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, log, code, map, image, html, " +
         "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
         KindExamples +
+        "map: {\"center\":{\"lat\":52.37,\"lng\":4.89},\"zoom\":12,\"type\":\"roadmap\",\"markers\":[{\"lat\":52.37,\"lng\":4.89,\"label\":\"A\"}],\"path\":[{\"lat\":52.37,\"lng\":4.89},{\"lat\":52.4,\"lng\":4.95}]} (a Google map image drawn with the own key of the owner; the owner must have saved one, else the widget asks for it. All optional except: without markers center and zoom are required. lat -90 to 90, lng -180 to 180, zoom 0 to 21, type roadmap, satellite, terrain or hybrid; at most 50 markers (label one character A-Z or 0-9, optional) and 200 path points; coordinates only, no addresses; a map is a still image, not pannable). " +
         "image: {\"url\":\"https://example.com/photo.png\"} (an https URL; http and data: are refused). To upload an image instead, leave content out and pass the file as the " +
         "imageBase64 argument, e.g. imageBase64: \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==\" " +
         "(PNG, JPEG, GIF or WebP only, checked by its bytes; at most 1 MB; SVG is refused; counts toward the canvas's 4 MB total). " +

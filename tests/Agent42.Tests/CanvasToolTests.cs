@@ -224,6 +224,7 @@ public sealed class CanvasToolTests
     [Theory]
     [InlineData("html")]
     [InlineData("image")]
+    [InlineData("map")]
     [InlineData("HTML")]
     public async Task Push_RefusesHtmlAndImage_WritingNothing(string kind)
     {

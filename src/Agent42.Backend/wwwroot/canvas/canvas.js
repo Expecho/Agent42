@@ -807,6 +807,15 @@
       }
     },
 
+    // A map is drawn by the SERVER (Google Static Maps, the own key of the owner, ADR 0167): the page fetches the image from the map route and
+    // shows it from a blob URL, so it can read the status (409 no key, 429 budget, 502 Google refused). The key never reaches this page.
+    map(body, _text, rec) {
+      const box = h("div", { class: "w-map" }, h("p", { class: "w-note", text: "Drawing the map\u2026" }));
+      body.append(box);
+      const ticket = rec.mapTicket = (rec.mapTicket || 0) + 1;
+      void drawMap(box, rec, ticket);
+    },
+
     // html runs ONLY inside a sandboxed iframe whose document is the frame route: the response header (CSP sandbox, no
     // allow-same-origin, connect-src none) is the safety, the attribute is the second layer. Never srcdoc, never innerHTML.
     html(body, _text, rec) {
@@ -825,6 +834,26 @@
   // /api/canvases/{id}/widgets/{wid}/{frame|image}?rev=N (the revision keeps a replaced image or page from a stale cache).
   const widgetRoute = (rec, tail) =>
     `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}/${tail}?rev=${encodeURIComponent(rec.w.rev)}`;
+
+  async function drawMap(box, rec, ticket) {
+    let res;
+    try { res = await fetch(widgetRoute(rec, "map"), { credentials: "same-origin" }); } catch { res = null; }
+    if (ticket !== rec.mapTicket || !box.isConnected) return;
+    if (res && res.ok) {
+      const img = h("img", { class: "w-img", alt: rec.w.title || "map", decoding: "async" });
+      img.onload = () => URL.revokeObjectURL(img.src);
+      img.src = URL.createObjectURL(await res.blob());
+      box.replaceChildren(img);
+      return;
+    }
+    const status = res ? res.status : 0;
+    if (status === 409) {
+      box.replaceChildren(h("p", { class: "w-note", text: "Add a Google Maps key to show this map." }),
+        h("button", { class: "btn", type: "button", text: "Open Maps", onclick: () => openMaps() }));
+    } else {
+      box.replaceChildren(h("p", { class: "w-note", text: status === 429 ? "Too many map requests this hour. Try again later." : "Map unavailable" }));
+    }
+  }
 
   function renderUnknown(body) { note(body, "This widget kind is not supported by this page."); }
 
@@ -887,16 +916,28 @@
     renderMaps();
   }
 
+  async function testMapsKey(out) {
+    out.textContent = "Drawing a test map\u2026";
+    const r = await api("POST", "/api/maps-key/test");
+    if (!r.ok || !r.data) { out.textContent = "The test could not run."; return; }
+    out.textContent = r.data.ok ? "The key works: a test map was drawn."
+      : r.data.reason === "no-key" ? "No key is saved."
+      : `Google refused the key or the request (${r.data.reason}). Check that the Maps Static API is enabled and the key restrictions allow it.`;
+  }
+
   function renderMaps() {
     const input = h("input", { type: "password", maxlength: "512", autocomplete: "off", spellcheck: "false", placeholder: "AIza…", "aria-label": "Google Maps API key" });
     const save = h("button", { class: "btn primary", type: "button", text: mapsState.hasKey ? "Replace key" : "Save key", onclick: () => saveMapsKey(input) });
+    const testOut = h("p", { class: "muted", role: "status" });
     const kids = [
       h("p", { class: "muted", text: "Map widgets are drawn by Google Static Maps with your own key. Agent42 has no map key of its own, so without one a map widget shows a notice." }),
       h("div", { class: "agent" },
         h("div", { class: "agent-name" }, h("b", { text: "Key" }), h("span", { class: "tag", text: mapsState.hasKey ? "saved" : "not set" })),
         h("label", { class: "field" }, h("span", { text: "API key (never shown again after saving)" }), input),
         h("div", { class: "agent-actions" }, save,
-          mapsState.hasKey ? h("button", { class: "btn danger", type: "button", text: "Remove key", onclick: removeMapsKey }) : null)),
+          mapsState.hasKey ? h("button", { class: "btn", type: "button", text: "Test (one billed request)", onclick: () => testMapsKey(testOut) }) : null,
+          mapsState.hasKey ? h("button", { class: "btn danger", type: "button", text: "Remove key", onclick: removeMapsKey }) : null),
+        testOut),
       h("p", { class: "warn-note", text: "Every map draw is a billed Google request on your account. In Google Cloud, restrict this key to the Maps Static API "
         + "and set a quota. Agent42 sends only a map's marker and path coordinates and one-letter labels to Google, through its server; the key never reaches a browser." }),
     ];

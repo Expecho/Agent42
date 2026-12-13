@@ -27,6 +27,8 @@ public static class CanvasMetrics
     public const string ShareLiveConnectionsName = "canvas.share.live.connections";
     public const string RetentionDeletedName = "canvas.retention.deleted";
     public const string HistoryRestoredName = "canvas.history.restored";
+    public const string MapRendersName = "canvas.map.renders";
+    public const string MapFailuresName = "canvas.map.failures";
 
     private static readonly Meter Meter = new(LiveTelemetryCaptureExtensions.OtelSourceName);
 
@@ -50,6 +52,18 @@ public static class CanvasMetrics
 
     private static readonly Counter<long> HistoryRestoredCounter =
         Meter.CreateCounter<long>(HistoryRestoredName, unit: "{restore}", description: "Widget revisions the owner restored from history.");
+
+    private static readonly Counter<long> MapRenders =
+        Meter.CreateCounter<long>(MapRendersName, unit: "{render}", description: "Map widgets drawn by Google Static Maps (one billed request), tagged by source (owner, share).");
+
+    private static readonly Counter<long> MapFailures =
+        Meter.CreateCounter<long>(MapFailuresName, unit: "{failure}", description: "Map draws that did not produce an image, tagged by reason (budget, google-<status>, oversize, not-image, exception).");
+
+    /// <summary>One map drawn; <paramref name="source"/> is <c>owner</c> or <c>share</c>.</summary>
+    public static void MapRendered(string source) => MapRenders.Add(1, new KeyValuePair<string, object?>("source", source));
+
+    /// <summary>One map draw that failed, with a reason that never contains the key or a URL.</summary>
+    public static void MapFailed(string reason) => MapFailures.Add(1, new KeyValuePair<string, object?>("reason", reason));
 
     /// <summary>One revision restored (a new owner write of an old content).</summary>
     public static void HistoryRestored() => HistoryRestoredCounter.Add(1);

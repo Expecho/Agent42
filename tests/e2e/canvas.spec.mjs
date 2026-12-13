@@ -640,3 +640,56 @@ test("a code widget highlights, classifies diff lines, shows markup as text, and
   expect(JSON.stringify(refused)).toMatch(/mermaid/);
   expect(refused.result?.isError).toBe(true);
 });
+
+// The map widget (ADR 0167). The DevHost answers Google Static Maps with a stub PNG, so no real key is needed and nothing leaves the
+// machine. Without a key the widget asks for one; the Maps drawer saves the key write-only (a password input that is cleared, a status
+// that never echoes it); once saved the map is an image drawn by the server; a share viewer sees it only with the switch on.
+test("a map widget asks for a key, draws once the user saved one, and stays off a public link until the switch is on", async ({ page, request, browser }) => {
+  const { call, canvasId, url, token } = await sharedCanvas(request, Date.now());
+  await request.delete("/api/maps-key");
+  const content = JSON.stringify({ center: { lat: 52.37, lng: 4.89 }, zoom: 12, markers: [{ lat: 52.37, lng: 4.89, label: "A" }] });
+  await call("canvas_add_widget", { canvasId, kind: "map", title: "Where", content });
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  const widget = page.locator('.widget[data-kind="map"]');
+  await expect(widget).toContainText("Add a Google Maps key to show this map");
+
+  await widget.getByRole("button", { name: "Open Maps" }).click();
+  await expect(page.locator("#mapsPanel")).toBeVisible();
+  const input = page.getByLabel("Google Maps API key");
+  expect(await input.getAttribute("type")).toBe("password");
+  await input.fill("AIza-e2e-secret-key");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.locator("#mapsPanel .tag")).toHaveText("saved");
+  await expect(page.getByLabel("Google Maps API key")).toHaveValue("");
+  expect(await page.locator("#mapsPanel").innerText()).not.toContain("AIza-e2e-secret-key");
+  const status = await request.get("/api/maps-key");
+  expect(await status.text()).toBe('{"hasKey":true}');
+
+  await page.getByRole("button", { name: /^Test/ }).click();
+  await expect(page.locator("#mapsBody")).toContainText("The key works");
+  await page.locator("#mapsClose").click();
+
+  await page.reload();
+  const img = page.locator('.widget[data-kind="map"] img');
+  await expect(img).toHaveCount(1, { timeout: 15000 });
+  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    await viewer.goto(url);
+    await expect(viewer.locator('.widget[data-kind="text"]')).toBeVisible();
+    await expect(viewer.locator('.widget[data-kind="map"]')).toHaveCount(0);
+    expect((await pub.request.get(`/api/share/canvas/${token}/widgets/none/map`)).status()).toBe(404);
+
+    await request.put(`/api/canvases/${canvasId}/share`, { data: { enabled: true, includeHtmlAndImages: true } });
+    const shared = viewer.locator('.widget[data-kind="map"] img');
+    await expect(shared).toHaveCount(1, { timeout: 30000 });
+    await expect.poll(() => shared.evaluate((el) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+    expect(await viewer.content()).not.toContain("AIza-e2e-secret-key");
+  } finally {
+    await pub.close();
+    await request.delete("/api/maps-key");
+  }
+});

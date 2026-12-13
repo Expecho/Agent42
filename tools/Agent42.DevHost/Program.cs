@@ -198,6 +198,11 @@ builder.Services.AddAgentFleetInMemory(builder.Configuration);
 builder.Services.AddSingleton<ICanvasBlobs, InMemoryCanvasBlobs>();
 builder.Services.AddCanvasService();
 
+// Map widgets offline (ADR 0167): the production renderer and client registration, but the outgoing call is answered by a stub with a
+// one-pixel PNG, so no request ever reaches Google and the e2e spec needs no real key.
+builder.Services.AddCanvasMaps(builder.Configuration);
+builder.Services.AddHttpClient(CanvasMapRenderer.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeStaticMapsHandler());
+
 // The resumable chat turn offline (ADR 0153): the replay log in memory, so a reload mid-reply rejoins the turn.
 builder.Services.AddChatTurnsInMemory(builder.Configuration);
 

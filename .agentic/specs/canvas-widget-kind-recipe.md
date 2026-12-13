@@ -1,7 +1,7 @@
 # Recipe — adding a new canvas widget kind
 
 Shared by `completed/plan-canvas-metric-widget.md`, `completed/plan-canvas-checklist-widget.md`, `completed/plan-canvas-log-widget.md`,
-`completed/plan-canvas-code-widget.md` (and the kind-shaped part of `plan-canvas-map-widget.md`). Written against `main @ 60b6632`;
+`completed/plan-canvas-code-widget.md` (and the kind-shaped part of `completed/plan-canvas-map-widget.md`). Written against `main @ 60b6632`;
 every path below was verified in the tree on 2026-12-13. A plan that uses this recipe lists only what is **specific** to its kind
 and says "recipe applies"; do not copy this table into a plan (it becomes a drift source, hard rule 2).
 
