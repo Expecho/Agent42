@@ -418,6 +418,64 @@
       body.append(h("div", { class: "metric" }, h("div", { class: "mt-label", text: String(m.label ?? "") }), value, delta, spark));
     },
 
+    // checklist: items with a state (ADR 0166 amendment). Text via textContent; the state maps to a class through a fixed allowlist
+    // (unknown renders as todo); the bar width comes from a number the renderer re-checks (a restored or old row is a second path).
+    checklist(body, text) {
+      const c = parseJson(text);
+      if (!c || typeof c !== "object" || Array.isArray(c) || !Array.isArray(c.items)) throw new Error("a checklist is a JSON object with items");
+      const GLYPH = { todo: "\u25CB", doing: "\u25D0", done: "\u2713", failed: "\u2715" };
+      const items = c.items.filter(i => i && typeof i === "object");
+      const stateOf = i => (typeof i.state === "string" && Object.hasOwn(GLYPH, i.state)) ? i.state : "todo";
+      const done = items.filter(i => stateOf(i) === "done").length;
+      const explicit = typeof c.progress === "number" && Number.isFinite(c.progress) && c.progress >= 0 && c.progress <= 1;
+      const frac = explicit ? c.progress : items.length ? done / items.length : 0;
+      const label = explicit ? Math.round(c.progress * 100) + "%" : done + "/" + items.length;
+      const fill = h("div", { class: "cl-fill" });
+      fill.style.width = (frac * 100).toFixed(1) + "%";
+      const bar = h("div", { class: "cl-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)) }, fill);
+      const list = h("ul", { class: "cl-list" }, ...items.map(i => {
+        const st = stateOf(i);
+        return h("li", { class: "cl-item cl-" + st },
+          h("span", { class: "cl-glyph", role: "img", "aria-label": st, text: GLYPH[st] }),
+          h("span", { class: "cl-body" },
+            h("span", { class: "cl-text", text: String(i.text ?? "") }),
+            i.note ? h("span", { class: "cl-note", text: String(i.note) }) : null));
+      }));
+      body.append(h("div", { class: "checklist" },
+        c.title ? h("div", { class: "cl-title", text: String(c.title) }) : null,
+        h("div", { class: "cl-progress" }, bar, h("span", { class: "cl-count", text: label })),
+        list));
+    },
+
+    // checklist: items with a state (ADR 0166 amendment). Text via textContent; the state maps to a class through a fixed allowlist
+    // (unknown renders as todo); the bar width comes from a number the renderer re-checks (a restored or old row is a second path).
+    checklist(body, text) {
+      const c = parseJson(text);
+      if (!c || typeof c !== "object" || Array.isArray(c) || !Array.isArray(c.items)) throw new Error("a checklist is a JSON object with items");
+      const GLYPH = { todo: "\u25CB", doing: "\u25D0", done: "\u2713", failed: "\u2715" };
+      const items = c.items.filter(i => i && typeof i === "object");
+      const stateOf = i => (typeof i.state === "string" && Object.hasOwn(GLYPH, i.state)) ? i.state : "todo";
+      const done = items.filter(i => stateOf(i) === "done").length;
+      const explicit = typeof c.progress === "number" && Number.isFinite(c.progress) && c.progress >= 0 && c.progress <= 1;
+      const frac = explicit ? c.progress : items.length ? done / items.length : 0;
+      const label = explicit ? Math.round(c.progress * 100) + "%" : done + "/" + items.length;
+      const fill = h("div", { class: "cl-fill" });
+      fill.style.width = (frac * 100).toFixed(1) + "%";
+      const bar = h("div", { class: "cl-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)) }, fill);
+      const list = h("ul", { class: "cl-list" }, ...items.map(i => {
+        const st = stateOf(i);
+        return h("li", { class: "cl-item cl-" + st },
+          h("span", { class: "cl-glyph", role: "img", "aria-label": st, text: GLYPH[st] }),
+          h("span", { class: "cl-body" },
+            h("span", { class: "cl-text", text: String(i.text ?? "") }),
+            i.note ? h("span", { class: "cl-note", text: String(i.note) }) : null));
+      }));
+      body.append(h("div", { class: "checklist" },
+        c.title ? h("div", { class: "cl-title", text: String(c.title) }) : null,
+        h("div", { class: "cl-progress" }, bar, h("span", { class: "cl-count", text: label })),
+        list));
+    },
+
     url(body, text) {
       const u = httpUrl(text.trim());
       if (!u) { note(body, "Only http and https links are shown."); return; }

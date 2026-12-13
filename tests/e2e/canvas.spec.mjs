@@ -462,3 +462,51 @@ test("a metric widget renders value, delta direction and sparkline in the owner 
     await pub.close();
   }
 });
+
+// The checklist widget (ADR 0166 amendment): one state class per item, a computed done/total count when progress is absent, the explicit
+// percent when it is set, and a live change when the agent sends the list again. Same in the owner page and the public viewer.
+test("a checklist widget renders states, computed and explicit progress, and updates live in the owner page and the share viewer", async ({ page, request, browser }) => {
+  const { call, canvasId, url } = await sharedCanvas(request, Date.now());
+  const add = (title, content) => call("canvas_add_widget", { canvasId, kind: "checklist", title, content: JSON.stringify(content) });
+  const items = [
+    { text: "Run tests", state: "done", note: "5361 passed" },
+    { text: "Build image", state: "done" },
+    { text: "Deploy", state: "doing" },
+    { text: "Smoke test", state: "failed", note: "timeout" },
+    { text: "Announce", state: "todo" },
+  ];
+  const computed = await add("Release", { title: "Release 1.4", items });
+  await add("Explicit", { title: "Explicit bar", items: [{ text: "Only step", state: "todo" }], progress: 0.4 });
+
+  const check = async (root) => {
+    const list = root.locator(".widget", { hasText: "Release 1.4" });
+    await expect(list.locator(".cl-done")).toHaveCount(2);
+    await expect(list.locator(".cl-doing")).toHaveCount(1);
+    await expect(list.locator(".cl-failed")).toHaveCount(1);
+    await expect(list.locator(".cl-todo")).toHaveCount(1);
+    await expect(list.locator(".cl-count")).toHaveText("2/5");
+    await expect(list.locator(".cl-note").first()).toHaveText("5361 passed");
+    const explicit = root.locator(".widget", { hasText: "Explicit bar" });
+    await expect(explicit.locator(".cl-count")).toHaveText("40%");
+    await expect(explicit.locator(".cl-fill")).toHaveAttribute("style", /width:\s*40%/);
+  };
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await check(page);
+
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    await viewer.goto(url);
+    await check(viewer);
+  } finally {
+    await pub.close();
+  }
+
+  const widgetId = computed.widgetId;
+  const next = items.map((i) => (i.state === "done" || i.state === "todo" ? i : { ...i, state: "done" }));
+  await call("canvas_update_widget", { canvasId, widgetId, content: JSON.stringify({ title: "Release 1.4", items: next }) });
+  const list = page.locator(".widget", { hasText: "Release 1.4" });
+  await expect(list.locator(".cl-count")).toHaveText("4/5");
+  await expect(list.locator(".cl-failed")).toHaveCount(0);
+});

@@ -124,6 +124,40 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .mt-flat { color: var(--muted); }
 .mt-spark { width: 100%; height: 36px; margin-top: 4px; }
 .mt-spark polyline { stroke: var(--accent); stroke-width: 2; }
+.checklist { display: grid; gap: 8px; }
+.cl-title { font-weight: 600; word-break: break-word; }
+.cl-progress { display: flex; align-items: center; gap: 8px; }
+.cl-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.cl-fill { height: 100%; background: var(--ok); }
+.cl-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cl-item { display: flex; gap: 8px; align-items: flex-start; }
+.cl-glyph { width: 1.2em; text-align: center; color: var(--muted); flex: none; }
+.cl-body { display: grid; gap: 2px; min-width: 0; }
+.cl-text, .cl-note { word-break: break-word; }
+.cl-note { color: var(--muted); font-size: 12px; }
+.cl-doing .cl-glyph { color: var(--accent); }
+.cl-done .cl-glyph { color: var(--ok); }
+.cl-done .cl-text { color: var(--muted); }
+.cl-failed .cl-glyph, .cl-failed .cl-text { color: var(--bad); }
+.cl-failed .cl-text { font-weight: 600; }
+.checklist { display: grid; gap: 8px; }
+.cl-title { font-weight: 600; word-break: break-word; }
+.cl-progress { display: flex; align-items: center; gap: 8px; }
+.cl-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.cl-fill { height: 100%; background: var(--ok); }
+.cl-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.cl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cl-item { display: flex; gap: 8px; align-items: flex-start; }
+.cl-glyph { width: 1.2em; text-align: center; color: var(--muted); flex: none; }
+.cl-body { display: grid; gap: 2px; min-width: 0; }
+.cl-text, .cl-note { word-break: break-word; }
+.cl-note { color: var(--muted); font-size: 12px; }
+.cl-doing .cl-glyph { color: var(--accent); }
+.cl-done .cl-glyph { color: var(--ok); }
+.cl-done .cl-text { color: var(--muted); }
+.cl-failed .cl-glyph, .cl-failed .cl-text { color: var(--bad); }
+.cl-failed .cl-text { font-weight: 600; }
 .st-detail { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
 
 /* ————— agents drawer ————— */

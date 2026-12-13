@@ -428,3 +428,20 @@ These supersede the revoke and keep-alive wording above where they differ; the e
 - **Chat and share.** Chat-pushable (appended to `AllowedKinds` after `diagram`; inert data). Shown on a public share link with the switch off:
   an explicit arm in `AgentApi.IsShown` and a row in `Every_Kind_Has_An_Explicit_Share_Decision`. Tool descriptions carry the example and the
   limits, so `ToolSchemas.golden.txt` changed.
+
+## Amendment: checklist widget kind (canvas widgets plan 2)
+
+- **What.** An eleventh kind, `checklist` (wire name `checklist`, default size 4x5): what is done, running and left, for an agent that works
+  for a while. Content is JSON `{"title","items":[{"text","state","note"}],"progress"}`. `items` is required, 1 to 50 entries; `text` is required
+  and non-blank (200 characters), `state` is `todo`, `doing`, `done` or `failed`, `note` is optional (200), `title` is optional (100) and `progress` is
+  an optional number from 0 to 1. Unknown properties are ignored; everything else is refused, never truncated, and a `progress` outside 0..1, a
+  string or `1e999` is refused rather than clamped (a clamp hides an agent bug). No migration: kinds are stored by wire name.
+- **Replace semantics.** An agent updates by sending the whole list again, like every other kind. A single-item update operation is out of scope
+  (it would be a second write path).
+- **Rendering.** Data-driven only: text through `textContent`; the state reaches a CSS class through a fixed allowlist (an unknown state renders
+  as `todo`); the bar width is set through `element.style.width` from a number the renderer re-checks (finite, 0..1), because a history restore or an
+  old row is a second path. Without `progress` the renderer computes done/total on the client, so the stored content is exactly what the agent sent.
+  Written twice (`canvas.js`, `canvas-viewer.js`), identical in behaviour.
+- **Chat and share.** Chat-pushable (appended to `AllowedKinds` after `metric`; inert data) with a positive `CanvasToolTests` row. Shown on a public
+  share link with the switch off: an explicit arm in `AgentApi.IsShown` and a row in `Every_Kind_Has_An_Explicit_Share_Decision`. Tool descriptions
+  carry the example and the limits, so `ToolSchemas.golden.txt` changed.

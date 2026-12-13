@@ -13,6 +13,7 @@ public enum CanvasWidgetKind
     Image,
     Html,
     Metric,
+    Checklist,
 }
 
 /// <summary>Parsing, wire names and default sizes for <see cref="CanvasWidgetKind"/>.</summary>
@@ -56,6 +57,7 @@ public static class CanvasWidgetKinds
         CanvasWidgetKind.Image => (6, 6),
         CanvasWidgetKind.Html => (6, 8),
         CanvasWidgetKind.Metric => (3, 2),
+        CanvasWidgetKind.Checklist => (4, 5),
         _ => (4, 4),
     };
 }

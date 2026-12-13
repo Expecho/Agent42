@@ -23,6 +23,9 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Metric, "{\"label\":\"Tests failing\",\"value\":3,\"unit\":\"tests\",\"delta\":-2,\"good\":\"down\",\"trend\":[9,7,5,3]}" },
         { CanvasWidgetKind.Metric, "{\"label\":\"Size\",\"value\":\"1.2 GB\",\"delta\":\"+5%\",\"trend\":[]}" },
         { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":\"n/a\",\"extra\":{\"any\":[1]}}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"Run tests\",\"state\":\"todo\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"title\":\"Release\",\"items\":[{\"text\":\"a\",\"state\":\"done\",\"note\":\"ok\"},{\"text\":\"b\",\"state\":\"doing\"},{\"text\":\"c\",\"state\":\"failed\"}],\"progress\":0.4}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"done\"}],\"progress\":1,\"extra\":true}" },
     };
 
     public static TheoryData<CanvasWidgetKind, string> InvalidContent => new()
@@ -75,6 +78,22 @@ public sealed class CanvasWidgetValidatorTests
         { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":[1,\"2\"]}" },
         { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":[1e999]}" },
         { CanvasWidgetKind.Metric, "{\"label\":\"x\",\"value\":1,\"trend\":5}" },
+        { CanvasWidgetKind.Checklist, "[]" },
+        { CanvasWidgetKind.Checklist, "{}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[" + string.Join(',', Enumerable.Repeat("{\"text\":\"a\",\"state\":\"todo\"}", 51)) + "]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[\"a\"]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"paused\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"   \",\"state\":\"todo\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"state\":\"todo\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"" + new string('a', 201) + "\",\"state\":\"todo\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\",\"note\":\"" + new string('a', 201) + "\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"title\":\"" + new string('a', 101) + "\",\"items\":[{\"text\":\"a\",\"state\":\"todo\"}]}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":1.2}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":-0.1}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":\"0.5\"}" },
+        { CanvasWidgetKind.Checklist, "{\"items\":[{\"text\":\"a\",\"state\":\"todo\"}],\"progress\":1e999}" },
     };
 
     [Theory]
@@ -262,6 +281,14 @@ public sealed class CanvasWidgetValidatorTests
         var trend = string.Join(',', Enumerable.Repeat("1", CanvasLimits.MaxMetricTrendPoints));
 
         Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Metric, $"{{\"label\":\"x\",\"value\":1,\"trend\":[{trend}]}}").IsValid);
+    }
+
+    [Fact]
+    public void Checklist_At_The_Item_Cap_Is_Accepted()
+    {
+        var items = string.Join(',', Enumerable.Repeat("{\"text\":\"a\",\"state\":\"todo\"}", CanvasLimits.MaxChecklistItems));
+
+        Assert.True(CanvasWidgetValidator.Validate(CanvasWidgetKind.Checklist, $"{{\"items\":[{items}]}}").IsValid);
     }
 
     [Fact]
