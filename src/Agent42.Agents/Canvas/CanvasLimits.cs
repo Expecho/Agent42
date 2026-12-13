@@ -105,6 +105,12 @@ public static class CanvasLimits
     /// <summary>Log size, in UTF-8 bytes. Well under the global 64 KB so one append never nears it.</summary>
     public const int MaxLogBytes = 32 * 1024;
 
+    /// <summary>Lines of code in a code widget (after normalising line endings). 2000 lines is a long file or a big diff; longer is a file, not a snippet.</summary>
+    public const int MaxCodeLines = 2000;
+
+    /// <summary>Filename caption of a code widget, in characters. Shown as a caption only.</summary>
+    public const int MaxCodeFilenameChars = 200;
+
     /// <summary>Status detail length, in characters.</summary>
     public const int MaxStatusDetailChars = 500;
 

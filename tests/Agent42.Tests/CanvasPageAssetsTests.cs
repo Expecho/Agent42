@@ -53,6 +53,32 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.True(purify >= 0 && script > purify, "purify.min.js must load before canvas.js");
     }
 
+    // The code widget highlights through the shared renderer, which silently skips highlighting when hljs is undefined: the owner page
+    // must ship highlight.js (and both themes) before richtext.js, like the share viewer does.
+    [Fact]
+    public async Task CanvasPage_LoadsHighlightJsAndBothThemesBeforeTheRichRenderer()
+    {
+        var page = await _client.GetStringAsync("/canvas/");
+
+        var hljs = page.IndexOf("/shared/lib/highlight/highlight.min.js", StringComparison.Ordinal);
+        var rich = page.IndexOf("/shared/lib/richtext.js", StringComparison.Ordinal);
+        Assert.True(hljs >= 0 && rich > hljs, "highlight.min.js must load before richtext.js");
+        Assert.Contains("data-hljs-theme=\"light\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-hljs-theme=\"dark\"", page, StringComparison.Ordinal);
+    }
+
+    // The code widget never lets a language name steer the diagram or chart renderers (defence in depth beside the validator).
+    [Theory]
+    [InlineData("/canvas/canvas.js")]
+    [InlineData("/shared/canvas-viewer.js")]
+    public async Task CodeRenderer_KeepsMermaidAndChartOutOfTheRichRenderer(string path)
+    {
+        var script = await _client.GetStringAsync(path);
+
+        Assert.Contains("lang !== \"mermaid\" && lang !== \"chart\"", script, StringComparison.Ordinal);
+        Assert.Contains("hljs.getLanguage(lang)", script, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task CanvasJs_RendersAgentContentSafely()
     {

@@ -14,6 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/shared/lib/highlight/github.min.css" data-hljs-theme="light" />
+  <link rel="stylesheet" href="/shared/lib/highlight/github-dark.min.css" data-hljs-theme="dark" />
   <link rel="stylesheet" href="/shared/themes.css" />
   <link rel="stylesheet" href="canvas.css" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90' font-family='monospace' fill='%23FFB13D'>42</text></svg>" />
@@ -116,6 +118,7 @@
        DOMPurify.sanitize(marked.parse(...)). richtext.js adds code, diagram, chart and math rendering. -->
   <script src="/shared/lib/purify.min.js"></script>
   <script src="/shared/lib/marked.min.js"></script>
+  <script src="/shared/lib/highlight/highlight.min.js"></script>
   <script src="/shared/lib/richtext.js"></script>
   <!-- ONE classic script, like /fleet/: outside wwwroot/js, so no ES-module graph. -->
   <script src="canvas.js"></script>

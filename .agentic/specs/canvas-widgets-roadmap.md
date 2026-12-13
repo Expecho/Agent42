@@ -12,7 +12,7 @@ its own branch off an up-to-date `main`, each in a fresh session. The shared kno
 | 1 | [`plan-canvas-metric-widget.md`](completed/plan-canvas-metric-widget.md) (done) | small | nothing | Kind `metric`: number, unit, delta, sparkline. |
 | 2 | [`plan-canvas-checklist-widget.md`](completed/plan-canvas-checklist-widget.md) (done) | small | nothing | Kind `checklist`: todo/doing/done/failed, progress bar. |
 | 3 | [`completed/plan-canvas-log-widget.md`](completed/plan-canvas-log-widget.md) (done) | medium | nothing | Kind `log` **and** an append operation (new MCP tool `canvas_append_widget`, chat `append`, owner API); log keeps no history (and must orphan the superseded blob). Two MRs. Touches the update path. |
-| 4 | [`plan-canvas-code-widget.md`](plan-canvas-code-widget.md) | small | nothing | Kind `code`: highlighted code or unified diff; must keep `mermaid`/`chart` languages out of the rich renderer. |
+| 4 | [`plan-canvas-code-widget.md`](completed/plan-canvas-code-widget.md) (done) | small | nothing | Kind `code`: highlighted code or unified diff; must keep `mermaid`/`chart` languages out of the rich renderer. |
 | 5 | [`plan-canvas-map-widget.md`](plan-canvas-map-widget.md) | large | nothing (0 recommended) | Kind `map` through a server-side Google Static Maps render with the user's own key; new key store, new egress, own ADR, not chat-pushable. Two MRs (key store, then kind + render). |
 | 6 | [`plan-canvas-question-widget.md`](plan-canvas-question-widget.md) | large | nothing (0 recommended) | Kind `question` + `canvas_get_answer`: the owner answers on `/canvas/`, the agent reads it. New persisted fields, new event, `frame-ancestors` on `/canvas/`, own ADR. Two MRs (answering, then the agent read with waiters). |
 

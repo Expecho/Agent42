@@ -30,11 +30,14 @@ async function mcpSession(request, key) {
   const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "x-api-key": key };
   if (session) headers["mcp-session-id"] = session;
   await request.post("/api/canvas-mcp", { headers, data: { jsonrpc: "2.0", method: "notifications/initialized" } });
-  return async (name, args) => {
+  const call = async (name, args) => {
     const r = await rpc(request, key, session, "tools/call", { name, arguments: args });
     expect(r.body.result?.isError, JSON.stringify(r.body)).toBeFalsy();
     return JSON.parse(r.body.result.content[0].text);
   };
+  // The raw JSON-RPC response, for a call that is expected to be refused.
+  call.raw = async (name, args) => (await rpc(request, key, session, "tools/call", { name, arguments: args })).body;
+  return call;
 }
 
 test("a widget written over MCP appears live, survives a reload, and a drag persists", async ({ page, request }) => {
@@ -580,4 +583,60 @@ test("appending to a log over MCP adds lines live, follows the tail, and rolls t
   await expect(body.locator(".lg-line")).toHaveCount(500);
   await expect(body.locator(".lg-line").first()).toHaveText("step 100");
   await expect(body.locator(".lg-line").last()).toHaveText("step 599");
+});
+
+// The code widget (ADR 0166 amendment): highlight.js token markup on the owner page AND the public viewer, a diff classified line by line
+// (a removed "-- comment" line stays a removed line), agent HTML shown as text, an unknown language rendered plain, and mermaid refused.
+test("a code widget highlights, classifies diff lines, shows markup as text, and refuses the mermaid language", async ({ page, request, browser }) => {
+  const { call, canvasId, url } = await sharedCanvas(request, Date.now());
+  const code = (title, language, source, filename) =>
+    call("canvas_add_widget", { canvasId, kind: "code", title, content: JSON.stringify({ language, code: source, filename }) });
+  await code("Snippet", "csharp", "public class Foo { int X = 1; }", "Foo.cs");
+  const diff = [
+    "diff --git a/q.sql b/q.sql", "--- a/q.sql", "+++ b/q.sql", "@@ -1,3 +1,3 @@",
+    " keep", "-old line", "+new line", "--- a SQL comment line", "+++ b added plus plus",
+  ].join("\n");
+  await code("Change", "diff", diff);
+  await code("Markup", "text", "<script>alert(1)</script><b>x</b>");
+  await code("Unknown", "nosuchlang", "plain <i>text</i>");
+
+  const check = async (root) => {
+    const snippet = root.locator(".widget", { hasText: "Snippet" });
+    await expect(snippet.locator(".cd-file")).toHaveText("Foo.cs");
+    await expect(snippet.locator("code.hljs span[class^='hljs-']").first()).toBeVisible();
+
+    const change = root.locator(".widget", { hasText: "Change" });
+    await expect(change.locator(".df-meta")).toHaveCount(3);
+    await expect(change.locator(".df-hunk")).toHaveCount(1);
+    await expect(change.locator(".df-ctx")).toHaveCount(1);
+    await expect(change.locator(".df-add")).toHaveCount(2);
+    await expect(change.locator(".df-del")).toHaveCount(2);
+    await expect(change.locator(".df-del").last()).toHaveText("--- a SQL comment line");
+
+    const markup = root.locator(".widget", { hasText: "Markup" });
+    await expect(markup.locator("code")).toContainText("<script>alert(1)</script><b>x</b>");
+    await expect(markup.locator("script, b")).toHaveCount(0);
+
+    const unknown = root.locator(".widget", { hasText: "Unknown" });
+    await expect(unknown.locator("code")).toHaveText("plain <i>text</i>");
+    await expect(unknown.locator("code i")).toHaveCount(0);
+  };
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await check(page);
+
+  const pub = await browser.newContext();
+  try {
+    const viewer = await pub.newPage();
+    await viewer.goto(url);
+    await check(viewer);
+  } finally {
+    await pub.close();
+  }
+
+  const refused = await call.raw("canvas_add_widget", {
+    canvasId, kind: "code", title: "Diagram in disguise", content: JSON.stringify({ language: "mermaid", code: "flowchart TD\n  A --> B" }),
+  });
+  expect(JSON.stringify(refused)).toMatch(/mermaid/);
+  expect(refused.result?.isError).toBe(true);
 });

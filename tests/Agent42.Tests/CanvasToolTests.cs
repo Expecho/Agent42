@@ -94,6 +94,20 @@ public sealed class CanvasToolTests
     }
 
     [Fact]
+    public async Task Push_ACodeWidget_IsAcceptedFromAChat()
+    {
+        var writer = new FakeCanvasWriter();
+        const string content = "{\"language\":\"csharp\",\"code\":\"var x = 1;\",\"filename\":\"Program.cs\"}";
+
+        var result = await CallAsync(Tools(writer), Chat(), "canvas_push",
+            new { canvasId = "canvas-1", kind = "code", title = "Change", content });
+
+        var push = Assert.Single(writer.Pushes);
+        Assert.Equal(("code", content), (push.Kind, push.Content));
+        Assert.Contains("/canvas/?c=canvas-1&w=widget-1", result, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Push_AChecklist_IsAcceptedFromAChat()
     {
         var writer = new FakeCanvasWriter();
