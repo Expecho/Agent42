@@ -79,6 +79,8 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .w-badge { flex: 0 1 auto; margin-left: auto;font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; }
 .w-badge[data-kind="owner"] { color: var(--accent); border-color: var(--amber-deep); }
 .w-badge:not([data-kind="owner"]) { --hue: 200; color: hsl(var(--hue) var(--agent-s) var(--agent-l)); border-color: hsl(var(--hue) var(--agent-s) var(--agent-l) / .5); }
+.w-hist { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 15px; line-height: 1; }
+.w-hist:hover { color: var(--accent); background: var(--amber-glow); }
 .w-del { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 16px; line-height: 1; }
 .w-del:hover { color: var(--bad); background: var(--amber-glow); }
 .w-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; overscroll-behavior: contain; }
@@ -114,7 +116,7 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .st-detail { margin: 8px 0 0; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
 
 /* ————— agents drawer ————— */
-#drawer, #sharePanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -8px 0 24px var(--shadow); display: flex; flex-direction: column; z-index: 200000; }
+#drawer, #sharePanel, #historyPanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--panel); border-left: 1px solid var(--line-2); box-shadow: -8px 0 24px var(--shadow); display: flex; flex-direction: column; z-index: 200000; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 .drawer-body { flex: 1; overflow: auto; padding: 14px; display: grid; gap: 12px; align-content: start; }
 .drawer-body p { margin: 0; }
@@ -122,6 +124,10 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .reveal { border-color: var(--amber-deep); background: var(--amber-glow); }
 .agent-name { display: flex; gap: 8px; align-items: center; }
 .agent-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.hist-row { border: 1px solid var(--line-2); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 8px; background: var(--bg); }
+.hist-current { border-color: var(--amber-deep); }
+.hist-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hist-preview { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; padding: 8px; border: 1px solid var(--line-soft); border-radius: 6px; }
 .tag { font-size: 11px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); }
 .field { display: grid; gap: 4px; }
 .field span { color: var(--muted); font-size: 12px; }
@@ -148,5 +154,5 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
   .spacer { display: none; }
   .w-head { min-height: 36px; }
   .w-grip { width: 28px; height: 28px; }
-  #drawer, #sharePanel { width: 100vw; border-left: 0; }
+  #drawer, #sharePanel, #historyPanel { width: 100vw; border-left: 0; }
 }

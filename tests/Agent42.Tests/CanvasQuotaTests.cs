@@ -82,23 +82,24 @@ public sealed class CanvasQuotaTests(SharedClusterFixture fixture) : SharedClust
     }
 
     [Fact]
-    public async Task ReplacingContent_AdjustsByTheDelta_AndAnOversizedReplaceKeepsTheOldContent()
+    public async Task ReplacingContent_CountsTheRetainedRevision_AndAnOversizedReplaceKeepsTheOldContent()
     {
         var h = NewHarness();
         var canvas = await h.NewCanvasAsync();
         var id = (await h.AddAsync(canvas, 40_000)).Data!.Widget!.Id;
 
+        // The superseded content is kept as a revision, so every replace ADDS its bytes (history counts toward the quota).
         Assert.True((await h.Service.UpdateWidgetAsync(h.User, Owner, canvas, id, null, new string('y', 10_000))).Ok);
-        Assert.Equal(10_000, await h.Index.GetTotalBytesAsync());
-        Assert.True((await h.Service.UpdateWidgetAsync(h.User, Owner, canvas, id, null, new string('y', 60_000))).Ok);
-        Assert.Equal(60_000, await h.Index.GetTotalBytesAsync());
-        Assert.True((await h.AddAsync(canvas, 38_000)).Ok);
+        Assert.Equal(50_000, await h.Index.GetTotalBytesAsync());
+        Assert.True((await h.Service.UpdateWidgetAsync(h.User, Owner, canvas, id, null, new string('y', 20_000))).Ok);
+        Assert.Equal(70_000, await h.Index.GetTotalBytesAsync());
+        Assert.True((await h.AddAsync(canvas, 20_000)).Ok);
 
-        var refused = await h.Service.UpdateWidgetAsync(h.User, Owner, canvas, id, null, new string('z', 64_000));
+        var refused = await h.Service.UpdateWidgetAsync(h.User, Owner, canvas, id, null, new string('z', 20_000));
 
         Assert.Equal(CanvasOutcome.LimitReached, refused.Status);
-        Assert.Equal(98_000, await h.Index.GetTotalBytesAsync());
-        Assert.Equal(60_000, (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, id)).Data!.Content.Length);
+        Assert.Equal(90_000, await h.Index.GetTotalBytesAsync());
+        Assert.Equal(20_000, (await h.Service.ReadWidgetContentAsync(h.User, Owner, canvas, id)).Data!.Content.Length);
     }
 
     [Fact]

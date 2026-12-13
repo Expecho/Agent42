@@ -56,6 +56,23 @@ public sealed class CanvasWidgetRecord
     [Id(13)]
     public int ContentBytes { get; set; }
 
+    /// <summary>
+    /// When the current content was written. Trailing field, default means unknown (a widget stored before history existed); it
+    /// becomes the <see cref="CanvasRevisionRecord.WhenUtc"/> of the revision this content turns into when it is superseded.
+    /// </summary>
+    [Id(14)]
+    public DateTimeOffset ContentWhenUtc { get; set; }
+
+    /// <summary>
+    /// The superseded contents still kept (ADR 0166 amendment, history), OLDEST first, at most
+    /// <see cref="CanvasLimits.MaxRevisionsPerWidget"/> - 1 of them. A <see cref="List{T}"/>, never an <c>IReadOnlyList</c>.
+    /// </summary>
+    [Id(15)]
+    public List<CanvasRevisionRecord> Revisions { get; set; } = [];
+
+    /// <summary>Blob bytes this widget holds: the current content plus every retained revision (a method, so it is not serialised).</summary>
+    public long StoredBytes() => ContentBytes + Revisions.Sum(r => (long)r.ContentBytes);
+
     /// <summary>The author as the in-flight value; an unrecognised stored kind reads as <see cref="CanvasAuthorKind.Agent"/>.</summary>
     public CanvasAuthor Author
         => new(AuthorId, AuthorName, Enum.TryParse<CanvasAuthorKind>(AuthorKind, out var kind) ? kind : CanvasAuthorKind.Agent);
@@ -67,6 +84,39 @@ public sealed class CanvasWidgetRecord
         AuthorName = author.Name;
         AuthorKind = author.Kind.ToString();
     }
+}
+
+/// <summary>
+/// One retained, superseded content of a widget (ADR 0166 amendment, history). Metadata only: the content stays in Blob at
+/// <see cref="ContentBlobKey"/>. The author is a snapshot of who wrote THAT content. A class with trailing <c>[Id(n)]</c>.
+/// </summary>
+[GenerateSerializer]
+[Alias("Agent42.Agents.CanvasRevisionRecord")]
+public sealed class CanvasRevisionRecord
+{
+    /// <summary>The content revision (<see cref="CanvasWidgetRecord.Rev"/> at the time).</summary>
+    [Id(0)]
+    public int Rev { get; set; }
+
+    [Id(1)]
+    public string ContentBlobKey { get; set; } = "";
+
+    [Id(2)]
+    public int ContentBytes { get; set; }
+
+    [Id(3)]
+    public string AuthorId { get; set; } = "";
+
+    [Id(4)]
+    public string AuthorName { get; set; } = "";
+
+    /// <summary>The name of a <see cref="CanvasAuthorKind"/>.</summary>
+    [Id(5)]
+    public string AuthorKind { get; set; } = "";
+
+    /// <summary>When this content was written; default means unknown.</summary>
+    [Id(6)]
+    public DateTimeOffset WhenUtc { get; set; }
 }
 
 /// <summary>A read of one canvas. <see cref="Exists"/> is false for a canvas never created (or deleted).</summary>
@@ -135,6 +185,13 @@ public sealed class CanvasWriteResult
     [Id(3)]
     public List<string> OrphanedBlobKeys { get; set; } = [];
 
+    /// <summary>
+    /// The net change of the canvas's stored blob bytes this write made (current contents plus retained revisions): what the
+    /// per-user counter must move by. Negative when a prune or a removal freed more than was added.
+    /// </summary>
+    [Id(4)]
+    public long BytesDelta { get; set; }
+
     public bool Ok => Status == CanvasWriteStatus.Ok;
 }
 
@@ -156,6 +213,19 @@ public sealed class CanvasWidgetUpdate
 
     [Id(3)]
     public int ContentBytes { get; set; }
+
+    /// <summary>
+    /// A new author for the widget (a restore: the owner takes the widget over). Null leaves the author alone; the other two are
+    /// read only when this is set. The superseded content keeps the author it had (its retained revision snapshots it first).
+    /// </summary>
+    [Id(4)]
+    public string? AuthorId { get; set; }
+
+    [Id(5)]
+    public string? AuthorName { get; set; }
+
+    [Id(6)]
+    public string? AuthorKind { get; set; }
 }
 
 /// <summary>A move, resize and/or restack. Null members are left alone.</summary>

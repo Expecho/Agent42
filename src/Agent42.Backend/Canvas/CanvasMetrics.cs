@@ -24,6 +24,7 @@ public static class CanvasMetrics
     public const string UserBudgetRejectedName = "canvas.writes.user_budget_rejected";
     public const string SharePollName = "canvas.share.polls";
     public const string RetentionDeletedName = "canvas.retention.deleted";
+    public const string HistoryRestoredName = "canvas.history.restored";
 
     private static readonly Meter Meter = new(LiveTelemetryCaptureExtensions.OtelSourceName);
 
@@ -41,6 +42,12 @@ public static class CanvasMetrics
 
     private static readonly Counter<long> RetentionDeleted =
         Meter.CreateCounter<long>(RetentionDeletedName, unit: "{canvas}", description: "Canvases the idle retention sweep removed, tagged by reason (idle, dangling).");
+
+    private static readonly Counter<long> HistoryRestoredCounter =
+        Meter.CreateCounter<long>(HistoryRestoredName, unit: "{restore}", description: "Widget revisions the owner restored from history.");
+
+    /// <summary>One revision restored (a new owner write of an old content).</summary>
+    public static void HistoryRestored() => HistoryRestoredCounter.Add(1);
 
     /// <summary>One canvas removed by the retention sweep; <paramref name="reason"/> is <c>idle</c> or <c>dangling</c>.</summary>
     public static void RetentionSwept(string reason) => RetentionDeleted.Add(1, new KeyValuePair<string, object?>("reason", reason));

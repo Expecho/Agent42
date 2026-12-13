@@ -228,24 +228,24 @@ public sealed class CanvasImageTests(CanvasMcpFixture fixture) : SharedClusterTe
         var first = Assert.Single(KeysOf(user, canvas));
         Assert.True(CanvasKeys.IsImageBlob(first));
 
-        // A new upload replaces the bytes and drops the old blob.
+        // A new upload replaces the bytes; the old blob is kept as a revision (history), so both are held.
         var replaced = await Fixture.Canvases.UpdateWidgetAsync(user, OwnerOf(user), canvas, widget, null, null, imageBase64: Convert.ToBase64String(Gif));
         Assert.True(replaced.Ok, replaced.Message);
-        var second = Assert.Single(KeysOf(user, canvas));
-        Assert.NotEqual(first, second);
+        Assert.Single(KeysOf(user, canvas), k => k != first);
+        Assert.Contains(first, KeysOf(user, canvas));
         Assert.Equal("image/gif", (await GetAsync(ImageRoute(canvas, widget), user)).Content.Headers.ContentType!.MediaType);
 
-        // Switching to a url image drops the upload; the route is then a 404.
+        // Switching to a url image supersedes the upload (kept as a revision); the route is then a 404.
         var toUrl = await Fixture.Canvases.UpdateWidgetAsync(user, OwnerOf(user), canvas, widget, null, "{\"url\":\"https://example.com/a.png\"}");
         Assert.True(toUrl.Ok, toUrl.Message);
-        var third = Assert.Single(KeysOf(user, canvas));
-        Assert.False(CanvasKeys.IsImageBlob(third));
+        Assert.Single(KeysOf(user, canvas), k => !CanvasKeys.IsImageBlob(k));
+        Assert.Equal(3, KeysOf(user, canvas).Count);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(ImageRoute(canvas, widget), user)).StatusCode);
 
-        // Remove, then delete the canvas.
+        // Remove (frees the widget's revisions too), then delete the canvas.
         var again = (await AddImageAsync(user, canvas, Png)).Data!.Widget!.Id;
         Assert.True((await Fixture.Canvases.RemoveWidgetAsync(user, OwnerOf(user), canvas, again)).Ok);
-        Assert.Single(KeysOf(user, canvas));
+        Assert.Equal(3, KeysOf(user, canvas).Count);
         Assert.True((await Fixture.Canvases.DeleteCanvasAsync(user, OwnerOf(user), canvas)).Ok);
         Assert.Empty(KeysOf(user, canvas));
     }

@@ -355,7 +355,7 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
     // ---- widgets: update, move, remove, D9 ----
 
     [Fact]
-    public async Task UpdateWidget_ReplacesContent_UnderANewKey_DeletesTheOldBlob_AndPublishesTheNewRev()
+    public async Task UpdateWidget_ReplacesContent_UnderANewKey_RetainsTheOldBlobAsHistory_AndPublishesTheNewRev()
     {
         var h = NewHarness();
         var id = await h.NewCanvasAsync();
@@ -367,7 +367,8 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         Assert.True(updated!.Ok, updated.Message);
         Assert.Equal(2, updated.Data!.Widget!.Rev);
         Assert.Equal("New title", updated.Data.Widget.Title);
-        Assert.Equal([CanvasKeys.BlobKey(h.User, id, widget, 2)], h.Blobs.Keys);
+        // The superseded blob is history now; it is deleted only when pruned (CanvasHistoryTests).
+        Assert.Equal([CanvasKeys.BlobKey(h.User, id, widget, 1), CanvasKeys.BlobKey(h.User, id, widget, 2)], h.Blobs.Keys);
         Assert.Equal("v2", (await h.Service.ReadWidgetContentAsync(h.User, Owner, id, widget)).Data!.Content);
         var published = Assert.Single(events);
         Assert.Equal((CanvasEventTypes.WidgetUpdated, updated.Data.Rev), (published.Type, published.Rev));
@@ -557,7 +558,7 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         // The orphan is tolerated: it sits under a key nothing points at, and the next write to the same rev replaces it.
         Assert.Contains(CanvasKeys.BlobKey(h.User, id, widget, 2), h.Blobs.Keys);
         Assert.True((await h.Service.UpdateWidgetAsync(h.User, Owner, id, widget, null, "v3")).Ok);
-        Assert.Equal([CanvasKeys.BlobKey(h.User, id, widget, 2)], h.Blobs.Keys);
+        Assert.Equal([CanvasKeys.BlobKey(h.User, id, widget, 1), CanvasKeys.BlobKey(h.User, id, widget, 2)], h.Blobs.Keys);
         Assert.Equal("v3", (await h.Service.ReadWidgetContentAsync(h.User, Owner, id, widget)).Data!.Content);
     }
 
@@ -577,7 +578,7 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
     }
 
     [Fact]
-    public async Task ConcurrentUpdates_PublishInRevOrder_AndLeaveOneBlob()
+    public async Task ConcurrentUpdates_PublishInRevOrder_AndKeepOnlyTheBoundedHistory()
     {
         var h = NewHarness();
         var id = await h.NewCanvasAsync();
@@ -593,7 +594,8 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         var revs = events.Select(e => e.Rev).ToList();
         Assert.Equal(revs.Order(), revs);
         Assert.Equal(Writers, revs.Distinct().Count());
-        Assert.Single(h.Blobs.Keys);
+        // 21 contents were written; the current one plus the last MaxRevisionsPerWidget - 1 revisions remain.
+        Assert.Equal(CanvasLimits.MaxRevisionsPerWidget, h.Blobs.Keys.Count);
         var final = (await h.Service.ReadWidgetContentAsync(h.User, Owner, id, widget)).Data!;
         Assert.Equal(Writers + 1, final.Widget.Rev);
         // The last event published carries the content that is served.
@@ -613,7 +615,7 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         await h.Service.UpdateWidgetAsync(h.User, Owner, id, updated, null, "v2");
         await h.AddAsync(other);
         await h.Blobs.PutAsync(CanvasKeys.BlobKey(h.User, id, "stray", 4), [1]);
-        Assert.Equal(3, h.Blobs.Keys.Count(k => k.StartsWith(CanvasKeys.BlobPrefix(h.User, id), StringComparison.Ordinal)));
+        Assert.Equal(4, h.Blobs.Keys.Count(k => k.StartsWith(CanvasKeys.BlobPrefix(h.User, id), StringComparison.Ordinal)));
 
         var events = await h.EventsAsync(id, async () => Assert.True((await h.Service.DeleteCanvasAsync(h.User, Owner, id)).Ok));
 

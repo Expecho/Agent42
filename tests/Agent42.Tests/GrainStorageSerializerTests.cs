@@ -74,6 +74,8 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         // The canvas (plan-canvas S2): canvas, per-user index, per-user agent registry, key directory.
         "Agent42.Agents.CanvasState",
         "Agent42.Agents.CanvasWidgetRecord",
+        // Nested in CanvasWidgetRecord (ADR 0166 amendment, history): a retained revision.
+        "Agent42.Agents.CanvasRevisionRecord",
         "Agent42.Agents.CanvasIndexState",
         "Agent42.Agents.CanvasIndexEntry",
         "Agent42.Agents.CanvasAgentRegistryState",
@@ -373,6 +375,52 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         var empty = Serializer().Deserialize<CanvasState>(Serializer().Serialize(new CanvasState()));
         Assert.NotNull(empty.Widgets);
         Assert.Equal(default, empty.Created);
+    }
+
+    // ADR 0166 amendment (history): the retained revisions round-trip on the Cosmos JSON path, in order, and a widget stored before
+    // the fields existed reads as having none (trailing fields with defaults need no migration).
+    [Fact]
+    public void CanvasWidgetRevisions_RoundTrip_InOrder_AndAWidgetFromBeforeHistoryHasNone()
+    {
+        var when = new DateTimeOffset(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
+        var state = new CanvasState
+        {
+            Title = "Board",
+            Created = when,
+            Widgets =
+            [
+                new CanvasWidgetRecord
+                {
+                    Id = "w1", Kind = "markdown", Rev = 3, ContentBlobKey = "u/c/w1/3", ContentBytes = 30, ContentWhenUtc = when,
+                    Revisions =
+                    [
+                        new CanvasRevisionRecord { Rev = 1, ContentBlobKey = "u/c/w1/1", ContentBytes = 10, AuthorId = "a1", AuthorName = "Scout", AuthorKind = "Agent", WhenUtc = when.AddMinutes(-2) },
+                        new CanvasRevisionRecord { Rev = 2, ContentBlobKey = "u/c/w1/2.img", ContentBytes = 20, AuthorId = "o", AuthorName = "Me", AuthorKind = "Owner", WhenUtc = when.AddMinutes(-1) },
+                    ],
+                },
+            ],
+        };
+
+        var bytes = Serializer().Serialize(state);
+        var restored = Serializer().Deserialize<CanvasState>(bytes).Widgets.Single();
+
+        Assert.Equal(when, restored.ContentWhenUtc);
+        Assert.Equal([1, 2], restored.Revisions.Select(r => r.Rev));
+        var second = restored.Revisions[1];
+        Assert.Equal(("u/c/w1/2.img", 20, "o", "Me", "Owner", when.AddMinutes(-1)), (second.ContentBlobKey, second.ContentBytes, second.AuthorId, second.AuthorName, second.AuthorKind, second.WhenUtc));
+        Assert.Equal(60L, restored.StoredBytes());
+
+        // The document an earlier deployment wrote has neither new member.
+        var document = System.Text.Json.Nodes.JsonNode.Parse(bytes.ToString())!;
+        var widgets = document["Widgets"]!;
+        // Newtonsoft wraps a typed list as {"$type": ..., "$values": [...]}.
+        var widget = (widgets["$values"] ?? widgets).AsArray()[0]!.AsObject();
+        Assert.True(widget.Remove("Revisions"));
+        widget.Remove("ContentWhenUtc");
+        var legacy = Serializer().Deserialize<CanvasState>(new BinaryData(document.ToJsonString())).Widgets.Single();
+        Assert.Empty(legacy.Revisions);
+        Assert.Equal(default, legacy.ContentWhenUtc);
+        Assert.Equal(30L, legacy.StoredBytes());
     }
 
     [Fact]

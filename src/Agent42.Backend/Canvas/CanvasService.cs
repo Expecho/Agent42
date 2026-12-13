@@ -215,7 +215,7 @@ public sealed partial class CanvasService(
         // The share link dies first (directory before state, gotchas: share link): no public token outlives its canvas.
         await grains.Shares(userId).RemoveAsync(canvasId);
         var cleared = await canvas.DeleteAllAsync();
-        await ApplyBytesAsync(userId, -before.Widgets.Sum(w => (long)w.ContentBytes));
+        await ApplyBytesAsync(userId, -before.Widgets.Sum(w => w.StoredBytes()));
         hub.Publish(StreamKey(userId, canvasId), new CanvasEvent(before.Rev + 1, CanvasEventTypes.CanvasDeleted));
         await DeleteOrphansAsync(cleared.OrphanedBlobKeys);
         try
@@ -371,7 +371,7 @@ public sealed partial class CanvasService(
 
         hub.Publish(streamKey, toEvent(result));
         await DeleteOrphansAsync(result.OrphanedBlobKeys);
-        return CanvasResult<CanvasChange>.Success(new CanvasChange(result.CanvasRev, result.Widget));
+        return CanvasResult<CanvasChange>.Success(new CanvasChange(result.CanvasRev, result.Widget, result.BytesDelta));
     }
 
     private static CanvasResult<CanvasChange> Refusal(CanvasWriteResult result)

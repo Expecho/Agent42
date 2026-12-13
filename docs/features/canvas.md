@@ -10,6 +10,12 @@ The **Agents** button opens the drawer: create a canvas agent, choose which canv
 
 An **html** widget is a full page an agent writes. It runs in a sandboxed frame served by `/api/canvases/{id}/widgets/{widgetId}/frame` under the same policy as chat artifacts: scripts run, but with no network access (no fetch, no form posts), no cookies or storage, and no way to read or change the page around it. It can embed an https page (a video or map), which makes your browser load that page. An **image** widget is either an https URL (your browser loads it from its host without sending a referrer) or an uploaded file: PNG, JPEG, GIF or WebP up to 1 MB, checked by its bytes, served from `/api/canvases/{id}/widgets/{widgetId}/image`. SVG is refused as an image; use a diagram or an html widget for vector graphics. Uploaded images count toward the canvas's 4 MB total and are deleted with their widget. Agent text is never inserted as HTML, except markdown, which is sanitised first and shows no images.
 
+## Widget history and undo
+
+Every widget keeps its **last 10 versions** (the current one and the nine before it). The history button (the circular arrow) in a widget's header opens a **History** panel listing the earlier versions, newest first, with who wrote each (you, an agent or a chat), its size and time, a **Preview** of the text, and a **Restore** button. Restoring does not rewind anything: it writes the old content back as a **new revision by you** (the widget's badge becomes "you"), and the version it replaced stays in the list, so a restore can itself be undone. Because you then own the widget, the agent that wrote it can no longer change it; it can still add widgets of its own. An uploaded image's earlier versions are listed and restorable but have no preview.
+
+History is yours alone: agents and chats cannot read or restore it, it is never part of a share link, and nothing about it appears in the MCP tools. Earlier versions count toward the canvas's 4 MB and your 100 MB total, so a canvas of large widgets keeps fewer than ten (the oldest go first when a write would not fit) and deleting a widget or canvas frees its history too. The routes behind the panel are `GET /api/canvases/{id}/widgets/{widgetId}/history`, `GET .../history/{rev}/content` (plain text, text widgets only) and `POST .../history/{rev}/restore`. The number 10 is a default chosen without production data. See ADR 0166 (amendment: history/undo).
+
 ## Sharing a canvas
 
 The **Share** button opens a panel for the open canvas. **Create link** gives you an address anyone can open **without signing in**: they see the canvas read-only, and it refreshes itself every few seconds as agents write. Copy it from the panel. **New link** replaces the address (the old one stops working at once) and **Stop sharing** switches the link off. Deleting the canvas also ends its link. A link shows only that one canvas, never your other canvases or your agents, and it shows who wrote a widget by name only.
@@ -38,7 +44,7 @@ Widget kinds: markdown, text, status, url, table, chart, diagram, image (an http
 
 50 canvases and 20 agents per person, 100 widgets per canvas, 64 KB per widget (less for text and diagrams), 60 writes a minute per agent key. Over-size content is refused, never cut short.
 
-Across all of your canvases the content may total 100 MB, and your agents and chats together may make 600 writes an hour (your own edits are never rate limited). Past either limit a write is refused with a message saying what to delete or when to retry; deleting a widget or canvas frees space. The Canvas page shows your usage in the top bar (`GET /api/canvas-usage`). These two numbers are defaults chosen without production data and may change once there are measurements.
+Across all of your canvases the content, earlier versions included, may total 100 MB, and your agents and chats together may make 600 writes an hour (your own edits are never rate limited). Past either limit a write is refused with a message saying what to delete or when to retry; deleting a widget or canvas frees space. The Canvas page shows your usage in the top bar (`GET /api/canvas-usage`). These two numbers are defaults chosen without production data and may change once there are measurements.
 
 ## Auto-delete of idle canvases
 

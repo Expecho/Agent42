@@ -100,7 +100,7 @@ public sealed class CanvasGrainTests(SharedClusterFixture fixture) : SharedClust
     }
 
     [Fact]
-    public async Task UpdateWidget_Content_BumpsWidgetRev_AndOrphansTheOldBlob()
+    public async Task UpdateWidget_Content_BumpsWidgetRev_AndRetainsTheOldBlobAsARevision()
     {
         var grain = Canvas("cg-upd", "c1");
         await grain.CreateAsync("Board");
@@ -115,7 +115,13 @@ public sealed class CanvasGrainTests(SharedClusterFixture fixture) : SharedClust
         Assert.Equal(newKey, result.Widget.ContentBlobKey);
         Assert.Equal(99, result.Widget.ContentBytes);
         Assert.Equal("v2", result.Widget.Title);
-        Assert.Equal([original.ContentBlobKey], result.OrphanedBlobKeys);
+        // The superseded blob is history now, not an orphan (it is orphaned only when pruned).
+        Assert.Empty(result.OrphanedBlobKeys);
+        var revision = Assert.Single(result.Widget.Revisions);
+        Assert.Equal(1, revision.Rev);
+        Assert.Equal(original.ContentBlobKey, revision.ContentBlobKey);
+        Assert.Equal(10, revision.ContentBytes);
+        Assert.Equal(99, result.BytesDelta);
     }
 
     [Fact]
