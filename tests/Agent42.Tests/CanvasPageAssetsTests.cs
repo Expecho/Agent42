@@ -122,4 +122,17 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.Contains("input.value = \"\";", script, StringComparison.Ordinal);
         Assert.DoesNotContain("localStorage.setItem(\"maps", script, StringComparison.Ordinal);
     }
+    // ADR 0167: a map is drawn by the SERVER. Neither page may know Google, a Static Maps URL or a key: it only fetches the map route.
+    [Theory]
+    [InlineData("/canvas/canvas.js", "widgetRoute(rec, \"map\")")]
+    [InlineData("/shared/canvas-viewer.js", "widgetUrl(rec.w.id, \"map\")")]
+    public async Task MapRenderer_OnlyFetchesTheServerRoute_AndKnowsNoGoogleOrKey(string path, string route)
+    {
+        var script = await _client.GetStringAsync(path);
+
+        Assert.Contains(route, script, StringComparison.Ordinal);
+        Assert.DoesNotContain("googleapis", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("staticmap", script, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(Regex.Matches(script, @"\.innerHTML\s*="));
+    }
 }

@@ -16,6 +16,7 @@ public enum CanvasWidgetKind
     Checklist,
     Log,
     Code,
+    Map,
 }
 
 /// <summary>Parsing, wire names and default sizes for <see cref="CanvasWidgetKind"/>.</summary>
@@ -69,6 +70,7 @@ public static class CanvasWidgetKinds
         CanvasWidgetKind.Checklist => (4, 5),
         CanvasWidgetKind.Log => (6, 5),
         CanvasWidgetKind.Code => (6, 6),
+        CanvasWidgetKind.Map => (6, 6),
         _ => (4, 4),
     };
 }

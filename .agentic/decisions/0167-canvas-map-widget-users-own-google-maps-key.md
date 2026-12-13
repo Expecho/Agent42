@@ -46,3 +46,38 @@ alone and useful on its own: nothing renders yet), part 2, the `map` kind and th
 - A user who never adds a key sees a notice instead of a map; nothing is billed to anyone else.
 - A new persisted type `UserMapsConfigState` is proven on the Cosmos JSON path (`GrainStorageSerializerTests`); no migration.
 - Part 2 (the kind, the render route, the budgets, the logging hygiene) is recorded in the amendment below.
+
+## Amendment: part 2, the `map` kind and the render route
+
+- **The kind.** A thirteenth kind, `map` (wire name `map`, default size 6x6). Content is JSON `{"center":{"lat","lng"},"zoom","type","markers":[{"lat","lng","label"}],"path":[{"lat","lng"}]}`.
+  `lat` is in [-90, 90] and `lng` in [-180, 180], both finite numbers; `zoom` is a whole number 0 to 21; `type` is roadmap (the default), satellite, terrain or hybrid; at
+  most 50 markers (`MaxMapMarkers`), a label is one character A-Z or 0-9; at most 200 path points (`MaxMapPathPoints`); `center` and `zoom` are optional only when there is at least one
+  marker. Over a bound is refused, never truncated. One parser, `CanvasMapSpec.TryParse`, serves the validator and the renderer, so what is accepted is exactly what can be drawn.
+- **A URL of numbers only.** `CanvasMapSpec.BuildRequestUri` produces a relative `maps/api/staticmap?...` from the parsed numbers: a fixed parameter whitelist (`size`, `scale`,
+  `maptype`, `center`, `zoom`, `markers`, `path`), invariant-culture decimals rounded to six places, separators percent-encoded by us, a guard at 12000 characters (Google allows
+  16384). The host comes from the named client, never from content, so there is no SSRF sink and no agent text reaches the request. The key is appended by the renderer only.
+- **The render route.** `GET /api/canvases/{id}/widgets/{widgetId}/map` (owner, behind Easy Auth) and `GET /api/share/canvas/{token}/widgets/{widgetId}/map` (public, inside the
+  excluded `/api/share/*`, so it self-enforces: owner and canvas from the directory, every miss a 404). Both go to `CanvasMapRenderer`: parse, read the user's ciphertext, decrypt,
+  count against the budget, call Google through the named client `google-static-maps` (10 s timeout, no resilience handlers: a retry would bill twice), read the body with a bounded
+  copy (2 MB, `ResponseHeadersRead`, never trusting `Content-Length`), sniff png, jpeg or gif from the first bytes, and answer with `nosniff`, a sandbox CSP and `Cache-Control: private, no-store`.
+  The pages call it with `fetch` and show a blob URL, so they can tell the statuses apart: 409 no key ("Add a Google Maps key to show this map", with an Open Maps button on the owner page,
+  a neutral "Map unavailable" for a viewer), 422 widget no longer valid, 429 budget, 502 Google refused, oversize or not an image ("Map unavailable").
+- **Share visibility.** Not default: `IsShown` shows a map only with the html and image switch on (`includeHtmlAndImages`), like an image, because it is third-party content on the
+  owner's bill. The share route also takes one slot of the per-token window with `CanvasShareLimiter.TryAcquire` (the poll limiter is called only by the snapshot route, so without
+  this the route was unlimited); the window is the 60 per minute shared with polls.
+- **Billing protection.** Two in-process hourly budgets per user (rule 12, injectable clock, `CanvasMapBudget`): owner draws 120 and share draws 30, SEPARATE, so a link holder sending
+  cache-busting requests exhausts only the share budget and the owner's own maps keep working. Only a request that is about to reach Google counts; a refusal before the call (no key,
+  invalid widget) does not. Metrics `canvas.map.renders{source}` and `canvas.map.failures{reason}`. A **Test** button in the Maps drawer (`POST /api/maps-key/test`) draws one
+  fixed one-marker map with the stored key through the same renderer (it counts as an owner draw).
+- **Key hygiene (the geocoder's rules).** The key rides in the query string, so a failure logs the exception TYPE and the status code only, never `ex.Message` or the URI. The
+  OpenTelemetry HTTP client instrumentation redacts the query on its spans by default; `CanvasMapKeyLeakTests` runs the production client against a real loopback server with that
+  instrumentation, a log capture and the response, and asserts the key is in the outgoing request only (a fake handler bypasses logging and instrumentation, so it cannot show this).
+  With the default `ParentBased` sampler a client span under an unsampled server span is dropped and such a probe would see nothing: the test uses `AlwaysOnSampler`.
+- **Not chat-pushable.** `map` is not in `CanvasToolLimits.AllowedKinds` (rule 13 egress: a chat that read untrusted content could encode data in coordinates), so `canvas_push`
+  refuses it; a chat can neither add nor, since it only updates widgets it wrote, change one. Its example sits in `CanvasAddWidget`, not `KindExamples`.
+- **Caching and Google's terms: unverified.** The Google Maps Platform terms could not be read when this was built (the page text was truncated and the Static API policies page only
+  points at the License Restrictions section), so nothing is asserted about what they allow. The route therefore sends `private, no-store` and keeps no copy anywhere (no Blob, no
+  Cosmos, no in-process cache); a normal reload draws again. A future reader who has read the terms may relax this to a private `max-age` with a `?rev=` buster.
+- **Acceptance check AC8/AC10 is manual and was not run.** No live Google key was available. A real key rendering a real map, and a mis-restricted key showing "Map unavailable" (and
+  the Test button's message), must be checked after deploy. The offline host (DevHost) answers the named client with a stub PNG, so the e2e spec proves the wiring, not Google.
+- **Operator note.** No Bicep or secret is needed: the key is per user. `Maps:BaseAddress` exists for tests only. Tell users to restrict the key to the Maps Static API and set a quota.

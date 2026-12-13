@@ -173,6 +173,8 @@ public static partial class AgentApi
                 or CanvasWidgetKind.Checklist or CanvasWidgetKind.Log or CanvasWidgetKind.Code => true,
             CanvasWidgetKind.Html => includeHtmlAndImages && allowHtml,
             CanvasWidgetKind.Image => includeHtmlAndImages,
+            // A map is an image drawn by Google on the key of the owner: third-party content on the owner's bill, so the same switch (ADR 0167).
+            CanvasWidgetKind.Map => includeHtmlAndImages,
             _ => false,
         };
 

@@ -142,7 +142,7 @@ public sealed class CanvasTools(
         }
 
         return CanvasWidgetKinds.TryParse(kind, out _)
-            ? $"A chat can't push '{kind.Trim()}' widgets (they can run code or load outside images). Use one of: {CanvasToolLimits.AllowedKindNames}."
+            ? $"A chat can't push '{kind.Trim()}' widgets (they can run code, or load or send data to outside services). Use one of: {CanvasToolLimits.AllowedKindNames}."
             : $"Unknown widget kind. Use one of: {CanvasToolLimits.AllowedKindNames}.";
     }
 

@@ -378,6 +378,22 @@
     enhance(body);
   }
 
+  async function drawMap(box, rec, ticket) {
+    let res;
+    try {
+      res = await fetch(widgetUrl(rec.w.id, "map") + `?rev=${encodeURIComponent(rec.w.rev)}`, { credentials: "omit", referrerPolicy: "no-referrer" });
+    } catch { res = null; }
+    if (ticket !== rec.mapTicket || !box.isConnected) return;
+    if (res && res.ok) {
+      const img = h("img", { class: "w-img", alt: rec.w.title || "map", decoding: "async" });
+      img.onload = () => URL.revokeObjectURL(img.src);
+      img.src = URL.createObjectURL(await res.blob());
+      box.replaceChildren(img);
+      return;
+    }
+    box.replaceChildren(h("p", { class: "w-note", text: res && res.status === 429 ? "Too many map requests. Try again later." : "Map unavailable" }));
+  }
+
   function renderUnknown(body) { note(body, "This widget kind is not supported by this page."); }
 
   // A sparkline for a metric trend: null when there are fewer than 2 finite points or the range overflows; a constant series is a flat mid-line.
@@ -543,6 +559,15 @@
       } else {
         note(body, "Only https images are shown.");
       }
+    },
+
+    // Only present when the owner ticked the switch. Drawn by the server with the key of the owner (ADR 0167); the key is in no payload
+    // of this page. Fetched, not an <img src>, so a refusal can be told from an image: no key shows a neutral placeholder.
+    map(body, _text, rec) {
+      const box = h("div", { class: "w-map" }, h("p", { class: "w-note", text: "Drawing the map\u2026" }));
+      body.append(box);
+      const ticket = rec.mapTicket = (rec.mapTicket || 0) + 1;
+      void drawMap(box, rec, ticket);
     },
 
     // The response header (CSP sandbox, no same-origin grant, connect-src none) is the safety, the attribute a second layer.

@@ -111,6 +111,21 @@ public static class CanvasLimits
     /// <summary>Filename caption of a code widget, in characters. Shown as a caption only.</summary>
     public const int MaxCodeFilenameChars = 200;
 
+    /// <summary>Markers in a map widget. A Static Maps URL stays far below the 16 K limit of Google at this size.</summary>
+    public const int MaxMapMarkers = 50;
+
+    /// <summary>Points in the path of a map widget.</summary>
+    public const int MaxMapPathPoints = 200;
+
+    /// <summary>Highest Static Maps zoom level (0 is the whole world).</summary>
+    public const int MaxMapZoom = 21;
+
+    /// <summary>Map draws per user per hour for the page of the owner. Each draw is one billed Google request on the key of the user (ADR 0167).</summary>
+    public const int MaxOwnerMapRendersPerHour = 120;
+
+    /// <summary>Map draws per user per hour for share viewers, a SEPARATE budget so a link holder cannot starve the maps of the owner.</summary>
+    public const int MaxShareMapRendersPerHour = 30;
+
     /// <summary>Status detail length, in characters.</summary>
     public const int MaxStatusDetailChars = 500;
 
