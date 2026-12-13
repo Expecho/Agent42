@@ -27,6 +27,7 @@ public static class CanvasRegistration
         services.TryAddSingleton<CanvasWriteLimiter>();
         services.TryAddSingleton<CanvasUserWriteBudget>();
         services.TryAddSingleton<CanvasAppendBudget>();
+        services.TryAddSingleton<CanvasQuestionWaiters>();
         services.TryAddSingleton<CanvasShareLimiter>();
         services.TryAddSingleton(new CanvasShareLiveSettings());
         services.TryAddSingleton<CanvasShareLiveGate>();

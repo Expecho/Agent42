@@ -70,11 +70,81 @@ public sealed partial class CanvasService
             canonical = value;
         }
 
-        return await CommitAsync(
+        var committed = await CommitAsync(
             () => grains.Canvas(userId, canvasId).AnswerAsync(widget.Id, rev, canonical, declined),
             null,
             StreamKey(userId, canvasId),
             r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetAnswered, r.Widget));
+        if (committed.Ok)
+        {
+            waiters?.Wake(StreamKey(userId, canvasId), widget.Id);
+        }
+
+        return committed;
+    }
+
+    /// <summary>
+    /// <see cref="GetAnswerAsync"/> that may park for up to <paramref name="waitSeconds"/> (0 to 30) while the question is open. The
+    /// in-process waiter is only an accelerator: on EVERY wake and on a 2 s backstop the grain is re-read and access (key, canvas,
+    /// author) is re-checked, so an answer given on another replica, a revoked key, a removed widget or a deleted canvas ends the wait
+    /// within one backstop interval with no release hook. Capped at 3 parked calls per key and 10 per user. Cancellation returns the
+    /// last state (the caller is gone).
+    /// </summary>
+    public async Task<CanvasResult<CanvasAnswer>> WaitForAnswerAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, int waitSeconds, CancellationToken cancellationToken = default)
+    {
+        var read = await GetAnswerAsync(userId, author, canvasId, widgetId);
+        var wait = Math.Clamp(waitSeconds, 0, CanvasLimits.MaxQuestionWaitSeconds);
+        if (!read.Ok || read.Data!.Status != CanvasQuestionStates.Open || wait == 0 || waiters is null)
+        {
+            return read;
+        }
+
+        using var slot = waiters.TryEnter(userId, author.Id);
+        if (slot is null)
+        {
+            CanvasMetrics.CapReached(CanvasMetrics.Caps.QuestionWaiters);
+            return CanvasResult<CanvasAnswer>.Fail(
+                CanvasOutcome.LimitReached, $"Too many calls are already waiting for an answer ({CanvasLimits.MaxQuestionWaitersPerKey} per key, {CanvasLimits.MaxQuestionWaitersPerUser} per user). Call again with waitSeconds 0 and poll.");
+        }
+
+        return await ParkAsync(userId, author, canvasId, widgetId, wait, read, waiters, cancellationToken);
+    }
+
+    private async Task<CanvasResult<CanvasAnswer>> ParkAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, int wait, CanvasResult<CanvasAnswer> read,
+        CanvasQuestionWaiters parked, CancellationToken cancellationToken)
+    {
+        // Real elapsed time, not the injectable clock: this is a wait, and a frozen test clock must not park it forever.
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var budget = TimeSpan.FromSeconds(wait);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var left = budget - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            if (left <= TimeSpan.Zero)
+            {
+                break;
+            }
+
+            // Register BEFORE the re-read, so a wake between the two is not lost.
+            using var registration = parked.Register(StreamKey(userId, canvasId), widgetId);
+            read = await GetAnswerAsync(userId, author, canvasId, widgetId);
+            if (!read.Ok || read.Data!.Status != CanvasQuestionStates.Open)
+            {
+                return read;
+            }
+
+            try
+            {
+                await Task.WhenAny(registration.Woken, Task.Delay(left < parked.Backstop ? left : parked.Backstop, cancellationToken));
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+
+        return await GetAnswerAsync(userId, author, canvasId, widgetId);
     }
 
     private async Task<(bool Ok, string Canonical, string Refusal)> CanonicalAnswerAsync(CanvasWidgetRecord widget, JsonElement? answer)

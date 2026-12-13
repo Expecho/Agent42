@@ -141,6 +141,39 @@ public sealed class CanvasMcpTools
         return Written(http, canvasId, await service.AppendWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, text));
     }
 
+    [McpServerTool(Name = CanvasToolDescriptions.GetAnswerName)]
+    [Description(CanvasToolDescriptions.CanvasGetAnswer)]
+    public static async Task<CallToolResult> GetAnswerAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas the question is on.")] string canvasId,
+        [Description("The widgetId of a question you created.")] string widgetId,
+        CancellationToken cancellationToken,
+        [Description("Seconds to wait for the owner, 0 to 30 (default 0: answer at once).")] int waitSeconds = 0)
+    {
+        var (caller, service) = Resolve(http);
+        var result = await service.WaitForAnswerAsync(caller.UserId, caller.Author, canvasId, widgetId, waitSeconds, cancellationToken);
+        if (!result.Ok)
+        {
+            return Refuse(result.Message);
+        }
+
+        var a = result.Data!;
+        return Reply(new
+        {
+            status = a.Status,
+            answer = a.AnswerJson is null ? null : FrameAnswer(a.AnswerJson),
+            answeredRev = a.AnsweredRev == 0 ? (int?)null : a.AnsweredRev,
+            answeredAt = a.AnsweredUtc,
+        });
+    }
+
+    /// <summary>
+    /// The owner's answer as data: wrapped in tags the model is told to treat as the reply to ITS question, with any closing tag inside
+    /// the text defanged (<c>&lt;/canvas-answer&gt;</c> becomes <c>&amp;lt;/canvas-answer&gt;</c>), so nothing in it can end the frame early.
+    /// </summary>
+    public static string FrameAnswer(string answerJson)
+        => "<canvas-answer>" + System.Text.RegularExpressions.Regex.Replace(answerJson, "</canvas-answer", "&lt;/canvas-answer", System.Text.RegularExpressions.RegexOptions.IgnoreCase) + "</canvas-answer>";
+
     [McpServerTool(Name = CanvasToolDescriptions.RemoveWidgetName)]
     [Description(CanvasToolDescriptions.CanvasRemoveWidget)]
     public static async Task<CallToolResult> RemoveWidgetAsync(
@@ -193,6 +226,7 @@ public sealed class CanvasMcpTools
         w = widget.W,
         h = widget.H,
         rev = widget.Rev,
+        questionState = widget.ExpiresUtc == default ? null : CanvasQuestionStates.Of(widget, DateTimeOffset.UtcNow),
         content,
     };
 

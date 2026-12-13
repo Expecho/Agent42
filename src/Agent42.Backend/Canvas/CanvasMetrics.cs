@@ -14,6 +14,7 @@ public static class CanvasMetrics
         public const string Canvases = "canvases";
         public const string Widgets = "widgets";
         public const string Questions = "questions";
+        public const string QuestionWaiters = "question-waiters";
         public const string Bytes = "bytes";
         public const string SseCanvas = "sse-canvas";
         public const string SseUser = "sse-user";
