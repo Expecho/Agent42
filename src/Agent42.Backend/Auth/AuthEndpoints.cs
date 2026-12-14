@@ -34,13 +34,16 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// For a host with no sign-in at all (DevHost, self-host, ADR 0127): <c>/.auth/me</c> answers an explicit empty list, so
-    /// the account menu (ADR 0169) can tell "no sign-in, hide Sign out" from Easy Auth, whose platform intercepts
-    /// <c>/.auth/*</c> before the app and answers 404 (no token store). Unreachable behind Easy Auth, so harmless in prod.
+    /// For a host with no sign-in at all (DevHost, self-host, ADR 0127): <c>/.auth/me</c> answers an explicit marker
+    /// (<see cref="NoAuthProvider"/>), so the account menu (ADR 0169) can tell "no sign-in, hide Sign out" from Easy Auth,
+    /// which answers 200 (reported) or 404 with no identity. An empty list would be ambiguous, so it is not the signal.
+    /// Neither Easy Auth nor entra mode ever produces this provider name. Unreachable behind Easy Auth, so harmless in prod.
     /// </summary>
+    public const string NoAuthProvider = "none";
+
     public static IEndpointRouteBuilder MapNoAuthMe(this IEndpointRouteBuilder routes)
     {
-        routes.MapGet("/.auth/me", () => Results.Json(Array.Empty<object>()));
+        routes.MapGet("/.auth/me", () => Results.Json(new[] { new { provider_name = NoAuthProvider } }));
         return routes;
     }
 
