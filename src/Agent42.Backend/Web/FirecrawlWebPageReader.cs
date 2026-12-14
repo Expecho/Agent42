@@ -13,6 +13,8 @@ public sealed class FirecrawlWebPageReader(HttpClient httpClient, string apiKey,
 
     protected override int[] ExhaustedStatuses => [402];
 
+    protected override double ReadCredits => 1;
+
     // 408 is Firecrawl's scrape timeout for this page.
     protected override int[] UnreadableStatuses => [400, 408];
 

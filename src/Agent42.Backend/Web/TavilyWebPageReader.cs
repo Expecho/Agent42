@@ -13,6 +13,9 @@ public sealed class TavilyWebPageReader(HttpClient httpClient, string apiKey, bo
 
     protected override int[] ExhaustedStatuses => [432, 433];
 
+    // Basic extract: 1 credit per 5 successful URLs, so one page is 0.2.
+    protected override double ReadCredits => 0.2;
+
     protected override HttpRequestMessage BuildRequest(string url, string key) =>
         WebSearchProviderSupport.Post(
             "extract", key, JsonSerializer.Serialize(new { urls = url, extract_depth = "basic", format = "markdown" }));

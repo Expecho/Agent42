@@ -15,6 +15,9 @@ public sealed class FirecrawlWebSearch(HttpClient httpClient, string apiKey, boo
 
     protected override int[] ExhaustedStatuses => [402];
 
+    // 2 credits per started block of 10 results; take is clamped to WebToolLimits.MaxSearchResults, so today this is always 2.
+    protected override double SearchCredits(int take) => 2 * Math.Ceiling(take / 10.0);
+
     protected override HttpRequestMessage BuildRequest(string query, int take, string key) =>
         WebSearchProviderSupport.Post("v2/search", key, JsonSerializer.Serialize(new { query, limit = take }));
 

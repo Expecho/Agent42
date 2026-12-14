@@ -15,6 +15,8 @@ public sealed class TavilyWebSearch(HttpClient httpClient, string apiKey, bool p
 
     protected override int[] ExhaustedStatuses => [432, 433];
 
+    protected override double SearchCredits(int take) => 1;
+
     protected override HttpRequestMessage BuildRequest(string query, int take, string key) =>
         WebSearchProviderSupport.Post("search", key, JsonSerializer.Serialize(new
         {
