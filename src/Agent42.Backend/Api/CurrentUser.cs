@@ -163,6 +163,29 @@ public static class CurrentUser
             ? (aliases ?? UserIdAliases.Empty).Resolve(id.ToString())
             : LocalDevelopmentUserId;
 
+    /// <summary>
+    /// The identity the request presents in its Easy Auth headers, for echoing back to the caller (<c>/.auth/me</c>, ADR 0169):
+    /// the principal name, display name and email/username. Null when no identity header is present at all. A malformed
+    /// blob yields an identity without claims. It reuses the same blob parser and claim spellings as the rest of this class
+    /// and is unaliased (the caller's own presented identity, not a grain key).
+    /// </summary>
+    public static (string UserId, string? Name, string? Email)? GetPresentedIdentity(IHeaderDictionary headers)
+    {
+        var hasId = TryGetHeader(headers, PrincipalIdHeader, out var id);
+        var hasName = TryGetHeader(headers, PrincipalNameHeader, out var principalName);
+        var hasBlob = TryGetHeader(headers, PrincipalBlobHeader, out _);
+        if (!hasId && !hasName && !hasBlob)
+        {
+            return null;
+        }
+
+        var claims = ParsePrincipalClaims(headers);
+        var email = claims is null ? null : FindClaim(claims, EmailClaimTypes);
+        var name = claims is null ? null : FindClaim(claims, FullNameClaimTypes);
+        var userId = hasName ? principalName : email ?? (hasId ? id : string.Empty);
+        return (userId, name, email ?? (hasName ? principalName : null));
+    }
+
     private static bool TryGetHeader(IHeaderDictionary headers, string name, out string value)
     {
         if (headers.TryGetValue(name, out var raw) && !string.IsNullOrWhiteSpace(raw))

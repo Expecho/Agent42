@@ -336,7 +336,7 @@ if (authMode == AuthMode.Entra)
 }
 else
 {
-    app.MapNoAuthMe(); // the "none" marker: the account menu then hides Sign out when nothing signs anyone in (Easy Auth never reaches this)
+    app.MapNoAuthMe(); // identity from Easy Auth headers when present, else the "none" marker: the account menu hides Sign out only on the marker
 }
 
 // /canvas/ must not be framed by another origin (ADR 0168): the header goes on before the static file middleware answers.

@@ -134,19 +134,64 @@ public sealed class AuthEndpointTests
     [Fact]
     public async Task NoAuthMe_AnswersTheExplicitNoneMarker_NeverAnEmptyList()
     {
+        var (app, client) = await BuildNoAuthAsync();
+        await using var disposeApp = app;
+
+        var body = await client.GetStringAsync("/.auth/me");
+
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(1, doc.RootElement.GetArrayLength());
+        Assert.Equal("none", doc.RootElement[0].GetProperty("provider_name").GetString());
+        Assert.Empty(doc.RootElement[0].GetProperty("user_claims").EnumerateArray());
+    }
+
+    private static async Task<(WebApplication App, HttpClient Client)> BuildNoAuthAsync()
+    {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         var app = builder.Build();
         app.MapNoAuthMe();
         await app.StartAsync();
+        return (app, app.GetTestClient());
+    }
+
+    [Fact]
+    public async Task NoAuthMe_WithEasyAuthHeaders_EchoesTheCallersOwnIdentity()
+    {
+        var (app, client) = await BuildNoAuthAsync();
         await using var disposeApp = app;
+        var blob = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+            """{"claims":[{"typ":"name","val":"Ada Lovelace"},{"typ":"preferred_username","val":"ada@example.com"},{"typ":"oid","val":"secret-oid"},{"typ":"roles","val":"r"}]}"""));
+        var request = new HttpRequestMessage(HttpMethod.Get, "/.auth/me");
+        request.Headers.Add("X-MS-CLIENT-PRINCIPAL-ID", Oid);
+        request.Headers.Add("X-MS-CLIENT-PRINCIPAL-NAME", "ada@example.com");
+        request.Headers.Add("X-MS-CLIENT-PRINCIPAL", blob);
 
-        var body = await app.GetTestClient().GetStringAsync("/.auth/me");
+        using var doc = JsonDocument.Parse(await (await client.SendAsync(request)).Content.ReadAsStringAsync());
 
-        using var doc = JsonDocument.Parse(body);
-        Assert.Equal(1, doc.RootElement.GetArrayLength());
-        Assert.Equal("none", doc.RootElement[0].GetProperty("provider_name").GetString());
-        Assert.False(doc.RootElement[0].TryGetProperty("user_claims", out _));
+        var entry = doc.RootElement[0];
+        Assert.Equal("aad", entry.GetProperty("provider_name").GetString());
+        Assert.Equal("ada@example.com", entry.GetProperty("user_id").GetString());
+        var claims = entry.GetProperty("user_claims").EnumerateArray().ToDictionary(c => c.GetProperty("typ").GetString()!, c => c.GetProperty("val").GetString());
+        Assert.Equal(["name", "preferred_username"], claims.Keys.Order().ToArray());
+        Assert.Equal("Ada Lovelace", claims["name"]);
+        Assert.Equal("ada@example.com", claims["preferred_username"]);
+    }
+
+    [Fact]
+    public async Task NoAuthMe_WithAMalformedBlob_IsAnIdentityWithoutClaims_NotTheMarker()
+    {
+        var (app, client) = await BuildNoAuthAsync();
+        await using var disposeApp = app;
+        var request = new HttpRequestMessage(HttpMethod.Get, "/.auth/me");
+        request.Headers.Add("X-MS-CLIENT-PRINCIPAL-NAME", "ada@example.com");
+        request.Headers.Add("X-MS-CLIENT-PRINCIPAL", "%%not-base64%%");
+
+        using var doc = JsonDocument.Parse(await (await client.SendAsync(request)).Content.ReadAsStringAsync());
+
+        var entry = doc.RootElement[0];
+        Assert.Equal("aad", entry.GetProperty("provider_name").GetString());
+        Assert.Equal("ada@example.com", entry.GetProperty("user_id").GetString());
     }
 
     [Fact]

@@ -2,10 +2,10 @@
 
 import { signOutLink, userAvatar, userMenu, userMenuBtn, userMenuList, userMenuWho } from "./dom.js";
 
-// Who is signed in, from /.auth/me. Entra mode (ADR 0145) answers the user. Easy Auth in production has no token store, so it
-// answers 200 (reported) or 404 with no identity: generic avatar, but it HAS a sign-out. Sign out is therefore hidden ONLY for the
-// explicit marker a host with no sign-in (DevHost, self-host, ADR 0127) answers (MapNoAuthMe: provider_name "none"); an empty
-// list, an error or any other answer keeps it.
+// Who is signed in, from /.auth/me. Entra mode (ADR 0145) answers the user. In production (Easy Auth) the request reaches the app,
+// which echoes the caller's own Easy Auth headers back as an identity (MapNoAuthMe, measured); a 404, an empty list or an error
+// still keeps Sign out. Sign out is hidden ONLY for the explicit marker a host with no sign-in (DevHost, self-host, ADR 0127)
+// answers (provider_name "none").
 const NO_AUTH = "none";
 
 async function fetchIdentity() {

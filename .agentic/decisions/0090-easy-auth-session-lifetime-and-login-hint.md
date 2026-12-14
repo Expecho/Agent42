@@ -62,4 +62,4 @@ The app had no sign-out at all.
 
 ## Tests
 `EasyAuthSessionTests` (Bicep source text). `PwaAssetsTests.ServiceWorker_BypassesEasyAuthEndpointsBeforeCaching`
-and `PwaAssetsTests.Sidebar_HasASignOutLinkToEasyAuthLogout` (the link now sits in the account menu, ADR 0169; it is hidden only on the "none" marker of `MapNoAuthMe`, not on an empty `/.auth/me`, because prod Easy Auth answered 200).
+and `PwaAssetsTests.Sidebar_HasASignOutLinkToEasyAuthLogout` (the link now sits in the account menu, ADR 0169; it is hidden only on the "none" marker of `MapNoAuthMe`, not on an empty `/.auth/me`; prod Easy Auth lets `/.auth/me` reach the app, which echoes the caller's Easy Auth headers as an identity, so Sign out shows there).

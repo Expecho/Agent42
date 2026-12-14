@@ -34,16 +34,30 @@ public static class AuthEndpoints
     }
 
     /// <summary>
-    /// For a host with no sign-in at all (DevHost, self-host, ADR 0127): <c>/.auth/me</c> answers an explicit marker
-    /// (<see cref="NoAuthProvider"/>), so the account menu (ADR 0169) can tell "no sign-in, hide Sign out" from Easy Auth,
-    /// which answers 200 (reported) or 404 with no identity. An empty list would be ambiguous, so it is not the signal.
-    /// Neither Easy Auth nor entra mode ever produces this provider name. Unreachable behind Easy Auth, so harmless in prod.
+    /// <c>/.auth/me</c> for hosts that do not serve the entra shim. Measured in prod: Easy Auth does NOT intercept this path
+    /// for a signed-in request, it reaches the app (an earlier "Easy Auth never reaches this" was wrong). So the answer is
+    /// request-aware: a request carrying Easy Auth identity headers gets a normal identity entry (<c>aad</c>, the caller's own
+    /// name and username only), and a request with none gets the explicit marker (<see cref="NoAuthProvider"/>) that DevHost
+    /// and self-host (ADR 0127) rely on to hide Sign out. Trust: this only echoes the caller's own presented headers back
+    /// to them and grants nothing; Easy Auth strips forged ones at the ingress, and a forged header from elsewhere can at
+    /// worst change the initials the caller sees. A malformed blob falls back to an identity without claims, never the marker.
     /// </summary>
     public const string NoAuthProvider = "none";
 
     public static IEndpointRouteBuilder MapNoAuthMe(this IEndpointRouteBuilder routes)
     {
-        routes.MapGet("/.auth/me", () => Results.Json(new[] { new { provider_name = NoAuthProvider } }));
+        routes.MapGet("/.auth/me", (HttpContext http) =>
+        {
+            if (CurrentUser.GetPresentedIdentity(http.Request.Headers) is not var (userId, name, email))
+            {
+                return Results.Json(new[] { new { provider_name = NoAuthProvider, user_id = (string?)null, user_claims = Array.Empty<object>() } });
+            }
+
+            var claims = new List<object>();
+            if (name is not null) claims.Add(new { typ = "name", val = name });
+            if (email is not null) claims.Add(new { typ = PrincipalHeaderMiddleware.PreferredUsernameClaim, val = email });
+            return Results.Json(new[] { new { provider_name = "aad", user_id = (string?)userId, user_claims = claims.ToArray() } });
+        });
         return routes;
     }
 
