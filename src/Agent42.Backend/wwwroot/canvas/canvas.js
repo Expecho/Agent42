@@ -1095,14 +1095,37 @@
     return h("div", { class: "copy-row" }, input, btn);
   }
 
+  // The ready-to-paste setup block (ADR 0166 amendment: agent guide). Built on click from the key already on screen and written to the
+  // clipboard only: never logged, stored or sent anywhere. The guide path is public and tenant-free; the host is this page's origin.
+  const GUIDE_PATH = "/shared/canvas-agent-guide.md";
+
+  function setupPrompt(key) {
+    return [
+      "Connect to my Agent42 canvas over MCP (streamable HTTP).",
+      "MCP URL: " + mcpUrl(),
+      "Header: X-Api-Key: " + key,
+      "Keep the key only in your MCP client config; never print, log or store it elsewhere.",
+      "Before writing to the canvas, read the guide: " + location.origin + GUIDE_PATH,
+      "Then call canvas_list and follow the guide for widget kinds and limits."
+    ].join("\n");
+  }
+
   function revealedPanel() {
     const r = S.revealed;
+    const setupBtn = h("button", { class: "btn", type: "button", text: "Copy setup prompt" });
+    setupBtn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(setupPrompt(r.key)); setupBtn.textContent = "Copied"; }
+      catch { setupBtn.textContent = "Copy failed"; }
+      setTimeout(() => { setupBtn.textContent = "Copy setup prompt"; }, 2500);
+    });
     return h("div", { class: "reveal" },
       h("b", { text: `Key for "${r.name}"` }),
       h("p", { class: "muted", text: "Shown once. Copy it now: it cannot be shown again, only replaced with a new key." }),
       copyRow("API key", r.key),
       h("p", { class: "muted", text: "MCP endpoint (streamable HTTP). Send the key in an X-Api-Key header:" }),
       copyRow("MCP URL", mcpUrl()),
+      h("p", { class: "muted", text: "Or paste one block into your agent (it holds the key and the guide link):" }),
+      setupBtn,
       h("button", { class: "btn", type: "button", text: "I have saved it", onclick: () => { S.revealed = null; renderDrawer(); } }));
   }
 

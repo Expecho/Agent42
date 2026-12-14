@@ -38,6 +38,9 @@ public static class McpSurfaceScope
     /// <summary>The transport's <c>ConfigureSessionOptions</c> hook: removes every tool the request's prefix may not see.</summary>
     internal static Task NarrowAsync(HttpContext context, ModelContextProtocol.Server.McpServerOptions options, CancellationToken cancellationToken)
     {
+        // Instructions are set on EVERY call, null off the canvas prefix, so a value can never carry over from another prefix
+        // (ADR 0166 amendment: agent guide). The hook runs per request on the stateless transport.
+        options.ServerInstructions = context.Request.Path.StartsWithSegments(CanvasMcpLimits.RoutePrefix) ? CanvasAgentGuide.McpInstructions : null;
         var allowed = AllowedFor(context.Request.Path);
         var tools = options.ToolCollection;
         if (tools is null)

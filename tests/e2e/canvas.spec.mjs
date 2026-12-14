@@ -105,7 +105,8 @@ test("a widget written over MCP appears live, survives a reload, and a drag pers
   expect(consoleErrors, "page errors").toEqual([]);
 });
 
-test("the Agents drawer shows a new key once", async ({ page }) => {
+test("the Agents drawer shows a new key once", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/canvas/");
   await page.locator("#agentsBtn").click();
   await page.getByRole("button", { name: "+ New agent" }).click();
@@ -114,7 +115,17 @@ test("the Agents drawer shows a new key once", async ({ page }) => {
 
   const key = page.getByLabel("API key");
   await expect(key).toBeVisible();
-  expect((await key.inputValue()).length).toBeGreaterThan(16);
+  const keyValue = await key.inputValue();
+  expect(keyValue.length).toBeGreaterThan(16);
+
+  // ADR 0166 amendment (agent guide): "Copy setup prompt" puts the MCP URL, the key header and the public guide URL on the clipboard.
+  await page.getByRole("button", { name: "Copy setup prompt" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  const prompt = await page.evaluate(() => navigator.clipboard.readText());
+  const origin = new URL(page.url()).origin;
+  expect(prompt).toContain("MCP URL: " + origin + "/api/canvas-mcp");
+  expect(prompt).toContain("X-Api-Key: " + keyValue);
+  expect(prompt).toContain(origin + "/shared/canvas-agent-guide.md");
 
   await page.getByRole("button", { name: "I have saved it" }).click();
   await expect(page.getByLabel("API key")).toHaveCount(0);
