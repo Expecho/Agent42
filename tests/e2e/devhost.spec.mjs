@@ -273,6 +273,14 @@ test("account menu: the explicit none marker hides Sign out", async ({ page }) =
   await expect(page.locator("#signOutLink")).toBeHidden();
 });
 
+test("account menu: an Easy Auth style identity entry (name and username only) shows initials and Sign out", async ({ page }) => {
+  await page.route("**/.auth/me", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify([{ provider_name: "aad", user_id: "ada@example.com", user_claims: [{ typ: "name", val: "Ada Lovelace" }] }]) }));
+  await page.goto("/");
+  await expect(page.locator("#userAvatar")).toHaveText("AL");
+  await page.locator("#userMenuBtn").click();
+  await expect(page.locator("#signOutLink")).toBeVisible();
+});
+
 test("account menu: a 200 empty list from /.auth/me (Easy Auth) keeps Sign out with a generic avatar", async ({ page }) => {
   await page.route("**/.auth/me", (route) => route.fulfill({ contentType: "application/json", body: "[]" }));
   await page.goto("/");

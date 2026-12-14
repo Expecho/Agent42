@@ -26,7 +26,7 @@ sign-in and everything belongs to one local user.
 
 ## Account menu and Canvas
 
-The round avatar at the right end of the chat topbar (your initials where the sign-in reports your name, otherwise a generic icon) opens a menu with **Settings** and, on a signed-in deployment, **Sign out**. Offline dev and self-hosting have no sign-in (their `/.auth/me` answers a `none` marker), so the menu shows only Settings; any other answer, including Easy Auth's empty one, keeps Sign out. The grid button in the bottom-left of the sidebar opens [Canvas](canvas.md); the Canvas page has a **Chat** button to come back. See ADR 0169.
+The round avatar at the right end of the chat topbar (your initials where the sign-in reports your name, otherwise a generic icon) opens a menu with **Settings** and, on a signed-in deployment, **Sign out**. Offline dev and self-hosting have no sign-in (their `/.auth/me` answers a `none` marker, since no Easy Auth headers are present), so the menu shows only Settings; any other answer keeps Sign out. In production the app answers `/.auth/me` from the Easy Auth identity headers of your own request, which gives the initials. The grid button in the bottom-left of the sidebar opens [Canvas](canvas.md); the Canvas page has a **Chat** button to come back. See ADR 0169.
 
 ## Using a second account
 

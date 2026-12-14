@@ -303,7 +303,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseSharedViewerPreview();
 
-app.MapNoAuthMe(); // no sign-in here: the account menu (ADR 0169) hides Sign out on the "none" marker
+app.MapNoAuthMe(); // no sign-in here: the account menu (ADR 0169) hides Sign out on the "none" marker (no headers here, so always the marker)
 app.MapAgentApi();
 app.MapOrleansDashboardUi();
 app.MapAgentMcpServer();

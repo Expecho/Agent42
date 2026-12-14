@@ -27,6 +27,13 @@ chat but no way in from the chat app, and the account actions (Settings, Sign ou
    list and assumed 404 for Easy Auth; that hid it in prod. A host with no sign-in (DevHost, self-host, ADR 0127) maps
    `/.auth/me` to `[{"provider_name":"none"}]` (`MapNoAuthMe`, never produced by Easy Auth or entra mode), and only that
    marker hides Sign out. The `[]`/404 uncertainty is exactly why the signal is a marker and not an absence.
+   **Measured in prod after that fix:** a signed-in request to `/.auth/me` is NOT intercepted by Easy Auth, it reaches the
+   app, and `MapNoAuthMe` answered `[{"provider_name":"none"}]`, so Sign out was still hidden. `MapNoAuthMe` is therefore
+   request-aware: when the request carries the Easy Auth identity headers (`X-MS-CLIENT-PRINCIPAL-ID`/`-NAME`/the blob,
+   parsed by `CurrentUser.GetPresentedIdentity`, the existing parser) it answers an `aad` entry with the caller's own name and
+   username only (a malformed blob gives an entry without claims, never the marker); only a header-less request gets the
+   marker. It echoes the caller's own presented headers and grants nothing (Easy Auth strips forged ones; the worst case is
+   cosmetic initials), so initials now work in prod too.
 3. **The footer's Settings slot becomes a plain link to `/canvas/`** (`#canvasLink`), like the fleet link: no JS module. The
    Canvas page already links back (`#chatLink`, now labelled "Chat").
 4. Keyboard: the button has `aria-haspopup="menu"` and `aria-expanded`; opening focuses the first item; Escape closes and
