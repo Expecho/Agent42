@@ -110,15 +110,19 @@
               </svg>
             </span>
           </a>
-          <button class="sidebar__settings" id="openProfileBtn" type="button" title="Settings" aria-label="Settings">
+          <!-- Canvas (ADR 0166): the boards outside agents write to, a page of its own like the fleet. A plain
+               link, no JS module. Settings moved to the account menu in the topbar (ADR 0169). -->
+          <a class="sidebar__settings sidebar__canvas" id="canvasLink" href="/canvas/"
+             title="Canvas" aria-label="Canvas">
             <span class="sidebar__gear" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                   stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
-                <circle cx="12" cy="12" r="3"/>
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                <rect x="2" y="2.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
+                <rect x="9" y="2.5" width="5" height="3" rx="1" stroke="currentColor" stroke-width="1.3"/>
+                <rect x="2" y="9.5" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/>
+                <rect x="9" y="7.5" width="5" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
               </svg>
             </span>
-          </button>
+          </a>
           <!-- Token-usage dashboard (ADR 0031): a dedicated full-page view, not a Settings tab —
                opened over the whole app via #usageView. -->
           <button class="sidebar__settings" id="openUsageBtn" type="button" title="Usage" aria-label="Usage">
@@ -129,18 +133,6 @@
               </svg>
             </span>
           </button>
-          <!-- Sign out (ADR 0090): a plain link to Easy Auth's own endpoint, no JS. It ends the session so the
-               next sign-in can pick another account at Entra (there is no login_hint any more, ADR 0121).
-               Production only: DevHost has no Easy Auth, so this 404s locally. -->
-          <a class="sidebar__settings sidebar__signout" id="signOutLink"
-             href="/.auth/logout?post_logout_redirect_uri=/" title="Sign out" aria-label="Sign out">
-            <span class="sidebar__gear" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
-                <path d="M6.2 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2.7M10.3 11l3-3-3-3M13.2 8H6.2"
-                      stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </span>
-          </a>
         </div>
         <span class="dont-panic">DON'T&nbsp;PANIC</span>
       </footer>
@@ -190,6 +182,23 @@
               <path d="M5.7 7.1l4.6-2.6M5.7 8.9l4.6 2.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
             </svg>
           </button>
+          <!-- Account menu (ADR 0169): the user's avatar opens Settings and Sign out. usermenu.js fills in the initials
+               from /.auth/me and keeps Sign out hidden when there is no sign-in (DevHost, self-host). Sign out is the plain
+               Easy Auth link of ADR 0090, moved here from the sidebar footer. -->
+          <div class="usermenu" id="userMenu">
+            <button class="usermenu__btn" id="userMenuBtn" type="button" aria-haspopup="menu" aria-expanded="false"
+                    aria-controls="userMenuList" aria-label="Account menu" title="Account">
+              <span class="usermenu__avatar" id="userAvatar" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.6" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M2.8 14c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              </span>
+            </button>
+            <div class="usermenu__list" id="userMenuList" role="menu" aria-label="Account" hidden>
+              <div class="usermenu__who" id="userMenuWho" role="presentation" hidden></div>
+              <button class="usermenu__item" id="openProfileBtn" type="button" role="menuitem" tabindex="-1">Settings</button>
+              <a class="usermenu__item" id="signOutLink" role="menuitem" tabindex="-1" hidden
+                 href="/.auth/logout?post_logout_redirect_uri=/">Sign out</a>
+            </div>
+          </div>
         </div>
       </header>
 

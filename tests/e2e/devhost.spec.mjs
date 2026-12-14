@@ -152,10 +152,16 @@ test("opening a conversation whose turn already finished shows one bubble pair",
   await expect(second.locator(".msg").last()).toContainText("42");
 });
 
+// ADR 0169: Settings lives in the account menu (the avatar at the top left), not in the sidebar footer.
+async function openSettings(page) {
+  await page.locator("#userMenuBtn").click();
+  await page.locator("#openProfileBtn").click();
+}
+
 // ADR 0157: the Web search tab. Reorder, save a key, reload: what the server holds is what the screen shows, and the key never comes back.
 test("Settings > Web search: reorder and a saved key persist across a reload", async ({ page }) => {
   await page.goto("/");
-  await page.locator("#openProfileBtn").click();
+  await openSettings(page);
   await page.locator("#tabWebSearch").click();
 
   const rows = page.locator("#webSearchList .websearch-row");
@@ -171,7 +177,7 @@ test("Settings > Web search: reorder and a saved key persist across a reload", a
   await expect(tavily).toContainText("using your key");
 
   await page.reload();
-  await page.locator("#openProfileBtn").click();
+  await openSettings(page);
   await page.locator("#tabWebSearch").click();
   await expect(page.locator("#webSearchList .websearch-row").first()).toHaveAttribute("data-provider", "firecrawl");
   await expect(page.locator('#webSearchList [data-provider="tavily"]')).toContainText("using your key");
@@ -214,4 +220,65 @@ test("run in background: the toggle starts a linked chat and the result lands in
   await row.getByRole("button", { name: "Open" }).click();
   await expect(page.locator(".msg").first()).toContainText(`background job ${tag}`);
   expect(child === null || child.id !== origin.id).toBe(true);
+});
+
+// ADR 0169: the account menu. DevHost has no sign-in, so /.auth/me is not a user: a generic avatar and no Sign out.
+test("account menu: the avatar opens Settings, Escape closes it and returns focus, DevHost has no Sign out", async ({ page }) => {
+  await page.goto("/");
+  const button = page.locator("#userMenuBtn");
+  const list = page.locator("#userMenuList");
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(list).toBeHidden();
+
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(list).toBeVisible();
+  await expect(page.locator("#openProfileBtn")).toBeFocused();
+  await expect(page.locator("#signOutLink")).toBeHidden();
+
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(button).toBeFocused();
+
+  await button.click();
+  await page.mouse.click(600, 400);
+  await expect(list).toBeHidden();
+
+  await button.click();
+  await page.locator("#openProfileBtn").click();
+  await expect(list).toBeHidden();
+  await expect(page.locator("#profileDialog")).toBeVisible();
+});
+
+test("account menu: a signed-in user gets initials and a Sign out link to the platform logout", async ({ page }) => {
+  await page.route("**/.auth/me", (route) => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify([{ provider_name: "aad", user_id: "peter@example.org", user_claims: [
+      { typ: "name", val: "Peter Bons" }, { typ: "preferred_username", val: "peter@example.org" }] }]),
+  }));
+  await page.goto("/");
+  await expect(page.locator("#userAvatar")).toHaveText("PB");
+  await page.locator("#userMenuBtn").click();
+  await expect(page.locator("#userMenuWho")).toContainText("Peter Bons");
+  await expect(page.locator("#signOutLink")).toBeVisible();
+  await expect(page.locator("#signOutLink")).toHaveAttribute("href", "/.auth/logout?post_logout_redirect_uri=/");
+});
+
+// ADR 0169: Easy Auth in production answers 404 for /.auth/me (no token store) yet has a sign-out, so Sign out must stay.
+test("account menu: a 404 from /.auth/me (Easy Auth) keeps Sign out with a generic avatar", async ({ page }) => {
+  await page.route("**/.auth/me", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.goto("/");
+  await page.locator("#userMenuBtn").click();
+  await expect(page.locator("#signOutLink")).toBeVisible();
+  await expect(page.locator("#userAvatar svg")).toBeVisible();
+});
+
+// ADR 0169: the sidebar footer's old Settings slot is now the Canvas link, and the Canvas page links back.
+test("the sidebar's Canvas button opens /canvas/ and the Canvas page links back to the chat", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#canvasLink").click();
+  await expect(page).toHaveURL(/\/canvas\/(\?.*)?$/);
+  await page.getByRole("link", { name: "Back to the chat" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#userMenuBtn")).toBeVisible();
 });

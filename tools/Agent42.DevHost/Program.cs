@@ -303,6 +303,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseSharedViewerPreview();
 
+app.MapNoAuthMe(); // no sign-in here: the account menu (ADR 0169) hides Sign out on an empty list
 app.MapAgentApi();
 app.MapOrleansDashboardUi();
 app.MapAgentMcpServer();

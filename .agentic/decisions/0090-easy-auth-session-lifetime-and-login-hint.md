@@ -62,4 +62,4 @@ The app had no sign-out at all.
 
 ## Tests
 `EasyAuthSessionTests` (Bicep source text). `PwaAssetsTests.ServiceWorker_BypassesEasyAuthEndpointsBeforeCaching`
-and `PwaAssetsTests.Sidebar_HasASignOutLinkToEasyAuthLogout`.
+and `PwaAssetsTests.Sidebar_HasASignOutLinkToEasyAuthLogout` (the link now sits in the account menu, ADR 0169).

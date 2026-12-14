@@ -33,6 +33,17 @@ public static class AuthEndpoints
         return routes;
     }
 
+    /// <summary>
+    /// For a host with no sign-in at all (DevHost, self-host, ADR 0127): <c>/.auth/me</c> answers an explicit empty list, so
+    /// the account menu (ADR 0169) can tell "no sign-in, hide Sign out" from Easy Auth, whose platform intercepts
+    /// <c>/.auth/*</c> before the app and answers 404 (no token store). Unreachable behind Easy Auth, so harmless in prod.
+    /// </summary>
+    public static IEndpointRouteBuilder MapNoAuthMe(this IEndpointRouteBuilder routes)
+    {
+        routes.MapGet("/.auth/me", () => Results.Json(Array.Empty<object>()));
+        return routes;
+    }
+
     private static object Me(ClaimsPrincipal user) => new
     {
         provider_name = "aad",

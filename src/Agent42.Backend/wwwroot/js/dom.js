@@ -97,6 +97,12 @@ export const agentWebhookSecretCopyBtn = document.getElementById("agentWebhookSe
 export const agentWebhookLog = document.getElementById("agentWebhookLog");
 
 export const openProfileBtn = document.getElementById("openProfileBtn");
+export const signOutLink = document.getElementById("signOutLink");
+export const userMenu = document.getElementById("userMenu");
+export const userMenuBtn = document.getElementById("userMenuBtn");
+export const userMenuList = document.getElementById("userMenuList");
+export const userMenuWho = document.getElementById("userMenuWho");
+export const userAvatar = document.getElementById("userAvatar");
 export const profileDialog = document.getElementById("profileDialog");
 export const profileForm = document.getElementById("profileForm");
 export const profileLanguage = document.getElementById("profileLanguage");
