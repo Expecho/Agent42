@@ -24,6 +24,10 @@ Other users cannot see them.
 If you run it locally in the offline dev setup, or self-host without authentication, there is no
 sign-in and everything belongs to one local user.
 
+## Account menu and Canvas
+
+The round avatar at the top left of the chat (your initials where the sign-in reports your name, otherwise a generic icon) opens a menu with **Settings** and, on a signed-in deployment, **Sign out**. Offline dev and self-hosting have no sign-in, so the menu shows only Settings. The grid button in the bottom-left of the sidebar opens [Canvas](canvas.md); the Canvas page has a **Chat** button to come back. See ADR 0169.
+
 ## Using a second account
 
 An operator can link a second Microsoft account to your data so both sign-ins show the same

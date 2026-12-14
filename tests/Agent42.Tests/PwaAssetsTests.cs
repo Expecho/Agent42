@@ -231,6 +231,30 @@ public sealed class PwaAssetsTests
         Assert.Contains("href=\"/.auth/logout?post_logout_redirect_uri=/\"", html, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// ADR 0169. Settings and Sign out live in the account menu (topbar), the sidebar footer's old Settings slot is the
+    /// Canvas link, and the menu module is reachable from main.js and the shell cache.
+    /// </summary>
+    [Fact]
+    public async Task AccountMenu_HoldsSettingsAndSignOut_AndTheFooterLinksToCanvas()
+    {
+        var html = await _client.GetStringAsync("/");
+        var menu = html[html.IndexOf("id=\"userMenu\"", StringComparison.Ordinal)..html.IndexOf("id=\"menuToggle\"", StringComparison.Ordinal)];
+        Assert.Contains("id=\"openProfileBtn\"", menu, StringComparison.Ordinal);
+        Assert.Contains("id=\"signOutLink\"", menu, StringComparison.Ordinal);
+
+        var footer = html[html.IndexOf("class=\"sidebar__footer\"", StringComparison.Ordinal)..html.IndexOf("</aside>", StringComparison.Ordinal)];
+        Assert.Contains("id=\"canvasLink\"", footer, StringComparison.Ordinal);
+        Assert.Contains("href=\"/canvas/\"", footer, StringComparison.Ordinal);
+        Assert.DoesNotContain("openProfileBtn", footer, StringComparison.Ordinal);
+        Assert.DoesNotContain("signOutLink", footer, StringComparison.Ordinal);
+
+        var main = await _client.GetStringAsync("/js/main.js");
+        Assert.Contains("wireUserMenu()", main, StringComparison.Ordinal);
+        var sw = await _client.GetStringAsync("/sw.js");
+        Assert.Contains("\"/js/usermenu.js\"", sw, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("/icons/icon-192.png")]
     [InlineData("/icons/icon-512.png")]
@@ -266,7 +290,7 @@ public sealed class PwaAssetsTests
         // SKEWED module graph, and a renamed export then throws "does not provide an export named X" —
         // a blank app, not a degraded one. Every MR touching wwwroot/js/ must bump this.
         var sw = await _client.GetStringAsync("/sw.js");
-        Assert.Contains("agent42-shell-v108", sw);
+        Assert.Contains("agent42-shell-v109", sw);
     }
 
     // Operator consoles (ADR 0054/0062/0121): the links to /logs and the Orleans dashboard sit INSIDE the

@@ -16,7 +16,7 @@ public sealed class BackgroundRunAssetsTests(StaticAssetsServerFixture fixture)
         var sw = await fixture.Client.GetStringAsync("/sw.js");
 
         Assert.Contains("\"/js/background.js\"", sw, StringComparison.Ordinal);
-        Assert.Contains("agent42-shell-v108", sw, StringComparison.Ordinal);
+        Assert.Contains("agent42-shell-v109", sw, StringComparison.Ordinal);
     }
 
     [Fact]

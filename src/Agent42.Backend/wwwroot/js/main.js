@@ -42,6 +42,7 @@ import { wireSpeech } from "./speech.js";
 import { initTheme } from "./theme.js";
 import { allToolKeys, loadTools, setChatTools, wireTools } from "./tools.js";
 import { wireUsage } from "./usage.js";
+import { wireUserMenu } from "./usermenu.js";
 import { wireVoice } from "./voice.js";
 import { wireWebhooks } from "./webhooks.js";
 
@@ -90,6 +91,7 @@ wireElicitation();
 wireSharedState();
 wireComposer();
 wireProfile();
+wireUserMenu();
 wireTools();
 wireProviders();
 wireConfigHealth();
