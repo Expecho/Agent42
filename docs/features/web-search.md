@@ -35,6 +35,10 @@ With a Tavily, Firecrawl or Exa key active (ADR 0160), the assistant can read on
 - Fleet tasks get it too, limited to that task's own search results and the URLs in its request. (Unless you switched on "read any public web page".) Copilot chats do not (they have their own URL tools).
 - Incognito chats may use it; nothing is stored beyond the chat.
 
+## Watching credit use
+
+The operator can see how fast the hosted keys are spent (ADR 0170) in the exported metrics: `websearch.credits` (estimated credits), `websearch.requests` (billable requests) and `websearch.exhausted` (a vendor refused because the key is out of credits). Each is tagged with the provider, `search` or `read`, and whether the key is the operator's or a user's own (never which user). Credits are **estimates** from fixed per-vendor rules, and can be an under-count when a vendor bills a request that is not counted. Exa bills in dollars, so it only has a request count.
+
 ## When results look empty
 
 Search engines sometimes block automated queries, which looks like "no results". Open **Preferences → Configuration** and follow the link to the search view (`/searxng/`) to see which engines answered and which failed. Settings you change there only affect that view, not the assistant. Offline development mode has no search service, so the view is unavailable there.

@@ -6,7 +6,7 @@ tags: [web-search, tools, egress, tavily, firecrawl, exa, fleet, no-migration]
 supersedes: []
 amends: [0125, 0066, 0067, 0097]
 extends: [0013, 0126, 0155, 0157, 0159]
-amended_by: [0164]
+amended_by: [0164, 0170]
 ---
 
 # `read_web_page`: read an HTML page through the keyed web-search vendors

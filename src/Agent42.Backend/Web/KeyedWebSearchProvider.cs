@@ -25,9 +25,25 @@ public abstract class KeyedWebSearchProvider(HttpClient httpClient, string apiKe
 
         var take = Math.Clamp(maxResults, 1, WebToolLimits.MaxSearchResults);
         using var request = BuildRequest(query, take, apiKey);
-        return await WebSearchProviderSupport.SearchAsync(
-            httpClient, request, ExhaustedStatuses, take, ResultItems, Snippet, cancellationToken);
+        try
+        {
+            var results = await WebSearchProviderSupport.SearchAsync(
+                httpClient, request, ExhaustedStatuses, take, ResultItems, Snippet, cancellationToken);
+            WebSearchMetrics.Consumed(name, WebSearchMetrics.Operations.Search, perUserKey, SearchCredits(take));
+            return results;
+        }
+        catch (WebSearchProviderException ex) when (ex.Kind == WebSearchFailureKind.Exhausted)
+        {
+            WebSearchMetrics.Exhausted(name, WebSearchMetrics.Operations.Search, perUserKey);
+            throw;
+        }
     }
+
+    /// <summary>
+    /// The estimated credits one successful search of <paramref name="take"/> results costs (ADR 0170). 0 means the vendor has no
+    /// credit rule (Exa bills in dollars): the request is still counted.
+    /// </summary>
+    protected virtual double SearchCredits(int take) => 0;
 
     /// <summary>The vendor's search request for <paramref name="query"/>, carrying <paramref name="key"/> in a header.</summary>
     protected abstract HttpRequestMessage BuildRequest(string query, int take, string key);

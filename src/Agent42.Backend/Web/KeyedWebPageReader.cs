@@ -33,7 +33,15 @@ public abstract class KeyedWebPageReader(HttpClient httpClient, string apiKey, b
             throw Unreadable();
         }
 
-        WebSearchProviderSupport.ThrowIfFailed(response, ExhaustedStatuses);
+        try
+        {
+            WebSearchProviderSupport.ThrowIfFailed(response, ExhaustedStatuses);
+        }
+        catch (WebSearchProviderException ex) when (ex.Kind == WebSearchFailureKind.Exhausted)
+        {
+            WebSearchMetrics.Exhausted(name, WebSearchMetrics.Operations.Read, perUserKey);
+            throw;
+        }
 
         JsonDocument json;
         try
@@ -54,6 +62,7 @@ public abstract class KeyedWebPageReader(HttpClient httpClient, string apiKey, b
                 throw Unreadable();
             }
 
+            WebSearchMetrics.Consumed(name, WebSearchMetrics.Operations.Read, perUserKey, ReadCredits);
             return Cap(url, read.Title, read.Text);
         }
     }
@@ -63,6 +72,12 @@ public abstract class KeyedWebPageReader(HttpClient httpClient, string apiKey, b
 
     /// <summary>The vendor's own "out of credits" statuses (the shared classifier handles 401/403/429/5xx).</summary>
     protected abstract int[] ExhaustedStatuses { get; }
+
+    /// <summary>
+    /// The estimated credits one page actually returned costs (ADR 0170). 0 means the vendor has no credit rule (Exa bills in
+    /// dollars): the request is still counted.
+    /// </summary>
+    protected virtual double ReadCredits => 0;
 
     /// <summary>Statuses that mean this one URL was rejected (a bad request), not that the provider is unwell.</summary>
     protected virtual int[] UnreadableStatuses => [400];
