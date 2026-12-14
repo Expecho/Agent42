@@ -132,6 +132,24 @@ public sealed class AuthEndpointTests
     }
 
     [Fact]
+    public async Task NoAuthMe_AnswersTheExplicitNoneMarker_NeverAnEmptyList()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        var app = builder.Build();
+        app.MapNoAuthMe();
+        await app.StartAsync();
+        await using var disposeApp = app;
+
+        var body = await app.GetTestClient().GetStringAsync("/.auth/me");
+
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal(1, doc.RootElement.GetArrayLength());
+        Assert.Equal("none", doc.RootElement[0].GetProperty("provider_name").GetString());
+        Assert.False(doc.RootElement[0].TryGetProperty("user_claims", out _));
+    }
+
+    [Fact]
     public async Task Logout_ClearsCookie_AndEndsTheEntraSession()
     {
         var (app, client) = await BuildAsync();

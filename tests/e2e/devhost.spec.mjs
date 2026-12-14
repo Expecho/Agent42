@@ -222,7 +222,7 @@ test("run in background: the toggle starts a linked chat and the result lands in
   expect(child === null || child.id !== origin.id).toBe(true);
 });
 
-// ADR 0169: the account menu. DevHost has no sign-in, so /.auth/me is not a user: a generic avatar and no Sign out.
+// ADR 0169: the account menu. DevHost has no sign-in, so /.auth/me answers the "none" marker: a generic avatar and no Sign out.
 test("account menu: the avatar opens Settings, Escape closes it and returns focus, DevHost has no Sign out", async ({ page }) => {
   await page.goto("/");
   const button = page.locator("#userMenuBtn");
@@ -264,7 +264,23 @@ test("account menu: a signed-in user gets initials and a Sign out link to the pl
   await expect(page.locator("#signOutLink")).toHaveAttribute("href", "/.auth/logout?post_logout_redirect_uri=/");
 });
 
-// ADR 0169: Easy Auth in production answers 404 for /.auth/me (no token store) yet has a sign-out, so Sign out must stay.
+// ADR 0169: Easy Auth in production has no token store (answers 200 with [] as reported, or 404) yet has a sign-out, so Sign out must stay.
+test("account menu: the explicit none marker hides Sign out", async ({ page }) => {
+  await page.route("**/.auth/me", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify([{ provider_name: "none" }]) }));
+  await page.goto("/");
+  await page.locator("#userMenuBtn").click();
+  await expect(page.locator("#openProfileBtn")).toBeVisible();
+  await expect(page.locator("#signOutLink")).toBeHidden();
+});
+
+test("account menu: a 200 empty list from /.auth/me (Easy Auth) keeps Sign out with a generic avatar", async ({ page }) => {
+  await page.route("**/.auth/me", (route) => route.fulfill({ contentType: "application/json", body: "[]" }));
+  await page.goto("/");
+  await page.locator("#userMenuBtn").click();
+  await expect(page.locator("#signOutLink")).toBeVisible();
+  await expect(page.locator("#userAvatar svg")).toBeVisible();
+});
+
 test("account menu: a 404 from /.auth/me (Easy Auth) keeps Sign out with a generic avatar", async ({ page }) => {
   await page.route("**/.auth/me", (route) => route.fulfill({ status: 404, body: "" }));
   await page.goto("/");

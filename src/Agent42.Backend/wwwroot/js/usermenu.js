@@ -2,16 +2,19 @@
 
 import { signOutLink, userAvatar, userMenu, userMenuBtn, userMenuList, userMenuWho } from "./dom.js";
 
-// Who is signed in, from /.auth/me. Entra mode (ADR 0145) answers the user. Easy Auth in production answers 404 (no token store, so
-// no identity: generic avatar) but HAS a sign-out, so any answer that is not an explicit empty list keeps Sign out. A host with no
-// sign-in (DevHost, self-host, ADR 0127) answers [] (MapNoAuthMe): null here, generic avatar and no Sign out.
+// Who is signed in, from /.auth/me. Entra mode (ADR 0145) answers the user. Easy Auth in production has no token store, so it
+// answers 200 (reported) or 404 with no identity: generic avatar, but it HAS a sign-out. Sign out is therefore hidden ONLY for the
+// explicit marker a host with no sign-in (DevHost, self-host, ADR 0127) answers (MapNoAuthMe: provider_name "none"); an empty
+// list, an error or any other answer keeps it.
+const NO_AUTH = "none";
+
 async function fetchIdentity() {
   try {
     const res = await fetch("/.auth/me", { headers: { Accept: "application/json" }, credentials: "same-origin" });
     if (!res.ok) return { unknown: true };
     const body = await res.json();
     const entry = Array.isArray(body) ? body[0] : body;
-    if (Array.isArray(body) && body.length === 0) return null;
+    if (entry && entry.provider_name === NO_AUTH) return null;
     return entry && typeof entry === "object" ? entry : { unknown: true };
   } catch { return { unknown: true }; }
 }
