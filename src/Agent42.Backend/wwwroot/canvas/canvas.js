@@ -1173,7 +1173,7 @@
       h("label", { class: "field" }, h("span", { text: "Name" }), name),
       h("label", { class: "check" }, all, h("span", { text: "All canvases (including ones created later)" })),
       h("div", { class: "grants", role: "group", "aria-label": "Canvases this agent may write to" },
-        boxes.length ? boxes.map(b => b.row) : h("p", { class: "muted", text: "No canvases yet." })),
+        ...(boxes.length ? boxes.map(b => b.row) : [h("p", { class: "muted", text: "No canvases yet." })])),
       h("label", { class: "check" }, create, h("span", { text: "May create new canvases" })),
       h("div", { class: "agent-actions" }, save,
         h("button", { class: "btn", type: "button", text: "Cancel", onclick: () => { S.editing = null; renderDrawer(); } })));
