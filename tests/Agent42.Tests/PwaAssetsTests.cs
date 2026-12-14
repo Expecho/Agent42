@@ -239,7 +239,7 @@ public sealed class PwaAssetsTests
     public async Task AccountMenu_HoldsSettingsAndSignOut_AndTheFooterLinksToCanvas()
     {
         var html = await _client.GetStringAsync("/");
-        var menu = html[html.IndexOf("id=\"userMenu\"", StringComparison.Ordinal)..html.IndexOf("id=\"menuToggle\"", StringComparison.Ordinal)];
+        var menu = html[html.IndexOf("id=\"userMenu\"", StringComparison.Ordinal)..html.IndexOf("</header>", html.IndexOf("id=\"userMenu\"", StringComparison.Ordinal), StringComparison.Ordinal)];
         Assert.Contains("id=\"openProfileBtn\"", menu, StringComparison.Ordinal);
         Assert.Contains("id=\"signOutLink\"", menu, StringComparison.Ordinal);
 
@@ -290,7 +290,7 @@ public sealed class PwaAssetsTests
         // SKEWED module graph, and a renamed export then throws "does not provide an export named X" —
         // a blank app, not a degraded one. Every MR touching wwwroot/js/ must bump this.
         var sw = await _client.GetStringAsync("/sw.js");
-        Assert.Contains("agent42-shell-v109", sw);
+        Assert.Contains("agent42-shell-v110", sw);
     }
 
     // Operator consoles (ADR 0054/0062/0121): the links to /logs and the Orleans dashboard sit INSIDE the

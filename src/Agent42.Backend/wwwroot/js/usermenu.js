@@ -1,4 +1,4 @@
-/* Agent 42 — the account menu (ADR 0169): an avatar at the top left of the chat whose dropdown holds Settings and Sign out. */
+/* Agent 42 — the account menu (ADR 0169): an avatar at the right end of the chat topbar whose dropdown holds Settings and Sign out. */
 
 import { signOutLink, userAvatar, userMenu, userMenuBtn, userMenuList, userMenuWho } from "./dom.js";
 
