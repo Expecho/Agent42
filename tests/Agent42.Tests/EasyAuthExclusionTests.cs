@@ -300,6 +300,7 @@ public sealed class EasyAuthExclusionTests
     [InlineData("/shared/canvas.html")]
     [InlineData("/shared/canvas-viewer.js")]
     [InlineData("/shared/canvas-viewer.css")]
+    [InlineData("/shared/canvas-agent-guide.md")] // the agent guide (ADR 0166 amendment): public, no Bicep change
     [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1")]
     [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1/widgets/w1/content")]
     [InlineData("/api/share/canvas/shr_LMh3xg8k1QzR0pV7bYtN2sWfA6eJcD9uKmT4iXoZbQ1/widgets/w1/frame")]

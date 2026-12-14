@@ -111,6 +111,8 @@ GET /api/usage/applications [HttpMethodMetadata,ParameterBindingMetadata,RouteDi
 GET /api/web-search [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /searxng [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /searxng/{**path} [AntiforgeryMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+GET /shared/canvas-agent-guide.md [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+HEAD /shared/canvas-agent-guide.md [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PATCH /api/canvas-agents/{id} [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PATCH /api/canvases/{id} [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 PATCH /api/canvases/{id}/widgets/{widgetId} [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]

@@ -53,6 +53,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Storage\Sql\*.sql" />
+    <EmbeddedResource Include="Canvas\canvas-agent-guide.md" LogicalName="canvas-agent-guide.md" />
   </ItemGroup>
 
   <ItemGroup>

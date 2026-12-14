@@ -508,3 +508,22 @@ These supersede the revoke and keep-alive wording above where they differ; the e
   row in `Every_Kind_Has_An_Explicit_Share_Decision`).
 - **Also in this change.** The merged checklist renderer and its CSS were present twice in `canvas.js`, `canvas-viewer.js` and both canvas CSS files
   (identical copies, the later one winning); the duplicates are removed.
+
+## Amendment: agent guide, MCP instructions and setup prompt
+
+Outside agents had to be pointed at the repo to learn the canvas. Three additions, no change to the canvas model.
+
+- **A public guide at `/shared/canvas-agent-guide.md`.** `/shared/*` is already an Easy Auth excluded entry and a `PublicPaths` entry (ADR 0035/0042),
+  so the path needs **no Bicep or `PublicPaths` change** (the alternative, an exact entry under the owner-gated `/canvas/`, would have been a Bicep change that
+  deploys on merge). It is the first *dynamic* route under `/shared`, which was static assets only: it serves ONE embedded document
+  (`Canvas/canvas-agent-guide.md`, one source of truth; `ONBOARDING.md` is a pointer), GET and HEAD only, no input, never `GetUserId()`, `text/markdown`,
+  `Cache-Control: public, max-age=300`, `nosniff`. **Exposure note:** it is a public, unauthenticated page; it carries no secret and no tenant value
+  (`<host>` stays generic, a test checks it) and reveals only how the canvas MCP surface works, which the MCP tool list shows to any key holder anyway.
+  `CanvasAgentGuideContentTests` fail when a canvas tool name or widget kind is missing from the guide.
+- **MCP `instructions` on the canvas prefix only**, set in the existing `ConfigureSessionOptions` hook (`McpSurfaceScope.NarrowAsync`) on every call and
+  null elsewhere, so the agent MCP surface (one shared server) never carries them. Measured on ModelContextProtocol.AspNetCore 2.4.1: the stateless
+  transport runs the hook per request and the `initialize` result carries `instructions` on `/api/canvas-mcp` and none on `/api/agent-mcp`, interleaved
+  (`CanvasMcpInstructionsTests`). Only cross-tool conventions, no tool descriptions, and the guide as a host-relative path.
+- **"Copy setup prompt"** in the Agents drawer, next to the one-time key: on click, the MCP URL, the `X-Api-Key` line and the guide URL go to the clipboard.
+  The key never leaves the page (no log, storage or request), and no new `innerHTML` site.
+- The service worker has no `/shared` guard, so a browser with the SW may show a stale guide for one request; outside agents do not use it. Not guarded.

@@ -72,6 +72,7 @@ public static partial class AgentApi
         MapCanvasSharingEndpoints(app);
         MapCanvasMapsEndpoints(app);
         MapCanvasQuestionEndpoints(app);
+        MapCanvasGuideEndpoints(app);
 
         return app;
     }
