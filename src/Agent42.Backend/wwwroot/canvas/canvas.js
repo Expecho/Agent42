@@ -1063,7 +1063,7 @@
     const status = res ? res.status : 0;
     if (status === 409) {
       box.replaceChildren(h("p", { class: "w-note", text: "Add a Google Maps key to show this map." }),
-        h("button", { class: "btn", type: "button", text: "Open Maps", onclick: () => openMaps() }));
+        h("a", { class: "btn", href: "/?settings=maps", target: "_top", text: "Open Settings" }));
     } else {
       box.replaceChildren(h("p", { class: "w-note", text: status === 429 ? "Too many map requests this hour. Try again later." : "Map unavailable" }));
     }
@@ -1091,71 +1091,6 @@
     const code = h("code", { class: "language-" + lang, text });
     body.append(h("pre", {}, code));
     enhance(body);
-  }
-
-  // ---------- maps key drawer (ADR 0167) ----------
-  // The user's own Google Maps key. Write-only: the server answers { hasKey } and never the key, so the only place a key
-  // ever exists in this page is the password input while it is being typed, and it is cleared the moment it is sent.
-  const mapsState = { hasKey: null };
-
-  function closeMaps() {
-    $("#mapsPanel").hidden = true;
-    $("#mapsBtn").setAttribute("aria-expanded", "false");
-  }
-
-  async function openMaps() {
-    $("#mapsPanel").hidden = false;
-    $("#mapsBtn").setAttribute("aria-expanded", "true");
-    $("#mapsBody").replaceChildren(h("p", { class: "muted", text: "Loading…" }));
-    const r = await api("GET", "/api/maps-key");
-    if (!r.ok) { toast(errorOf(r)); closeMaps(); return; }
-    mapsState.hasKey = !!(r.data && r.data.hasKey);
-    renderMaps();
-  }
-
-  async function saveMapsKey(input) {
-    const value = input.value.trim();
-    input.value = "";
-    if (!value) { toast("Paste your Google Maps API key first."); return; }
-    const r = await api("PUT", "/api/maps-key", { apiKey: value });
-    if (!r.ok) { toast(r.status === 400 ? "Give an API key of at most 512 characters." : errorOf(r)); return; }
-    mapsState.hasKey = !!(r.data && r.data.hasKey);
-    renderMaps();
-  }
-
-  async function removeMapsKey() {
-    const r = await api("DELETE", "/api/maps-key");
-    if (!r.ok) { toast(errorOf(r)); return; }
-    mapsState.hasKey = !!(r.data && r.data.hasKey);
-    renderMaps();
-  }
-
-  async function testMapsKey(out) {
-    out.textContent = "Drawing a test map\u2026";
-    const r = await api("POST", "/api/maps-key/test");
-    if (!r.ok || !r.data) { out.textContent = "The test could not run."; return; }
-    out.textContent = r.data.ok ? "The key works: a test map was drawn."
-      : r.data.reason === "no-key" ? "No key is saved."
-      : `Google refused the key or the request (${r.data.reason}). Check that the Maps Static API is enabled and the key restrictions allow it.`;
-  }
-
-  function renderMaps() {
-    const input = h("input", { type: "password", maxlength: "512", autocomplete: "off", spellcheck: "false", placeholder: "AIza…", "aria-label": "Google Maps API key" });
-    const save = h("button", { class: "btn primary", type: "button", text: mapsState.hasKey ? "Replace key" : "Save key", onclick: () => saveMapsKey(input) });
-    const testOut = h("p", { class: "muted", role: "status" });
-    const kids = [
-      h("p", { class: "muted", text: "Map widgets are drawn by Google Static Maps with your own key. Agent42 has no map key of its own, so without one a map widget shows a notice." }),
-      h("div", { class: "agent" },
-        h("div", { class: "agent-name" }, h("b", { text: "Key" }), h("span", { class: "tag", text: mapsState.hasKey ? "saved" : "not set" })),
-        h("label", { class: "field" }, h("span", { text: "API key (never shown again after saving)" }), input),
-        h("div", { class: "agent-actions" }, save,
-          mapsState.hasKey ? h("button", { class: "btn", type: "button", text: "Test (one billed request)", onclick: () => testMapsKey(testOut) }) : null,
-          mapsState.hasKey ? h("button", { class: "btn danger", type: "button", text: "Remove key", onclick: removeMapsKey }) : null),
-        testOut),
-      h("p", { class: "warn-note", text: "Every map draw is a billed Google request on your account. In Google Cloud, restrict this key to the Maps Static API "
-        + "and set a quota. Agent42 sends only a map's marker and path coordinates and one-letter labels to Google, through its server; the key never reaches a browser." }),
-    ];
-    $("#mapsBody").replaceChildren(...kids);
   }
 
   // ---------- agents drawer ----------
@@ -1531,8 +1466,6 @@
     $("#deleteBtn").onclick = deleteCanvas;
     $("#agentsBtn").onclick = () => { closeNav(); $("#drawer").hidden ? openDrawer() : closeDrawer(); };
     $("#drawerClose").onclick = closeDrawer;
-    $("#mapsBtn").onclick = () => { closeNav(); $("#mapsPanel").hidden ? openMaps() : closeMaps(); };
-    $("#mapsClose").onclick = closeMaps;
     $("#shareBtn").onclick = () => ($("#sharePanel").hidden ? openShare() : closeShare());
     $("#shareClose").onclick = closeShare;
     $("#historyClose").onclick = closeHistory;
@@ -1541,7 +1474,6 @@
       if ($("#moreMenu").open) closeMenu();
       else if (document.body.classList.contains("nav-open")) closeNav();
       else if (!$("#historyPanel").hidden) closeHistory();
-      else if (!$("#mapsPanel").hidden) closeMaps();
       else if (!$("#drawer").hidden) closeDrawer();
       else if (!$("#sharePanel").hidden) closeShare();
     });

@@ -9,6 +9,7 @@ import { loadProviders } from "./providers.js";
 import { loadSkills } from "./skills.js";
 import { loadChatConnections } from "./chatgateway.js";
 import { loadWebSearch } from "./websearch.js";
+import { loadMaps } from "./maps.js";
 import { updatePushControl } from "./push.js";
 import { applyPalette, applyTheme } from "./theme.js";
 import { allToolKeys, readToolChecks, refreshToolsBadge, renderToolChecks, toolCatalog } from "./tools.js";
@@ -152,6 +153,7 @@ export async function openProfileDialog() {
   void loadSkills(); // and their uploaded skills (ADR 0049)
   void loadChatConnections(); // and their chat-app bots (ADR 0111)
   void loadWebSearch(); // and their web-search order and keys (ADR 0157)
+  void loadMaps(); // and whether a Google Maps key is saved (ADR 0167)
   void loadConfigHealth(); // and the STATIC configuration health (live probes are opt-in, on the button)
   profileDialog.showModal();
   profileLanguage.focus();
@@ -237,5 +239,20 @@ export function wireProfile() {
   profileForm.addEventListener("submit", (e) => {
     e.preventDefault();
     void saveProfile();
+  });
+  openSettingsFromLink();
+}
+
+// /canvas/ and /fleet/ link here with ?settings=maps (their account menu, and a map widget's "add a key" notice).
+const MAPS_TAB = 8;
+function openSettingsFromLink() {
+  const params = new URLSearchParams(location.search);
+  const section = params.get("settings");
+  if (section === null) return;
+  params.delete("settings");
+  const rest = params.toString();
+  history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  void openProfileDialog().then(() => {
+    if (section === "maps") { profileTabs.select(MAPS_TAB); enterPrefsDetail(MAPS_TAB); }
   });
 }

@@ -125,20 +125,33 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.Contains("d.rev <= S.snapRev", script, StringComparison.Ordinal);
         Assert.Contains("addEventListener(\"resnapshot\"", script, StringComparison.Ordinal);
     }
-    // ADR 0167: the Maps key drawer. The key is write-only: a password input that is cleared when sent, only the /api/maps-key
-    // endpoints, and no place that stores or renders a key value.
+    // ADR 0167 (amended): the Maps key lives in the chat's Settings dialog, not on /canvas/. The key is write-only: a password input
+    // that is cleared when sent, only the /api/maps-key endpoints, and no place that stores or renders a key value.
     [Fact]
-    public async Task MapsDrawer_IsAWriteOnlyPasswordInput()
+    public async Task MapsKey_IsAWriteOnlyPasswordInput_InSettings_AndGoneFromTheCanvasPage()
     {
-        var page = await _client.GetStringAsync("/canvas/");
-        var script = await _client.GetStringAsync("/canvas/canvas.js");
+        var canvas = await _client.GetStringAsync("/canvas/");
+        var settings = await _client.GetStringAsync("/");
+        var script = await _client.GetStringAsync("/js/maps.js");
 
-        Assert.Contains("id=\"mapsPanel\"", page, StringComparison.Ordinal);
-        Assert.Contains("id=\"mapsBtn\"", page, StringComparison.Ordinal);
-        Assert.Contains("type: \"password\"", script, StringComparison.Ordinal);
-        Assert.Contains("api(\"PUT\", \"/api/maps-key\"", script, StringComparison.Ordinal);
-        Assert.Contains("input.value = \"\";", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("mapsPanel", canvas, StringComparison.Ordinal);
+        Assert.Contains("id=\"panelMaps\"", settings, StringComparison.Ordinal);
+        Assert.Contains("id=\"mapsKeyInput\" type=\"password\"", settings, StringComparison.Ordinal);
+        Assert.Contains("\"/api/maps-key\"", script, StringComparison.Ordinal);
+        Assert.Contains("mapsKeyInput.value = \"\";", script, StringComparison.Ordinal);
         Assert.DoesNotContain("localStorage.setItem(\"maps", script, StringComparison.Ordinal);
+    }
+
+    // The account avatar (ADR 0169) is on /canvas/ and /fleet/ too, from one shared script.
+    [Theory]
+    [InlineData("/canvas/")]
+    [InlineData("/fleet/")]
+    public async Task ShellPages_ShowTheAccountAvatar(string path)
+    {
+        var page = await _client.GetStringAsync(path);
+
+        Assert.Contains("id=\"account\"", page, StringComparison.Ordinal);
+        Assert.Contains("/shared/account.js", page, StringComparison.Ordinal);
     }
     // ADR 0167: a map is drawn by the SERVER. Neither page may know Google, a Static Maps URL or a key: it only fetches the map route.
     [Theory]
@@ -196,7 +209,7 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.DoesNotContain("innerHTML", list, StringComparison.Ordinal);
         Assert.Contains("$(\"#canvasTitle\").textContent", script, StringComparison.Ordinal);
         var escape = script[script.IndexOf("e.key !== \"Escape\"", StringComparison.Ordinal)..];
-        var order = new[] { "closeMenu()", "closeNav()", "closeHistory()", "closeMaps()", "closeDrawer()", "closeShare()" }
+        var order = new[] { "closeMenu()", "closeNav()", "closeHistory()", "closeDrawer()", "closeShare()" }
             .Select(call => escape.IndexOf(call, StringComparison.Ordinal)).ToArray();
         Assert.All(order, i => Assert.True(i >= 0));
         Assert.Equal(order.OrderBy(i => i), order);

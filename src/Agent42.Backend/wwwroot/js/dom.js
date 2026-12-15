@@ -146,7 +146,16 @@ export const profileTabs = wireTabs([
   [document.getElementById("tabSkills"), document.getElementById("panelSkills")],
   [document.getElementById("tabChat"), document.getElementById("panelChat")],
   [document.getElementById("tabWebSearch"), document.getElementById("panelWebSearch")],
+  [document.getElementById("tabMaps"), document.getElementById("panelMaps")],
 ]);
+
+// Google Maps key (ADR 0167 amendment). Maps is tab index 8.
+export const mapsKeyInput = document.getElementById("mapsKeyInput");
+export const mapsKeyState = document.getElementById("mapsKeyState");
+export const mapsKeyStatus = document.getElementById("mapsKeyStatus");
+export const mapsKeySaveBtn = document.getElementById("mapsKeySaveBtn");
+export const mapsKeyTestBtn = document.getElementById("mapsKeyTestBtn");
+export const mapsKeyRemoveBtn = document.getElementById("mapsKeyRemoveBtn");
 
 // Web search (ADR 0157).
 export const webSearchList = document.getElementById("webSearchList");

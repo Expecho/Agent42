@@ -81,3 +81,5 @@ alone and useful on its own: nothing renders yet), part 2, the `map` kind and th
 - **Acceptance check AC8/AC10 is manual and was not run.** No live Google key was available. A real key rendering a real map, and a mis-restricted key showing "Map unavailable" (and
   the Test button's message), must be checked after deploy. The offline host (DevHost) answers the named client with a stub PNG, so the e2e spec proves the wiring, not Google.
 - **Operator note.** No Bicep or secret is needed: the key is per user. `Maps:BaseAddress` exists for tests only. Tell users to restrict the key to the Maps Static API and set a quota.
+
+- **Amendment (2026-12-15): the key moved to Settings.** The Maps drawer on `/canvas/` is gone; the key (same write-only `/api/maps-key` endpoints, Save/Test/Remove) is the **Google Maps** tab of the chat's Settings dialog (`js/maps.js`, appended as tab index 8 so MCP stays 3). A map widget's notice links to `/?settings=maps`, which opens the dialog on that tab. `/canvas/` and `/fleet/` also show the account avatar (`shared/account.js`: Settings via `/?settings=1`, Sign out).

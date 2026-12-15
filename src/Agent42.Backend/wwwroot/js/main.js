@@ -38,6 +38,7 @@ import { conversations, refreshConversations, renderSidebar, setConversations } 
 import { wireSkills } from "./skills.js";
 import { wireChatGateway } from "./chatgateway.js";
 import { wireWebSearch } from "./websearch.js";
+import { wireMaps } from "./maps.js";
 import { wireSpeech } from "./speech.js";
 import { initTheme } from "./theme.js";
 import { allToolKeys, loadTools, setChatTools, wireTools } from "./tools.js";
@@ -99,6 +100,7 @@ wireMcp();
 wireSkills();
 wireChatGateway();
 wireWebSearch();
+wireMaps();
 wireUsage();
 wireSpeech();
 wireVoice();
