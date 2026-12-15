@@ -166,6 +166,53 @@ test("retention is off by default; a preset shows the warning and persists", asy
   await page.locator("#dlgOk").click();
 });
 
+// Widget expiry (ADR 0166 amendment): opt-in, default never. The owner picks "Remove after 7 days" in the widget header and sees the
+// badge; it survives a reload and an agent's own TTL (set over MCP) is shown too. The clock cannot be advanced in the browser, so no
+// removal is asserted here (CanvasWidgetExpiryTests drives the sweep).
+test("widget expiry: default keep, the owner picks 7 days and sees the badge, an agent's TTL shows, a question has no menu", async ({ page, request }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-expiry-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  expect(minted.status()).toBe(201);
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Expiry ${stamp}` });
+  await call("canvas_add_widget", { canvasId, kind: "markdown", title: "Plain", content: "stays" });
+  const timed = await call("canvas_add_widget", { canvasId, kind: "markdown", title: "Timed", content: "short lived", expireAfterHours: 5 });
+  await call("canvas_add_widget", {
+    canvasId, kind: "question", title: "Q",
+    content: JSON.stringify({ prompt: "Go?", type: "choice", choices: [{ id: "y", label: "Yes" }, { id: "n", label: "No" }], expiresInMinutes: 60 }),
+  });
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  const plain = page.locator('.widget[data-widget]', { hasText: "stays" });
+  const shortLived = page.locator(`.widget[data-widget="${timed.widgetId}"]`);
+  await expect(plain).toBeVisible();
+
+  // The default is "Keep": no badge. The agent's 5 h shows as its own option and a badge.
+  await expect(plain.locator(".w-exp")).toHaveValue("0");
+  await expect(plain.locator(".w-expiry")).toBeHidden();
+  await expect(shortLived.locator(".w-exp")).toHaveValue("5");
+  await expect(shortLived.locator(".w-expiry")).toContainText("removes in 5 h");
+  await expect(page.locator('.widget[data-kind="question"] .w-exp')).toBeHidden();
+
+  // The owner picks 7 days: the PATCH goes out, the badge appears, and a reload keeps it.
+  const patched = page.waitForResponse((r) => r.request().method() === "PATCH" && /\/widgets\//.test(r.url()));
+  await plain.locator(".w-exp").selectOption("168");
+  expect((await patched).ok()).toBeTruthy();
+  await expect(plain.locator(".w-expiry")).toContainText("removes in 7 d");
+  await page.reload();
+  await expect(plain.locator(".w-exp")).toHaveValue("168");
+  await expect(plain.locator(".w-expiry")).toContainText("removes in 7 d");
+
+  // Back to "Keep" clears it.
+  await plain.locator(".w-exp").selectOption("0");
+  await expect(plain.locator(".w-expiry")).toBeHidden();
+  await page.reload();
+  await expect(plain.locator(".w-exp")).toHaveValue("0");
+});
+
 // The link a chat writes: /canvas/?c={canvas}&w={widget} (plan canvas-chat-push). The old ?canvas= link keeps working.
 test("a chat link focuses and highlights its widget; a missing widget is a notice; ?canvas= still opens", async ({ page, request }) => {
   const stamp = Date.now();

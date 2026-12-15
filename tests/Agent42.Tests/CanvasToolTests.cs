@@ -145,6 +145,30 @@ public sealed class CanvasToolTests
         Assert.Equal("Chat", Assert.Single(writer.Pushes).Author.Name);
     }
 
+    // Widget expiry (ADR 0166 amendment): the chat tools pass expireAfterHours through, a lifetime-only update is allowed, and the default is none.
+    [Fact]
+    public async Task ExpireAfterHours_IsPassedThrough_AndALifetimeOnlyUpdateIsAllowed()
+    {
+        var writer = new FakeCanvasWriter();
+        var chat = Tools(writer);
+
+        await CallAsync(chat, Chat(), "canvas_push", TextPush);
+        await CallAsync(chat, Chat(), "canvas_push", new { canvasId = "canvas-1", kind = "text", title = "Run", content = "x", expireAfterHours = 6 });
+        var only = await CallAsync(chat, Chat(), "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-2", expireAfterHours = 0 });
+        var nothing = await CallAsync(chat, Chat(), "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-2" });
+        var withAppend = await CallAsync(chat, Chat(), "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-2", append = "a", expireAfterHours = 3 });
+
+        Assert.Equal([0, 6], writer.Pushes.Select(p => p.ExpireAfterHours));
+        Assert.StartsWith("Updated widget widget-2", only, StringComparison.Ordinal);
+        var update = Assert.Single(writer.Updates);
+        Assert.Equal((null, null, 0), (update.Title, update.Content, update.ExpireAfterHours));
+        Assert.StartsWith("Nothing to update", nothing, StringComparison.Ordinal);
+        Assert.Contains("on its own", withAppend, StringComparison.Ordinal);
+        Assert.Contains("expireAfterHours", CanvasToolDescriptions.ChatPush, StringComparison.Ordinal);
+        Assert.Contains("expireAfterHours", CanvasToolDescriptions.ChatUpdate, StringComparison.Ordinal);
+        Assert.Contains("never, the widget stays until removed", CanvasToolDescriptions.ExpireAfterHoursArg, StringComparison.Ordinal);
+    }
+
     // AC1: two chats and a stored-agent-style author. B (and the agent) cannot update A's widget, and A cannot update the agent's.
     [Fact]
     public async Task Update_ChangesOnlyTheSameChatsWidgets()

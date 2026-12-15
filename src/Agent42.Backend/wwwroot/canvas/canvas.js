@@ -439,6 +439,7 @@
     }
     rec.parts.title.textContent = w.title || w.kind;
     rec.parts.kind.textContent = w.kind;
+    renderExpiry(rec);
     place(rec);
     if (isNew || refetch) refreshContent(rec);
     growWorld();
@@ -460,13 +461,19 @@
     const title = h("span", { class: "w-title" });
     const kind = h("span", { class: "w-kind" });
     const badge = h("span", { class: "w-badge" });
+    const expiry = h("span", { class: "w-expiry", hidden: true });
+    const expire = h("select", { class: "w-exp", "aria-label": "Remove this widget automatically after", title: "Remove after" });
     const hist = h("button", { class: "w-hist", type: "button", "aria-label": "Widget history", title: "History", text: "⟲" });
     const del = h("button", { class: "w-del", type: "button", "aria-label": "Delete widget", title: "Delete widget", text: "×" });
-    const head = h("div", { class: "w-head" }, title, kind, badge, hist, del);
+    const head = h("div", { class: "w-head" }, title, kind, badge, expiry, expire, hist, del);
     const body = h("div", { class: "w-body" });
     const grip = h("div", { class: "w-grip", title: "Resize" });
     rec.el = h("section", { class: "widget", "data-widget": rec.w.id, "data-kind": rec.w.kind }, head, body, grip);
-    rec.parts = { title, kind, badge, body, head };
+    rec.parts = { title, kind, badge, body, head, expiry, expire };
+
+    // Widget expiry (ADR 0166 amendment): opt-in, default "never". A question has its own deadline, so it gets no menu.
+    expire.addEventListener("pointerdown", ev => ev.stopPropagation());
+    expire.addEventListener("change", () => setExpiry(rec, Number(expire.value)));
 
     hist.addEventListener("pointerdown", ev => ev.stopPropagation());
     hist.addEventListener("click", () => openHistory(rec));
@@ -474,6 +481,50 @@
     del.addEventListener("click", () => deleteWidget(rec));
     head.addEventListener("pointerdown", ev => startGesture(ev, rec, head, "move"));
     grip.addEventListener("pointerdown", ev => startGesture(ev, rec, grip, "resize"));
+  }
+
+  // ---------- widget expiry (ADR 0166 amendment) ----------
+
+  // Remove after: never (the default), or a number of hours. A value the menu does not list (an agent set 5 h) is shown as it is.
+  const EXPIRY_CHOICES = [[0, "Keep"], [24, "Remove after 1 day"], [168, "Remove after 7 days"], [720, "Remove after 30 days"]];
+
+  function expiryLabel(hours) {
+    if (hours % 24 === 0) return `Remove after ${hours / 24} d`;
+    return `Remove after ${hours} h`;
+  }
+
+  // "removes in 3 d" / "in 5 h" / "in under an hour" / "due". The server sweeps every 15 minutes, so a past deadline reads "due".
+  function untilText(removeAfterUtc) {
+    const ms = Date.parse(removeAfterUtc) - Date.now();
+    if (!(ms > 0)) return "removal due";
+    const hours = ms / 3600000;
+    if (hours < 1) return "removes in under an hour";
+    if (hours < 48) return `removes in ${Math.round(hours)} h`;
+    return `removes in ${Math.round(hours / 24)} d`;
+  }
+
+  function renderExpiry(rec) {
+    const { expire, expiry } = rec.parts;
+    const w = rec.w;
+    expire.hidden = w.kind === "question";
+    const hours = w.expireAfterHours || 0;
+    const choices = EXPIRY_CHOICES.some(([v]) => v === hours) ? EXPIRY_CHOICES : [...EXPIRY_CHOICES, [hours, expiryLabel(hours)]];
+    expire.replaceChildren(...choices.map(([v, label]) => h("option", { value: String(v), text: label })));
+    expire.value = String(hours);
+    const armed = hours > 0 && w.removeAfterUtc;
+    expiry.hidden = !armed;
+    expiry.textContent = armed ? untilText(w.removeAfterUtc) : "";
+    expiry.title = armed ? `Removed automatically after ${hours} h without a content write (${new Date(w.removeAfterUtc).toLocaleString()})` : "";
+  }
+
+  async function setExpiry(rec, hours) {
+    const r = await api("PATCH", `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}`, { expireAfterHours: hours });
+    if (!r.ok) {
+      toast(errorOf(r));
+      renderExpiry(rec);
+      return;
+    }
+    if (r.data && r.data.widget) { rec.w = { ...rec.w, ...r.data.widget }; renderExpiry(rec); }
   }
 
   async function deleteWidget(rec) {

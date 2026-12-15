@@ -12,18 +12,23 @@ public interface ICanvasWriter
     /// <summary>The user's canvases, oldest first.</summary>
     Task<CanvasListOutcome> ListAsync(string userId, CanvasAuthor author, CancellationToken cancellationToken = default);
 
-    /// <summary>Adds one widget (never an uploaded image) to <paramref name="canvasId"/>, auto-placed.</summary>
+    /// <summary>
+    /// Adds one widget (never an uploaded image) to <paramref name="canvasId"/>, auto-placed. <paramref name="expireAfterHours"/> is the
+    /// opt-in sliding lifetime (0, the default, keeps it forever; ADR 0166 amendment, widget expiry).
+    /// </summary>
     Task<CanvasPushOutcome> PushAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
-        CancellationToken cancellationToken = default);
+        int expireAfterHours = 0, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Replaces the content and/or title of a widget THIS author wrote. A widget by anyone else is refused, even though the
     /// service lets a chat author change any widget: the port's contract is "own widgets only" (plan 1 D9).
+    /// <paramref name="expireAfterHours"/> null leaves the widget's lifetime alone, 0 clears it, 1 or more sets it (armed at once); with no
+    /// title and no content it is a lifetime-only call.
     /// </summary>
     Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
-        CancellationToken cancellationToken = default);
+        int? expireAfterHours = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Appends lines to the end of a log widget THIS author wrote (same own-widgets rule as <see cref="UpdateAsync"/>). The oldest lines roll

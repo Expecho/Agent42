@@ -200,6 +200,43 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, $"/api/canvases/{id}/widgets/nope/append", User, new { text = "x" })).StatusCode);
     }
 
+    // Widget expiry: a TTL-only PATCH works, both fields appear only when set, a question keeps its own expiresUtc and never carries them.
+    [Fact]
+    public async Task Patch_TtlOnly_Succeeds_AndWidgetResponse_Shapes()
+    {
+        const string User = "canvas-api-expiry";
+        var id = await NewCanvas(User);
+        var widget = await AddWidget(User, id);
+        var owner = new CanvasAuthor(User, "Owner", CanvasAuthorKind.Owner);
+        var question = (await Fixture.Canvases.AddWidgetAsync(
+            User, owner, id, "question", "Q",
+            """{"prompt":"Go?","type":"choice","choices":[{"id":"y","label":"Yes"},{"id":"n","label":"No"}],"expiresInMinutes":60}""")).Data!.Widget!.Id;
+
+        var before = (await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User))).Widgets;
+        Assert.All(before, w => Assert.Equal((null, null), (w.ExpireAfterHours, w.RemoveAfterUtc)));
+
+        var set = await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { expireAfterHours = 48 });
+
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        var armed = (await Json<CanvasChangeResponse>(set)).Widget!;
+        Assert.Equal((48, null), (armed.ExpireAfterHours, armed.ExpiresUtc));
+        Assert.NotNull(armed.RemoveAfterUtc);
+
+        var after = (await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User))).Widgets;
+        var q = after.Single(w => w.Id == question);
+        Assert.Equal((null, null), (q.ExpireAfterHours, q.RemoveAfterUtc));
+        Assert.NotNull(q.ExpiresUtc);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{question}", User, new { expireAfterHours = 3 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { expireAfterHours = -1 })).StatusCode);
+
+        var cleared = (await Json<CanvasChangeResponse>(await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { expireAfterHours = 0 }))).Widget!;
+        Assert.Equal((null, null), (cleared.ExpireAfterHours, cleared.RemoveAfterUtc));
+
+        var both = await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { title = "Both", expireAfterHours = 2 });
+        var bothWidget = (await Json<CanvasChangeResponse>(both)).Widget!;
+        Assert.Equal(("Both", 2), (bothWidget.Title, bothWidget.ExpireAfterHours));
+    }
+
     [Fact]
     public async Task PatchWidget_WithNothing_Is400_AndOutOfGrid_Is400()
     {

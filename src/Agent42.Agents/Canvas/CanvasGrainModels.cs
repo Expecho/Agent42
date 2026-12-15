@@ -94,6 +94,20 @@ public sealed class CanvasWidgetRecord
     [Id(20)]
     public int AnsweredRev { get; set; }
 
+    /// <summary>
+    /// Opt-in sliding lifetime in hours (ADR 0166 amendment, widget expiry): 0, the default of every widget old and new, means it is
+    /// never removed. NOT <see cref="ExpiresUtc"/>, which is a <c>question</c>'s answer deadline and leaves the widget standing.
+    /// </summary>
+    [Id(21)]
+    public int ExpireAfterHours { get; set; }
+
+    /// <summary>
+    /// When the widget-expiry sweep removes this widget: stamped to now + <see cref="ExpireAfterHours"/> by every content write and by
+    /// setting the TTL. <c>default</c> (never <c>MinValue</c>) means no deadline.
+    /// </summary>
+    [Id(22)]
+    public DateTimeOffset RemoveAfterUtc { get; set; }
+
     /// <summary>Blob bytes this widget holds: the current content plus every retained revision (a method, so it is not serialised).</summary>
     public long StoredBytes() => ContentBytes + Revisions.Sum(r => (long)r.ContentBytes);
 
@@ -224,6 +238,17 @@ public sealed class CanvasWriteResult
     /// </summary>
     [Id(4)]
     public long BytesDelta { get; set; }
+
+    /// <summary>
+    /// The earliest <see cref="CanvasWidgetRecord.RemoveAfterUtc"/> on the canvas after this write; default means no widget carries a
+    /// deadline. The service tells the index row, which decides which canvases the expiry sweep visits.
+    /// </summary>
+    [Id(5)]
+    public DateTimeOffset NextWidgetExpiryUtc { get; set; }
+
+    /// <summary>The widgets an expiry write removed (<see cref="ICanvasGrain.ExpireWidgetsAsync"/>), in canvas order.</summary>
+    [Id(6)]
+    public List<string> RemovedWidgetIds { get; set; } = [];
 
     public bool Ok => Status == CanvasWriteStatus.Ok;
 }

@@ -11,9 +11,9 @@ namespace Agent42.Tests;
 /// </summary>
 public sealed class FakeCanvasWriter : ICanvasWriter
 {
-    public sealed record Push(string UserId, CanvasAuthor Author, string CanvasId, string Kind, string? Title, string Content);
+    public sealed record Push(string UserId, CanvasAuthor Author, string CanvasId, string Kind, string? Title, string Content, int ExpireAfterHours = 0);
 
-    public sealed record Update(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string? Title, string? Content);
+    public sealed record Update(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string? Title, string? Content, int? ExpireAfterHours = null);
 
     public sealed record Append(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string Text);
 
@@ -61,7 +61,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
 
     public Task<CanvasPushOutcome> PushAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
-        CancellationToken cancellationToken = default)
+        int expireAfterHours = 0, CancellationToken cancellationToken = default)
     {
         if (Throws is { } ex)
         {
@@ -73,7 +73,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
             return Task.FromResult(CanvasPushOutcome.Fail(error));
         }
 
-        _pushes.Enqueue(new Push(userId, author, canvasId, kind, title, content));
+        _pushes.Enqueue(new Push(userId, author, canvasId, kind, title, content, expireAfterHours));
         var id = "widget-" + _pushes.Count;
         _widgets[id] = (author.Id, 1);
         return Task.FromResult(CanvasPushOutcome.Success(id, 1, _pushes.Count));
@@ -81,7 +81,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
 
     public Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
-        CancellationToken cancellationToken = default)
+        int? expireAfterHours = null, CancellationToken cancellationToken = default)
     {
         if (NextError is { } error)
         {
@@ -98,7 +98,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
             return Task.FromResult(CanvasPushOutcome.Fail("That widget was written by someone else."));
         }
 
-        _updates.Enqueue(new Update(userId, author, canvasId, widgetId, title, content));
+        _updates.Enqueue(new Update(userId, author, canvasId, widgetId, title, content, expireAfterHours));
         _widgets[widgetId] = (widget.AuthorId, widget.Rev + 1);
         return Task.FromResult(CanvasPushOutcome.Success(widgetId, widget.Rev + 1, _pushes.Count + _updates.Count));
     }

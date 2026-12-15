@@ -10,12 +10,15 @@ public sealed record CanvasRetentionRequest(int Days);
 
 /// <summary>
 /// A widget's metadata. No blob key: content is fetched from <c>/widgets/{id}/content</c>. The last three are a question's state, expiry and
-/// answer time (ADR 0168) and are absent for every other kind; never the answer text (the owner GET route serves that).
+/// answer time (ADR 0168) and are absent for every other kind; never the answer text (the owner GET route serves that). The last two
+/// are the widget's opt-in lifetime and the moment the expiry sweep removes it (ADR 0166 amendment, widget expiry): present only when a
+/// lifetime is set, never on a question.
 /// </summary>
 public sealed record CanvasWidgetResponse(
     string Id, string Kind, string Title, string AuthorId, string AuthorName, string AuthorKind,
     int X, int Y, int W, int H, int Z, int Rev, int ContentBytes,
-    string? QuestionState = null, DateTimeOffset? ExpiresUtc = null, DateTimeOffset? AnsweredUtc = null);
+    string? QuestionState = null, DateTimeOffset? ExpiresUtc = null, DateTimeOffset? AnsweredUtc = null,
+    int? ExpireAfterHours = null, DateTimeOffset? RemoveAfterUtc = null);
 
 /// <summary>One canvas with its widgets and revision (the same shape as the SSE <c>snapshot</c> event data).</summary>
 public sealed record CanvasSnapshotResponse(string Id, string Title, DateTimeOffset Created, int Rev, IReadOnlyList<CanvasWidgetResponse> Widgets);
@@ -31,8 +34,8 @@ public sealed record CanvasAgentSaveResponse(CanvasAgentResponse Agent, string? 
 
 public sealed record CanvasTitleRequest(string? Title);
 
-/// <summary>A widget patch: a title and/or a placement (any of x, y, w, h, z).</summary>
-public sealed record CanvasWidgetPatchRequest(string? Title, int? X, int? Y, int? W, int? H, int? Z);
+/// <summary>A widget patch: a title, a placement (any of x, y, w, h, z) and/or a lifetime in hours (0 clears it).</summary>
+public sealed record CanvasWidgetPatchRequest(string? Title, int? X, int? Y, int? W, int? H, int? Z, int? ExpireAfterHours = null);
 
 public sealed record CanvasWidgetContentRequest(string? Content, int? ExpectedRev);
 
@@ -242,9 +245,9 @@ public static partial class AgentApi
 
         var placement = new CanvasPlacement { X = request.X, Y = request.Y, W = request.W, H = request.H, Z = request.Z };
         var moves = placement.X is not null || placement.Y is not null || placement.W is not null || placement.H is not null || placement.Z is not null;
-        if (!moves && request.Title is null)
+        if (!moves && request.Title is null && request.ExpireAfterHours is null)
         {
-            return CanvasFailure(CanvasOutcome.Invalid, "Nothing to change: give a title, a position, a size or a stack order.");
+            return CanvasFailure(CanvasOutcome.Invalid, "Nothing to change: give a title, a position, a size, a stack order or expireAfterHours.");
         }
 
         var userId = http.GetUserId();
@@ -258,6 +261,12 @@ public static partial class AgentApi
         if ((result is null || result.Ok) && request.Title is not null)
         {
             result = await canvases.UpdateWidgetAsync(userId, owner, id, widgetId, request.Title, null);
+        }
+
+        // The lifetime is its own operation (an update with no title or content is refused), the third independent step of this handler.
+        if ((result is null || result.Ok) && request.ExpireAfterHours is { } hours)
+        {
+            result = await canvases.SetWidgetExpiryAsync(userId, owner, id, widgetId, hours);
         }
 
         return CanvasReply(result!, ToChangeResponse);
@@ -470,7 +479,8 @@ public static partial class AgentApi
 
     private static CanvasWidgetResponse ToWidgetResponse(CanvasWidgetRecord w)
         => w.ExpiresUtc == default
-            ? new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes)
+            ? new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes,
+                ExpireAfterHours: w.ExpireAfterHours > 0 ? w.ExpireAfterHours : null, RemoveAfterUtc: w.RemoveAfterUtc == default ? null : w.RemoveAfterUtc)
             : new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes,
                 CanvasQuestionStates.Of(w, TimeProvider.System.GetUtcNow()), w.ExpiresUtc, w.AnsweredUtc == default ? null : w.AnsweredUtc);
 

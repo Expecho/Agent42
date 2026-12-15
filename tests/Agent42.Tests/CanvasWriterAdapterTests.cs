@@ -65,6 +65,38 @@ public sealed class CanvasWriterAdapterTests(SharedClusterFixture fixture) : Sha
         Assert.Equal("# Hi", await ContentAsync(h, pushed.WidgetId!));
     }
 
+    // Widget expiry: a chat sets, changes and clears the lifetime of its OWN widgets only; the default is never.
+    [Fact]
+    public async Task ExpireAfterHours_IsSetOnPush_ChangedByUpdate_AndOnlyOnOwnWidgets()
+    {
+        var h = await NewHarnessAsync();
+        var plain = (await h.Writer.PushAsync(h.User, ChatA, h.CanvasId, "text", "Plain", "x")).WidgetId!;
+        var timed = (await h.Writer.PushAsync(h.User, ChatA, h.CanvasId, "text", "Timed", "x", expireAfterHours: 4)).WidgetId!;
+        var owners = (await h.Service.AddWidgetAsync(h.User, Owner, h.CanvasId, "text", "Owner's", "owner text")).Data!.Widget!.Id;
+
+        Assert.Equal((0, default(DateTimeOffset)), ((await WidgetAsync(h, plain)).ExpireAfterHours, (await WidgetAsync(h, plain)).RemoveAfterUtc));
+        Assert.Equal(4, (await WidgetAsync(h, timed)).ExpireAfterHours);
+        Assert.True((await WidgetAsync(h, timed)).RemoveAfterUtc > default(DateTimeOffset));
+
+        var lifetimeOnly = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, plain, null, null, expireAfterHours: 12);
+        var withContent = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, timed, null, "fresh", expireAfterHours: 0);
+        var byB = await h.Writer.UpdateAsync(h.User, ChatB, h.CanvasId, timed, null, null, expireAfterHours: 99);
+        var ofOwner = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, owners, null, null, expireAfterHours: 1);
+        var empty = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, plain, null, null);
+        var bad = await h.Writer.PushAsync(h.User, ChatA, h.CanvasId, "text", "Bad", "x", expireAfterHours: 99999);
+
+        Assert.True(lifetimeOnly.Ok, lifetimeOnly.Message);
+        Assert.Equal(plain, lifetimeOnly.WidgetId);
+        Assert.Equal(12, (await WidgetAsync(h, plain)).ExpireAfterHours);
+        Assert.True(withContent.Ok, withContent.Message);
+        Assert.Equal((0, default(DateTimeOffset)), ((await WidgetAsync(h, timed)).ExpireAfterHours, (await WidgetAsync(h, timed)).RemoveAfterUtc));
+        Assert.False(byB.Ok);
+        Assert.False(ofOwner.Ok);
+        Assert.Equal(0, (await WidgetAsync(h, owners)).ExpireAfterHours);
+        Assert.False(empty.Ok);
+        Assert.False(bad.Ok);
+    }
+
     // AC1: B cannot change A's widget, nor an owner's or a stored agent's; A can change its own. Nothing is written on a refusal.
     [Fact]
     public async Task Update_ChangesOnlyTheChatsOwnWidgets()

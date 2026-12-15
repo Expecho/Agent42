@@ -85,12 +85,25 @@ public sealed class CanvasMcpTools
         [Description("Optional column (0-11). Omit x and y to auto-place.")] int? x = null,
         [Description("Optional row. Omit x and y to auto-place.")] int? y = null,
         [Description("Optional width in grid columns.")] int? w = null,
-        [Description("Optional height in grid rows.")] int? h = null)
+        [Description("Optional height in grid rows.")] int? h = null,
+        [Description(CanvasToolDescriptions.ExpireAfterHoursArg)] int expireAfterHours = 0)
     {
         var (caller, service) = Resolve(http);
         var result = await service.AddWidgetAsync(
-            caller.UserId, caller.Author, canvasId, kind, title, content, Placement(x, y, w, h), imageBase64);
+            caller.UserId, caller.Author, canvasId, kind, title, content, Placement(x, y, w, h), imageBase64, expireAfterHours);
         return Written(http, canvasId, result);
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.SetWidgetExpiryName)]
+    [Description(CanvasToolDescriptions.CanvasSetWidgetExpiry)]
+    public static async Task<CallToolResult> SetWidgetExpiryAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas the widget is on.")] string canvasId,
+        [Description("The widgetId of a widget you created.")] string widgetId,
+        [Description("Hours until removal (1 to 8760), counted from now and from each later content write; 0 clears it.")] int expireAfterHours)
+    {
+        var (caller, service) = Resolve(http);
+        return Written(http, canvasId, await service.SetWidgetExpiryAsync(caller.UserId, caller.Author, canvasId, widgetId, expireAfterHours));
     }
 
     [McpServerTool(Name = CanvasToolDescriptions.UpdateWidgetName)]
@@ -227,6 +240,8 @@ public sealed class CanvasMcpTools
         h = widget.H,
         rev = widget.Rev,
         questionState = widget.ExpiresUtc == default ? null : CanvasQuestionStates.Of(widget, DateTimeOffset.UtcNow),
+        expireAfterHours = widget.ExpireAfterHours > 0 ? widget.ExpireAfterHours : (int?)null,
+        removeAfterUtc = widget.RemoveAfterUtc == default ? (DateTimeOffset?)null : widget.RemoveAfterUtc,
         content,
     };
 

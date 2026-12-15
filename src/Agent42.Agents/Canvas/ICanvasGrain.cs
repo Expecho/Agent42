@@ -38,6 +38,14 @@ public interface ICanvasGrain : IGrainWithStringKey
     [Alias("MoveWidgetAsync")]
     Task<CanvasWriteResult> MoveWidgetAsync(string widgetId, CanvasPlacement placement);
 
+    /// <summary>Sets (1 to 8760 hours, armed at once) or clears (0) a widget's opt-in lifetime (ADR 0166 amendment, widget expiry). Invalid for a question.</summary>
+    [Alias("SetWidgetExpiryAsync")]
+    Task<CanvasWriteResult> SetWidgetExpiryAsync(string widgetId, int hours);
+
+    /// <summary>Removes every widget whose deadline is at or before <paramref name="now"/> in one write; does not touch the last-write time.</summary>
+    [Alias("ExpireWidgetsAsync")]
+    Task<CanvasWriteResult> ExpireWidgetsAsync(DateTimeOffset now);
+
     /// <summary>Removes a widget; its blob key comes back as orphaned.</summary>
     [Alias("RemoveWidgetAsync")]
     Task<CanvasWriteResult> RemoveWidgetAsync(string widgetId);

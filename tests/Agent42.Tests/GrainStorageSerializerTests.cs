@@ -424,6 +424,43 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(30L, legacy.StoredBytes());
     }
 
+    // ADR 0166 amendment (widget expiry): the TTL, its deadline, the index row's earliest deadline and the registered sweep period survive
+    // the Cosmos JSON path, and a document stored before them reads as "never expires" with `default`, never MinValue.
+    [Fact]
+    public void Widget_Expiry_Fields_RoundTrip_Json()
+    {
+        var when = new DateTimeOffset(2026, 12, 15, 9, 30, 0, TimeSpan.Zero);
+        var state = new CanvasState
+        {
+            Title = "Board",
+            Created = when,
+            Widgets = [new CanvasWidgetRecord { Id = "w1", Kind = "markdown", Rev = 1, ExpireAfterHours = 24, RemoveAfterUtc = when.AddHours(24) }],
+        };
+
+        var bytes = Serializer().Serialize(state);
+        var restored = Serializer().Deserialize<CanvasState>(bytes).Widgets.Single();
+
+        Assert.Equal((24, when.AddHours(24)), (restored.ExpireAfterHours, restored.RemoveAfterUtc));
+
+        var document = System.Text.Json.Nodes.JsonNode.Parse(bytes.ToString())!;
+        var widgets = document["Widgets"]!;
+        var widget = (widgets["$values"] ?? widgets).AsArray()[0]!.AsObject();
+        Assert.True(widget.Remove("ExpireAfterHours"));
+        Assert.True(widget.Remove("RemoveAfterUtc"));
+        var legacy = Serializer().Deserialize<CanvasState>(new BinaryData(document.ToJsonString())).Widgets.Single();
+        Assert.Equal(0, legacy.ExpireAfterHours);
+        Assert.Equal(default, legacy.RemoveAfterUtc);
+
+        var index = Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState
+        {
+            Canvases = [new CanvasIndexEntry { Id = "c1", NextWidgetExpiryUtc = when }],
+            SweepPeriodSeconds = 900,
+        }));
+        Assert.Equal((when, 900), (index.Canvases.Single().NextWidgetExpiryUtc, index.SweepPeriodSeconds));
+        var old = Serializer().Deserialize<CanvasIndexState>(Serializer().Serialize(new CanvasIndexState { Canvases = [new CanvasIndexEntry { Id = "c1" }] }));
+        Assert.Equal((default(DateTimeOffset), 0), (old.Canvases.Single().NextWidgetExpiryUtc, old.SweepPeriodSeconds));
+    }
+
     // ADR 0168: the question fields round-trip on the Cosmos JSON path, and a widget stored before them reads as unanswered with no expiry
     // (trailing fields with defaults: no migration, no default-true bool, no collection).
     [Fact]
