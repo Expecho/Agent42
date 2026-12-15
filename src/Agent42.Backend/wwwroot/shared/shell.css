@@ -61,6 +61,19 @@ main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-
 .sb-brand-text b { letter-spacing: .22em; font-size: 12px; font-weight: 600; }
 .sb-brand-text small { color: var(--faint); font-size: 11px; }
 .sb-brand .conn { margin-left: auto; }
+/* The account avatar (shared/account.js), the chat topbar's usermenu in the sidebar brand row. */
+.account { position: relative; flex: none; }
+.account__btn { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; transition: color .15s ease, border-color .15s ease, background .15s ease; }
+.account__btn:hover, .account__btn[aria-expanded="true"] { color: var(--accent); border-color: var(--amber-deep); background: var(--amber-glow); }
+.account__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.account__avatar { display: grid; place-items: center; font: 600 12px var(--mono, monospace); letter-spacing: .02em; }
+.account__avatar.has-initials { color: var(--accent); }
+.account__list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 300000; min-width: 190px; padding: 6px; display: grid; gap: 2px; background: var(--panel, var(--bg-raised)); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px var(--shadow, rgba(0,0,0,.3)); }
+.account__list[hidden], .account__who[hidden], .account__item[hidden] { display: none; }
+.account__who { display: grid; gap: 2px; padding: 6px 8px 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.account__who strong { color: var(--ink, inherit); font-weight: 600; }
+.account__item { padding: 8px; font-size: 12.5px; color: var(--muted); text-decoration: none; border: 1px solid transparent; border-radius: 8px; }
+.account__item:hover, .account__item:focus-visible { outline: 0; color: var(--accent); background: var(--amber-glow); border-color: var(--amber-deep); }
 .sb-new { margin: 0 16px 4px; padding: 10px 12px; border-radius: 12px; border-color: var(--amber-deep); color: var(--accent); background: var(--bg-raised); font-size: 12.5px; }
 .sb-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 12px; }
 .sb-label { margin: 20px 0 8px; font-size: 11px; color: var(--faint); }

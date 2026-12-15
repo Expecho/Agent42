@@ -717,23 +717,22 @@ test("a map widget asks for a key, draws once the user saved one, and stays off 
   const widget = page.locator('.widget[data-kind="map"]');
   await expect(widget).toContainText("Add a Google Maps key to show this map");
 
-  await widget.getByRole("button", { name: "Open Maps" }).click();
-  await expect(page.locator("#mapsPanel")).toBeVisible();
+  await widget.getByRole("link", { name: "Open Settings" }).click();
+  await expect(page.locator("#panelMaps")).toBeVisible();
   const input = page.getByLabel("Google Maps API key");
   expect(await input.getAttribute("type")).toBe("password");
   await input.fill("AIza-e2e-secret-key");
   await page.getByRole("button", { name: "Save key" }).click();
-  await expect(page.locator("#mapsPanel .tag")).toHaveText("saved");
+  await expect(page.locator("#mapsKeyState")).toHaveText("saved");
   await expect(page.getByLabel("Google Maps API key")).toHaveValue("");
-  expect(await page.locator("#mapsPanel").innerText()).not.toContain("AIza-e2e-secret-key");
+  expect(await page.locator("#panelMaps").innerText()).not.toContain("AIza-e2e-secret-key");
   const status = await request.get("/api/maps-key");
   expect(await status.text()).toBe('{"hasKey":true}');
 
   await page.getByRole("button", { name: /^Test/ }).click();
-  await expect(page.locator("#mapsBody")).toContainText("The key works");
-  await page.locator("#mapsClose").click();
+  await expect(page.locator("#mapsKeyStatus")).toContainText("The key works");
 
-  await page.reload();
+  await page.goto(`/canvas/?canvas=${canvasId}`);
   const img = page.locator('.widget[data-kind="map"] img');
   await expect(img).toHaveCount(1, { timeout: 15000 });
   await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
