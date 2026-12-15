@@ -79,6 +79,7 @@ public static class AgentMcpKeyGate
     {
         var grains = context.RequestServices.GetRequiredService<IGrainFactory>();
         var caller = await ResolveAsync(context.Request.Headers["X-Api-Key"].ToString(), grains);
+        McpClientLog.Log(context, "agent", caller?.Agent.Id);
 
         if (caller is null)
         {

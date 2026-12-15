@@ -45,6 +45,7 @@ public static class CanvasMcpKeyGate
     {
         var grains = context.RequestServices.GetRequiredService<IGrainFactory>();
         var caller = await ResolveAsync(context.Request.Headers["X-Api-Key"].ToString(), grains);
+        McpClientLog.Log(context, "canvas", caller?.Agent.Id);
 
         if (caller is null)
         {
