@@ -51,9 +51,10 @@ public sealed record CanvasResult<T>(CanvasOutcome Status, string Message, T? Da
 /// <summary>
 /// What a write did: the canvas revision after it and the widget as stored (null for a remove, a rename or a delete).
 /// <paramref name="BytesDelta"/> is the net change of the canvas's stored blob bytes (current contents plus retained revisions)
-/// the grain reported, for the per-user counter.
+/// the grain reported, for the per-user counter. <paramref name="NextWidgetExpiryUtc"/> is the canvas's earliest widget deadline after
+/// the write (default = none), for the index row (widget expiry).
 /// </summary>
-public sealed record CanvasChange(int Rev, CanvasWidgetRecord? Widget = null, long BytesDelta = 0);
+public sealed record CanvasChange(int Rev, CanvasWidgetRecord? Widget = null, long BytesDelta = 0, DateTimeOffset NextWidgetExpiryUtc = default);
 
 /// <summary>A widget with its content as text (the bytes decoded as UTF-8).</summary>
 public sealed record CanvasWidgetContent(CanvasWidgetRecord Widget, string Content);

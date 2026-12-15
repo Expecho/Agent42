@@ -64,6 +64,16 @@ Across all of your canvases the content, earlier versions included, may total 10
 
 ## Auto-delete of idle canvases
 
-Each canvas has an **Auto-delete** choice in the top bar of `/canvas/`: **Never** (the default, nothing is ever deleted), or after **30, 90 or 365 idle days**. Idle means no write of any kind (a widget added, changed or moved, a rename) for that long. When you pick a preset the page shows a warning: the canvas **and all of its widgets are deleted**, and there is no undo. A canvas with a **share link** is never deleted while the link exists. A canvas written before this feature existed has no recorded last write and is left alone until its next write. The sweep runs a few times a day (a reminder per user, only while some canvas has a preset) and deletes exactly as the Delete button does, so its blobs, share link and storage quota go too. `PUT /api/canvases/{id}/retention` with `{"days": 90}` sets it; `GET /api/canvases` shows `retentionDays`. The windows are defaults chosen without production data. See ADR 0166 (amendment: retention).
+Each canvas has an **Auto-delete** choice in the top bar of `/canvas/`: **Never** (the default, nothing is ever deleted), or after **30, 90 or 365 idle days**. Idle means no write of any kind (a widget added, changed or moved, a rename) for that long. When you pick a preset the page shows a warning: the canvas **and all of its widgets are deleted**, and there is no undo. A canvas with a **share link** is never deleted while the link exists. A canvas written before this feature existed has no recorded last write and is left alone until its next write. The sweep runs a few times a day (a reminder per user, only while some canvas has a preset or some widget has an expiry) and deletes exactly as the Delete button does, so its blobs, share link and storage quota go too. `PUT /api/canvases/{id}/retention` with `{"days": 90}` sets it; `GET /api/canvases` shows `retentionDays`. The windows are defaults chosen without production data. See ADR 0166 (amendment: retention).
+
+## Short-lived widgets (optional expiry)
+
+A widget stays until somebody removes it. Each widget header has a **remove after** menu (**Keep**, the default, or 1, 7 or 30 days; an
+agent can set any number of hours from 1 to 8760) and, when one is set, a badge such as "removes in 3 d". The countdown restarts on every
+content write (a title change or a move does not), so a status an agent refreshes hourly with a 24-hour expiry stays. Removal is permanent
+(like the Delete button) and can be up to 15 minutes late; a share link simply stops showing the widget. Not available on questions.
+`PATCH /api/canvases/{id}/widgets/{widgetId}` with `{"expireAfterHours": 168}` sets it (0 clears); over MCP use `expireAfterHours` on
+`canvas_add_widget` or `canvas_set_widget_expiry`; in chat, `expireAfterHours` on `canvas_push` / `canvas_update`. See ADR 0166 (amendment:
+widget expiry).
 
 See ADR 0166 for the design.

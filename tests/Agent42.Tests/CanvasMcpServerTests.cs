@@ -17,7 +17,7 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
 {
     private static readonly string[] CanvasToolNames =
     [
-        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_update_widget",
+        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_set_widget_expiry", "canvas_update_widget",
     ];
 
     private HttpClient Client => Fixture.Client;
@@ -268,6 +268,53 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
         Assert.True(empty.IsError, empty.Text);
         var content = await Fixture.Canvases.ReadWidgetContentAsync(a.User, OwnerAuthor, a.CanvasId, log);
         Assert.Equal("start\nline 2\nline 3", content.Data!.Content);
+    }
+
+    // Widget expiry: expireAfterHours on canvas_add_widget and the NEW canvas_set_widget_expiry (own widgets only, 0 clears, a question refused).
+    [Fact]
+    public async Task SetWidgetExpiry_ArmsAndClearsAnOwnWidget_AndIsRefusedForOthersAndQuestions()
+    {
+        var a = await SeedAsync();
+        var b = await MintAsync(a.User, "Agent B", canvasIds: [a.CanvasId]);
+        var (added, addError) = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_add_widget",
+            Args(new { canvasId = a.CanvasId, kind = "markdown", title = "Run", content = "x", expireAfterHours = 5 }));
+        Assert.False(addError, added);
+        var widgetId = JsonDocument.Parse(added).RootElement.GetProperty("widgetId").GetString()!;
+        var plain = await AddAsync(a.Key, a.CanvasId, "# plain");
+        async Task<CanvasWidgetRecord> Stored(string id) => (await Fixture.Canvases.GetCanvasAsync(a.User, OwnerAuthor, a.CanvasId)).Data!.Widgets.Single(w => w.Id == id);
+
+        Assert.Equal(5, (await Stored(widgetId)).ExpireAfterHours);
+        Assert.Equal(0, (await Stored(plain)).ExpireAfterHours);
+
+        var set = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_expiry", Args(new { canvasId = a.CanvasId, widgetId = plain, expireAfterHours = 24 }));
+        var other = await CallAsync(CanvasMcpLimits.RoutePrefix, b.Key, "canvas_set_widget_expiry", Args(new { canvasId = a.CanvasId, widgetId = plain, expireAfterHours = 1 }));
+        var tooBig = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_expiry", Args(new { canvasId = a.CanvasId, widgetId = plain, expireAfterHours = 99999 }));
+
+        Assert.False(set.IsError, set.Text);
+        Assert.Equal(plain, JsonDocument.Parse(set.Text).RootElement.GetProperty("widgetId").GetString());
+        Assert.Equal(24, (await Stored(plain)).ExpireAfterHours);
+        Assert.True(other.IsError, other.Text);
+        Assert.True(tooBig.IsError, tooBig.Text);
+        Assert.Equal(24, (await Stored(plain)).ExpireAfterHours);
+
+        var got = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_get", Args(new { canvasId = a.CanvasId }));
+        var view = JsonDocument.Parse(got.Text).RootElement.GetProperty("widgets").EnumerateArray().Single(w => w.GetProperty("widgetId").GetString() == plain);
+        Assert.Equal(24, view.GetProperty("expireAfterHours").GetInt32());
+        Assert.Equal(JsonValueKind.String, view.GetProperty("removeAfterUtc").ValueKind);
+
+        var cleared = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_expiry", Args(new { canvasId = a.CanvasId, widgetId = plain, expireAfterHours = 0 }));
+        Assert.False(cleared.IsError, cleared.Text);
+        Assert.Equal(default, (await Stored(plain)).RemoveAfterUtc);
+
+        var question = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_add_widget", Args(new
+        {
+            canvasId = a.CanvasId,
+            kind = "question",
+            title = "Q",
+            content = "{\"prompt\":\"Go?\",\"type\":\"choice\",\"choices\":[{\"id\":\"y\",\"label\":\"Yes\"},{\"id\":\"n\",\"label\":\"No\"}],\"expiresInMinutes\":60}",
+            expireAfterHours = 2,
+        }));
+        Assert.True(question.IsError, question.Text);
     }
 
     [Fact]

@@ -30,6 +30,18 @@ public static class CanvasToolDescriptions
     /// <inheritdoc cref="ListName"/>
     public const string GetAnswerName = "canvas_get_answer";
 
+    /// <inheritdoc cref="ListName"/>
+    public const string SetWidgetExpiryName = "canvas_set_widget_expiry";
+
+    /// <summary>
+    /// The argument text of <c>expireAfterHours</c>, shared by the chat and MCP tools (widget expiry, ADR 0166 amendment). Opt-in: without it a
+    /// widget stays until someone removes it.
+    /// </summary>
+    public const string ExpireAfterHoursArg =
+        "Optional: remove this widget automatically after this many hours (1 to 8760) without a new content write. Default: never, the widget " +
+        "stays until removed. Every content write restarts the countdown; a title change or a move does not. Removal is permanent and can be " +
+        "up to 15 minutes late. Use it only for short-lived widgets (a running build, a status you refresh); not for a question.";
+
     /// <summary>Lists the owner's canvases.</summary>
     public const string CanvasList =
         "List the canvases of the user this key belongs to. Returns canvasId, title, widget count and revision for each. " +
@@ -87,6 +99,7 @@ public static class CanvasToolDescriptions
         "kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, log, code (NOT image, html or map: those are refused here), " +
         "and content is a string whose shape depends on kind. Examples of content, one per kind: " +
         KindExamples +
+        "Pass expireAfterHours only for a short-lived widget (a status you will refresh); by default a widget stays until removed. " +
         $"The widget is attributed to this chat. At most {CanvasToolLimits.MaxPushesPerTurn} pushes per turn.";
 
     /// <summary>The chat's update tool.</summary>
@@ -94,7 +107,8 @@ public static class CanvasToolDescriptions
         "Replace the content (and optionally the title) of a widget THIS chat pushed earlier, e.g. to refresh a status or a table. " +
         "Send the COMPLETE new content, not a diff; the content shape per kind is the same as canvas_push and validated the same way. " +
         "A widget written by anyone else (another chat, an agent, the user) is refused: push a new widget instead. " +
-        "To add lines to the END of a log widget you pushed (kind log) without resending it, pass append (one entry per line, at most 8 KB and 200 lines) instead of content: the oldest lines roll off beyond 500.";
+        "To add lines to the END of a log widget you pushed (kind log) without resending it, pass append (one entry per line, at most 8 KB and 200 lines) instead of content: the oldest lines roll off beyond 500. " +
+        "To set, change or remove the automatic removal of a widget you pushed, pass expireAfterHours (0 removes it; omit to leave it) with or without new content.";
 
     /// <summary>Adds a widget. Carries one JSON example per kind.</summary>
     public const string CanvasAddWidget =
@@ -124,6 +138,13 @@ public static class CanvasToolDescriptions
         "One call takes at most 8 KB and 200 lines, each line at most 500 characters; over that is refused and nothing is appended. " +
         "BATCH lines: append at most about once a second, several lines per call, because appends are limited (3600 an hour per user, 60 a minute per key). " +
         "Create the log first with canvas_add_widget (kind log). A widget of another kind is refused; use canvas_update_widget to replace its content.";
+
+    /// <summary>Sets or clears the opt-in lifetime of a widget.</summary>
+    public const string CanvasSetWidgetExpiry =
+        "Set or clear the automatic removal of a widget this key created. expireAfterHours 1 to 8760 removes the widget that many hours after its last content write " +
+        "(the countdown starts now and restarts on every content write; a title change or a move does not restart it); 0 clears it so the widget stays until removed. " +
+        "Removal is permanent and can be up to 15 minutes late. Not for a question widget (it has its own deadline). " +
+        "Without this setting a widget is never removed automatically.";
 
     /// <summary>Reads the owner's answer to a question widget, optionally waiting.</summary>
     public const string CanvasGetAnswer =

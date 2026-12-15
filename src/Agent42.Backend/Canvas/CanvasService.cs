@@ -373,7 +373,7 @@ public sealed partial class CanvasService(
 
         hub.Publish(streamKey, toEvent(result));
         await DeleteOrphansAsync(result.OrphanedBlobKeys);
-        return CanvasResult<CanvasChange>.Success(new CanvasChange(result.CanvasRev, result.Widget, result.BytesDelta));
+        return CanvasResult<CanvasChange>.Success(new CanvasChange(result.CanvasRev, result.Widget, result.BytesDelta, result.NextWidgetExpiryUtc));
     }
 
     private static CanvasResult<CanvasChange> Refusal(CanvasWriteResult result)

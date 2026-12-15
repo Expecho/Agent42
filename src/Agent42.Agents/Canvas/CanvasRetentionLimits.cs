@@ -36,3 +36,20 @@ public static class CanvasRetentionLimits
         return quarter < MinSweepPeriod ? MinSweepPeriod : quarter > MaxSweepPeriod ? MaxSweepPeriod : quarter;
     }
 }
+
+/// <summary>
+/// Widget expiry (ADR 0166 amendment): an opt-in, per-widget "remove after N hours" that the same <c>__canvassweep</c> reminder enforces.
+/// 0 (the default of every widget) keeps it forever. Hours, not minutes: the sweep runs every 15 minutes, so a finer unit would be a
+/// false promise.
+/// </summary>
+public static class CanvasWidgetExpiryLimits
+{
+    /// <summary>No expiry. The default of every widget: nothing is ever removed unless somebody asked.</summary>
+    public const int Off = 0;
+
+    /// <summary>The longest lifetime, 365 days.</summary>
+    public const int MaxHours = 8760;
+
+    /// <summary>True for <see cref="Off"/> or 1 to <see cref="MaxHours"/>.</summary>
+    public static bool IsValid(int hours) => hours is >= Off and <= MaxHours;
+}

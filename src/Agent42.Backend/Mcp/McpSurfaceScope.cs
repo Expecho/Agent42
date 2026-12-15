@@ -27,6 +27,7 @@ public static class McpSurfaceScope
         CanvasToolDescriptions.RemoveWidgetName,
         CanvasToolDescriptions.AppendWidgetName,
         CanvasToolDescriptions.GetAnswerName,
+        CanvasToolDescriptions.SetWidgetExpiryName,
     };
 
     /// <summary>The tool names a request path may see; empty for a path that is neither MCP prefix.</summary>

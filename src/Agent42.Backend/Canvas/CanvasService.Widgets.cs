@@ -10,7 +10,7 @@ public sealed partial class CanvasService
     /// </summary>
     public async Task<CanvasResult<CanvasChange>> AddWidgetAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string? content,
-        CanvasPlacement? placement = null, string? imageBase64 = null)
+        CanvasPlacement? placement = null, string? imageBase64 = null, int expireAfterHours = 0)
     {
         if (await GateAsync<CanvasChange>(userId, author, canvasId) is { } refused)
         {
@@ -19,13 +19,78 @@ public sealed partial class CanvasService
 
         content = NormalizeContent(kind, content);
         var invalid = ValidateNew(kind, title, content, imageBase64, out var widgetKind, out var image);
+        if (invalid.IsValid)
+        {
+            invalid = ValidateExpiry(widgetKind == CanvasWidgetKind.Question, expireAfterHours);
+        }
+
         if (!invalid.IsValid)
         {
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
         }
 
         return await WithCanvasLockAsync(
-            userId, canvasId, () => AddCoreAsync(userId, author, canvasId, widgetKind, title!.Trim(), image?.Bytes ?? Utf8(content!), image is not null, placement));
+            userId, canvasId,
+            () => AddCoreAsync(userId, author, canvasId, widgetKind, title!.Trim(), image?.Bytes ?? Utf8(content!), image is not null, placement, expireAfterHours));
+    }
+
+    /// <summary>
+    /// Sets (1 to 8760 hours, armed at once from now) or clears (0) a widget's opt-in lifetime (ADR 0166 amendment, widget expiry). Its
+    /// own operation because an update with no title or content is refused. An agent may change only its own widgets (D9); Owner and Chat
+    /// any (the chat writer adapter adds its own ownership check). Invalid for a question. Counts as a write and publishes
+    /// <c>widget-updated</c>, so the owner's badge refreshes.
+    /// </summary>
+    public async Task<CanvasResult<CanvasChange>> SetWidgetExpiryAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, int expireAfterHours)
+    {
+        if (await GateAsync<CanvasChange>(userId, author, canvasId) is { } refused)
+        {
+            return refused;
+        }
+
+        var invalid = ValidateExpiry(false, expireAfterHours);
+        if (!invalid.IsValid)
+        {
+            return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
+        }
+
+        return await WithCanvasLockAsync(userId, canvasId, async () =>
+        {
+            var (_, widget, refusal) = await FindWidgetAsync(userId, author, canvasId, widgetId);
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+
+            if (IsQuestion(widget!))
+            {
+                return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, QuestionExpiryRefusal);
+            }
+
+            var set = await CommitAsync(
+                () => grains.Canvas(userId, canvasId).SetWidgetExpiryAsync(widget!.Id, expireAfterHours),
+                null,
+                StreamKey(userId, canvasId),
+                r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget));
+            if (set.Ok)
+            {
+                await NoteWidgetExpiryAsync(userId, canvasId, set.Data!.NextWidgetExpiryUtc);
+            }
+
+            return set;
+        });
+    }
+
+    private const string QuestionExpiryRefusal = "A question widget cannot expire this way: it has its own answer deadline. Remove it instead.";
+
+    private static CanvasValidation ValidateExpiry(bool isQuestion, int hours)
+    {
+        if (!CanvasWidgetExpiryLimits.IsValid(hours))
+        {
+            return CanvasValidation.Refuse($"expireAfterHours must be 0 (never) or 1 to {CanvasWidgetExpiryLimits.MaxHours}.");
+        }
+
+        return isQuestion && hours > 0 ? CanvasValidation.Refuse(QuestionExpiryRefusal) : CanvasValidation.Valid;
     }
 
     /// <summary>
@@ -202,7 +267,8 @@ public sealed partial class CanvasService
     }
 
     private async Task<CanvasResult<CanvasChange>> AddCoreAsync(
-        string userId, CanvasAuthor author, string canvasId, CanvasWidgetKind kind, string title, byte[] bytes, bool image, CanvasPlacement? placement)
+        string userId, CanvasAuthor author, string canvasId, CanvasWidgetKind kind, string title, byte[] bytes, bool image, CanvasPlacement? placement,
+        int expireAfterHours)
     {
         var canvas = grains.Canvas(userId, canvasId);
         var snapshot = await canvas.GetAsync();
@@ -234,6 +300,7 @@ public sealed partial class CanvasService
 
         widget.Z = placement?.Z ?? (snapshot.Widgets.Count == 0 ? 0 : snapshot.Widgets.Max(w => w.Z) + 1);
         StampExpiry(widget, kind, bytes);
+        widget.ExpireAfterHours = expireAfterHours;
         if (!await TryPutAsync(widget.ContentBlobKey, bytes))
         {
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);
@@ -247,6 +314,7 @@ public sealed partial class CanvasService
         if (added.Ok)
         {
             await ApplyBytesAsync(userId, bytes.Length);
+            await NoteWidgetExpiryAsync(userId, canvasId, added.Data!.NextWidgetExpiryUtc);
         }
 
         return added;
@@ -331,6 +399,7 @@ public sealed partial class CanvasService
         if (updated.Ok)
         {
             await ApplyBytesAsync(userId, updated.Data!.BytesDelta);
+            await NoteWidgetExpiryAsync(userId, canvasId, updated.Data!.NextWidgetExpiryUtc);
         }
 
         return updated;

@@ -22,6 +22,14 @@ public sealed class CanvasIndexEntry
     /// </summary>
     [Id(3)]
     public int RetentionDays { get; set; }
+
+    /// <summary>
+    /// The earliest <see cref="CanvasWidgetRecord.RemoveAfterUtc"/> on the canvas (widget expiry); default means none. It selects which
+    /// canvases the sweep visits, so a too-EARLY value only costs a visit that recomputes it, while a too-LATE one leaves a widget
+    /// lingering: writers lower it, only the sweep's visit raises or clears it.
+    /// </summary>
+    [Id(4)]
+    public DateTimeOffset NextWidgetExpiryUtc { get; set; }
 }
 
 [GenerateSerializer]
@@ -38,6 +46,13 @@ public sealed class CanvasIndexState
     /// </summary>
     [Id(1)]
     public long TotalBytes { get; set; }
+
+    /// <summary>
+    /// The period, in seconds, the sweep reminder was last registered with (0 = none known). Orleans cannot read a reminder's period back,
+    /// so this is what lets a reconcile skip the re-register when nothing changed.
+    /// </summary>
+    [Id(2)]
+    public int SweepPeriodSeconds { get; set; }
 }
 
 /// <summary>
@@ -85,12 +100,20 @@ public interface ICanvasIndexGrain : IGrainWithStringKey
     /// </summary>
     [Alias("SetRetentionAsync")]
     Task<bool> SetRetentionAsync(string canvasId, int days);
+
+    /// <summary>
+    /// Records a canvas's earliest widget deadline (default = none) and registers, re-periods or unregisters the sweep reminder to match.
+    /// A no-op write when the value is unchanged. False when the row does not exist.
+    /// </summary>
+    [Alias("SetNextWidgetExpiryAsync")]
+    Task<bool> SetNextWidgetExpiryAsync(string canvasId, DateTimeOffset next);
 }
 
 /// <summary>
 /// See <see cref="ICanvasIndexGrain"/>. Shared <c>agent-state</c> provider, state name "canvas-index". Also hosts the user's idle
 /// sweep reminder (<see cref="CanvasRetentionLimits.SweepReminderName"/>, ADR 0166 amendment): STATE-DRIVEN, registered while any
-/// canvas has a retention preset and unregistered when none does (also by a stale tick). The tick only asks the optional
+/// canvas has a retention preset OR a widget deadline (<see cref="CanvasIndexEntry.NextWidgetExpiryUtc"/>) and unregistered when
+/// neither remains (also by a stale tick). The tick only asks the optional
 /// <see cref="ICanvasSweeper"/> port (an OPTIONAL constructor parameter, so a host without it still activates) to start; the delete itself runs in the Backend over <c>CanvasService</c>.
 /// </summary>
 public sealed class CanvasIndexGrain(
@@ -130,7 +153,7 @@ public sealed class CanvasIndexGrain(
 
     public async Task<bool> RemoveAsync(string canvasId)
     {
-        var hadPreset = state.State.Canvases.Exists(c => c.Id == canvasId && c.RetentionDays > 0);
+        var hadPreset = state.State.Canvases.Exists(c => c.Id == canvasId && HasTrigger(c));
         if (state.State.Canvases.RemoveAll(c => c.Id == canvasId) == 0)
         {
             return false;
@@ -159,8 +182,28 @@ public sealed class CanvasIndexGrain(
         return true;
     }
 
+    public async Task<bool> SetNextWidgetExpiryAsync(string canvasId, DateTimeOffset next)
+    {
+        var entry = state.State.Canvases.Find(c => c.Id == canvasId);
+        if (entry is null)
+        {
+            return false;
+        }
+
+        if (entry.NextWidgetExpiryUtc != next)
+        {
+            entry.NextWidgetExpiryUtc = next;
+            await state.WriteStateAsync();
+        }
+
+        await ReconcileSweepReminderAsync();
+        return true;
+    }
+
+    private static bool HasTrigger(CanvasIndexEntry c) => c.RetentionDays > 0 || c.NextWidgetExpiryUtc != default;
+
     /// <summary>
-    /// One tick of the sweep. Never runs a model and never deletes here: it unregisters when no canvas has a preset any more (a
+    /// One tick of the sweep. Never runs a model and never deletes here: it unregisters when no canvas has a trigger any more (a
     /// stale tick) and otherwise asks the optional port to start the sweep, which skips canvases being written.
     /// </summary>
     public async Task ReceiveReminder(string reminderName, TickStatus status)
@@ -170,7 +213,7 @@ public sealed class CanvasIndexGrain(
             return;
         }
 
-        if (!state.State.Canvases.Exists(c => c.RetentionDays > 0))
+        if (!state.State.Canvases.Exists(HasTrigger))
         {
             await UnregisterSweepReminderAsync();
             return;
@@ -179,18 +222,50 @@ public sealed class CanvasIndexGrain(
         sweeper?.StartSweep(this.GetPrimaryKeyString());
     }
 
-    // Registers (or re-periods) the reminder while any canvas has a preset, else unregisters it. Idempotent.
+    // Registers, re-periods or unregisters the reminder to match the triggers (a retention preset, a widget deadline). Idempotent, and it
+    // touches the reminder table only when something changed: the reminder is missing or the wanted period differs from the stored one.
+    // The period is the retention rule for the shortest window, or the minimum when a widget deadline is pending, or the smaller of both.
     private async Task ReconcileSweepReminderAsync()
     {
-        var shortest = state.State.Canvases.Where(c => c.RetentionDays > 0).Select(c => c.RetentionDays).DefaultIfEmpty(0).Min();
-        if (shortest == 0)
+        var wanted = WantedPeriod();
+        if (wanted is null)
         {
             await UnregisterSweepReminderAsync();
+            if (state.State.SweepPeriodSeconds != 0)
+            {
+                state.State.SweepPeriodSeconds = 0;
+                await state.WriteStateAsync();
+            }
+
             return;
         }
 
-        var period = CanvasRetentionLimits.SweepPeriod(TimeSpan.FromDays(shortest));
-        await this.RegisterOrUpdateReminder(CanvasRetentionLimits.SweepReminderName, period, period);
+        var seconds = (int)wanted.Value.TotalSeconds;
+        if (state.State.SweepPeriodSeconds == seconds && await this.GetReminder(CanvasRetentionLimits.SweepReminderName) is not null)
+        {
+            return;
+        }
+
+        await this.RegisterOrUpdateReminder(CanvasRetentionLimits.SweepReminderName, wanted.Value, wanted.Value);
+        if (state.State.SweepPeriodSeconds != seconds)
+        {
+            state.State.SweepPeriodSeconds = seconds;
+            await state.WriteStateAsync();
+        }
+    }
+
+    private TimeSpan? WantedPeriod()
+    {
+        var canvases = state.State.Canvases;
+        var shortest = canvases.Where(c => c.RetentionDays > 0).Select(c => c.RetentionDays).DefaultIfEmpty(0).Min();
+        var widgetTrigger = canvases.Exists(c => c.NextWidgetExpiryUtc != default);
+        if (shortest == 0)
+        {
+            return widgetTrigger ? CanvasRetentionLimits.MinSweepPeriod : null;
+        }
+
+        var retention = CanvasRetentionLimits.SweepPeriod(TimeSpan.FromDays(shortest));
+        return widgetTrigger && CanvasRetentionLimits.MinSweepPeriod < retention ? CanvasRetentionLimits.MinSweepPeriod : retention;
     }
 
     private async Task UnregisterSweepReminderAsync()

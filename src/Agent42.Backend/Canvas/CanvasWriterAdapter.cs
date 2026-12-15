@@ -22,14 +22,30 @@ public sealed class CanvasWriterAdapter(CanvasService service) : ICanvasWriter
 
     public async Task<CanvasPushOutcome> PushAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
-        CancellationToken cancellationToken = default)
-        => Outcome(await service.AddWidgetAsync(userId, author, canvasId, kind, title, content));
+        int expireAfterHours = 0, CancellationToken cancellationToken = default)
+        => Outcome(await service.AddWidgetAsync(userId, author, canvasId, kind, title, content, expireAfterHours: expireAfterHours));
 
     public async Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
-        CancellationToken cancellationToken = default)
-        => await OwnWidgetRefusalAsync(userId, author, canvasId, widgetId)
-           ?? Outcome(await service.UpdateWidgetAsync(userId, author, canvasId, widgetId, title, content, expectedRev: null, imageBase64: null));
+        int? expireAfterHours = null, CancellationToken cancellationToken = default)
+    {
+        if (await OwnWidgetRefusalAsync(userId, author, canvasId, widgetId) is { } refused)
+        {
+            return refused;
+        }
+
+        // The lifetime is its own operation: an update with no title or content is refused by the service. A content write first, so a
+        // new lifetime re-arms from the write; the order cannot leave an expiring widget the model did not ask for.
+        var written = title is not null || content is not null
+            ? Outcome(await service.UpdateWidgetAsync(userId, author, canvasId, widgetId, title, content, expectedRev: null, imageBase64: null))
+            : null;
+        if (expireAfterHours is not { } hours || written is { Ok: false })
+        {
+            return written ?? CanvasPushOutcome.Fail("Nothing to update: give a title, content or expireAfterHours.");
+        }
+
+        return Outcome(await service.SetWidgetExpiryAsync(userId, author, canvasId, widgetId, hours), widgetId);
+    }
 
     public async Task<CanvasPushOutcome> AppendAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string text,
@@ -56,8 +72,8 @@ public sealed class CanvasWriterAdapter(CanvasService service) : ICanvasWriter
         return widget.AuthorId != author.Id ? CanvasPushOutcome.Fail(NotYours) : null;
     }
 
-    private static CanvasPushOutcome Outcome(CanvasResult<CanvasChange> result)
-        => result.Ok && result.Data!.Widget is { } widget
+    private static CanvasPushOutcome Outcome(CanvasResult<CanvasChange> result, string? widgetId = null)
+        => result.Ok && result.Data!.Widget is { } widget && (widgetId is null || widget.Id == widgetId)
             ? CanvasPushOutcome.Success(widget.Id, widget.Rev, result.Data.Rev)
             : CanvasPushOutcome.Fail(result.Ok ? "The canvas store returned no widget." : result.Message);
 }

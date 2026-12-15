@@ -5376,9 +5376,21 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 ### A reminder tick must not await work that calls back into the same grain (canvas retention sweep, ADR 0166)
 
-- **Claim:** The canvas sweep removes index rows and moves the byte counter on the SAME index grain that received the `__canvassweep` tick, so a tick that awaited it would wait on its own mailbox. `CanvasIndexGrain.ReceiveReminder` only calls `ICanvasSweeper.StartSweep`, and `CanvasSweeper` runs the sweep on its own task, one per user.
+- **Claim:** (The reminder exists while any canvas has a retention preset or a widget deadline, ADR 0166 widget expiry.) The canvas sweep removes index rows and moves the byte counter on the SAME index grain that received the `__canvassweep` tick, so a tick that awaited it would wait on its own mailbox. `CanvasIndexGrain.ReceiveReminder` only calls `ICanvasSweeper.StartSweep`, and `CanvasSweeper` runs the sweep on its own task, one per user.
 - **Evidence:** `src/Agent42.Agents/Canvas/CanvasIndexGrain.cs`, `src/Agent42.Backend/Canvas/CanvasSweeper.cs`, `tests/Agent42.Tests/CanvasRetentionSweepTests.cs`
 - **Verified:** 2026-12-13
+
+### A canvas widget's `ExpiresUtc` is a question's deadline; widget expiry is `RemoveAfterUtc` (ADR 0166)
+
+- **Claim:** `CanvasWidgetRecord.ExpiresUtc` means "this question stops accepting answers", the widget stays, and `ToWidgetResponse` treats `ExpiresUtc == default` as "not a question". The opt-in widget lifetime lives in `ExpireAfterHours` / `RemoveAfterUtc` (`default` = none, never `MinValue`); reusing `ExpiresUtc` would make every expiring widget look like a question. A question carries no lifetime (`Invalid`).
+- **Evidence:** `src/Agent42.Agents/Canvas/CanvasGrainModels.cs`, `src/Agent42.Backend/Canvas/AgentApi.Canvas.cs`, `tests/Agent42.Tests/CanvasWidgetExpiryTests.cs` (`Question_Refuses_Ttl`), `tests/Agent42.Tests/CanvasApiTests.cs`
+- **Verified:** 2026-12-15
+
+### The index row's `NextWidgetExpiryUtc` selects which canvases the sweep visits: too early is safe, too late is not (ADR 0166)
+
+- **Claim:** The sweep reads only canvases with a retention preset or a `NextWidgetExpiryUtc <= now`. Writers may only LOWER it (inside the canvas lock, so two writes cannot reach the index out of order); a slide later or a clear writes nothing, and only a sweep visit raises, clears or heals it from the grain's recomputed earliest deadline. A lost or stale-late value leaves a widget lingering past its deadline (never removes one early, since the grain re-checks the deadline itself). `ExpireWidgetsAsync` must not touch `LastWriteUtc`, or expiring tiles keep a retention canvas from going idle. The reminder `__canvassweep` now exists for either trigger, and the registered period is stored in `CanvasIndexState.SweepPeriodSeconds` because a reminder's period cannot be read back.
+- **Evidence:** `src/Agent42.Backend/Canvas/CanvasService.Retention.cs`, `src/Agent42.Agents/Canvas/CanvasIndexGrain.cs`, `tests/Agent42.Tests/CanvasWidgetExpiryTests.cs`
+- **Verified:** 2026-12-15
 
 ### A grain takes an optional port as an optional constructor parameter, never `IServiceProvider`
 

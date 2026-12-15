@@ -257,7 +257,7 @@ the sweep cadence are defaults, unmeasured; revisit them with the `canvas.retent
   field has no timestamp and is treated as NOT idle** (unknown is left alone, as ADR 0140's chat sweep does), until its next write.
   Consequence worth knowing: setting a preset on such a canvas does nothing until it is written once. Open SSE subscribers are ignored
   on purpose (a tab left open must not pin a canvas forever).
-- **Reminder shape (H2, ADR 0140).** One reserved reminder `__canvassweep` **per user**, on the canvas index grain (not one per canvas:
+- **Reminder shape (H2, ADR 0140; widened by the widget-expiry amendment below, which adds a second trigger).** One reserved reminder `__canvassweep` **per user**, on the canvas index grain (not one per canvas:
   that would multiply registrations). It is **state-driven**: registered or re-periodised when a preset is set, unregistered when the last
   preset is cleared or the last preset canvas is removed, and a **stale tick** (no preset left, e.g. a failed unregister) unregisters
   itself. Period `Clamp(shortest window / 4, 15 min, 6 h)`, which is 6 h for every shipped preset. The tick never runs a model.
@@ -527,3 +527,39 @@ Outside agents had to be pointed at the repo to learn the canvas. Three addition
 - **"Copy setup prompt"** in the Agents drawer, next to the one-time key: on click, the MCP URL, the `X-Api-Key` line and the guide URL go to the clipboard.
   The key never leaves the page (no log, storage or request), and no new `innerHTML` site.
 - The service worker has no `/shared` guard, so a browser with the SW may show a stale guide for one request; outside agents do not use it. Not guarded.
+
+## Amendment: widget expiry (opt-in, per widget)
+
+An opt-in "remove after N hours" per widget, enforced by the same `__canvassweep` reminder. **The default for every widget, old and new,
+is no expiry: nothing is removed unless somebody asked.** Built without production data; the 15-minute granularity and the 8760 h ceiling
+are defaults. Decisions:
+
+1. **Two new fields, not `ExpiresUtc`.** `CanvasWidgetRecord.ExpiresUtc` is a *question's* answer deadline and leaves the widget standing
+   (ADR 0168); `ToWidgetResponse` branches on it to mean "is a question". The lifetime is `ExpireAfterHours` `[Id(21)]` (0 = never) and
+   `RemoveAfterUtc` `[Id(22)]` (`default` = no deadline, never `MinValue`). No migration.
+2. **Sliding.** A content write (add, update, append, restore) re-stamps `RemoveAfterUtc = now + hours`; a title edit or a move does not.
+   Setting a TTL on an existing widget arms it from now at once; 0 clears both fields. Rationale: "stale if nobody refreshed it".
+3. **Hours, 1 to 8760.** Removal is up to one sweep period (15 min) late and an expired-but-unswept widget is still shown (the UI shows
+   the deadline). No read-time hiding.
+4. **Who sets it.** Owner any widget (`PATCH` `expireAfterHours`, widget header menu); an agent over MCP via `expireAfterHours` on
+   `canvas_add_widget` and the new `canvas_set_widget_expiry` (`canvas_update_widget` is at the 11-parameter S107 limit); a chat via
+   `expireAfterHours` on `canvas_push` / `canvas_update` (own widgets only, the port's rule). **Accepted simplification:** an agent that
+   still owns a widget can clear a TTL the owner set; the owner can set it again.
+5. **Not on a `question`** (`Invalid`): it has its own deadline and an agent may be waiting on it.
+6. **One reminder, two triggers.** `CanvasIndexEntry.NextWidgetExpiryUtc` `[Id(4)]` is the canvas's earliest deadline. The reminder
+   exists while any canvas has a retention preset OR a deadline; the period is 15 min with a deadline, `SweepPeriod(window)` for a
+   preset alone, the smaller of both. The registered period is kept in `CanvasIndexState.SweepPeriodSeconds` `[Id(2)]` (Orleans cannot read
+   it back), so a reconcile touches the reminder table only when it is missing or the period changed.
+7. **Index row maintenance.** The service writes the row inside the canvas lock, only when the new deadline is EARLIER than the stored one
+   (or none stored); a slide later or a clear writes nothing. A too-early row costs a visit that recomputes it; a too-late row leaves a
+   widget lingering, so only the sweep's visit raises or clears it, and every visit writes the recomputed value back (self-heal).
+8. **Sweep.** A tick visits only canvases with a preset or a deadline that has passed. Under the same non-waiting canvas lock the idle
+   sweep uses, `ICanvasGrain.ExpireWidgetsAsync(now)` removes every due widget in ONE write, re-checking the deadline itself (a TTL slid or
+   cleared since the list wins), and does **not** touch `LastWriteUtc` (a system removal is nobody's write, else expiring tiles would keep a
+   canvas with a retention preset from ever going idle). The rev moves by the number removed so each `widget-removed` event owns a rev. A
+   canvas whose retention window also passed is deleted whole first.
+9. **Share link and SSE.** `widget-removed` is unchanged; neither field is in the share snapshot allowlist.
+10. **Metric** `canvas.widget.expired`; `canvas.retention.deleted` stays whole-canvas only.
+
+Because the reminder now also exists for widget deadlines, the sentence in the retention amendment that it exists only while a canvas has a
+retention preset is superseded by decision 6.

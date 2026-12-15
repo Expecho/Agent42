@@ -28,6 +28,7 @@ public static class CanvasMetrics
     public const string SharePollName = "canvas.share.polls";
     public const string ShareLiveConnectionsName = "canvas.share.live.connections";
     public const string RetentionDeletedName = "canvas.retention.deleted";
+    public const string WidgetExpiredName = "canvas.widget.expired";
     public const string HistoryRestoredName = "canvas.history.restored";
     public const string MapRendersName = "canvas.map.renders";
     public const string MapFailuresName = "canvas.map.failures";
@@ -52,6 +53,9 @@ public static class CanvasMetrics
     private static readonly Counter<long> RetentionDeleted =
         Meter.CreateCounter<long>(RetentionDeletedName, unit: "{canvas}", description: "Canvases the idle retention sweep removed, tagged by reason (idle, dangling).");
 
+    private static readonly Counter<long> WidgetExpiredCounter =
+        Meter.CreateCounter<long>(WidgetExpiredName, unit: "{widget}", description: "Widgets the expiry sweep removed because their opt-in lifetime ran out.");
+
     private static readonly Counter<long> HistoryRestoredCounter =
         Meter.CreateCounter<long>(HistoryRestoredName, unit: "{restore}", description: "Widget revisions the owner restored from history.");
 
@@ -66,6 +70,9 @@ public static class CanvasMetrics
 
     /// <summary>One map draw that failed, with a reason that never contains the key or a URL.</summary>
     public static void MapFailed(string reason) => MapFailures.Add(1, new KeyValuePair<string, object?>("reason", reason));
+
+    /// <summary>One widget removed by the expiry sweep.</summary>
+    public static void WidgetExpired() => WidgetExpiredCounter.Add(1);
 
     /// <summary>One revision restored (a new owner write of an old content).</summary>
     public static void HistoryRestored() => HistoryRestoredCounter.Add(1);

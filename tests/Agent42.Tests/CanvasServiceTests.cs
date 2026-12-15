@@ -776,6 +776,10 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         public Task<CanvasWriteResult> RemoveWidgetAsync(string widgetId) => Write(() => inner.RemoveWidgetAsync(widgetId));
 
         public Task<CanvasWriteResult> DeleteAllAsync() => Write(() => inner.DeleteAllAsync());
+
+        public Task<CanvasWriteResult> SetWidgetExpiryAsync(string widgetId, int hours) => Write(() => inner.SetWidgetExpiryAsync(widgetId, hours));
+
+        public Task<CanvasWriteResult> ExpireWidgetsAsync(DateTimeOffset now) => Write(() => inner.ExpireWidgetsAsync(now));
     }
 
     /// <summary>Records the canvas counters while alive (a MeterListener on the app's own meter).</summary>

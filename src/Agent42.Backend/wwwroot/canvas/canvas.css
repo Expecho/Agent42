@@ -79,6 +79,10 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .w-badge { flex: 0 1 auto; margin-left: auto;font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; }
 .w-badge[data-kind="owner"] { color: var(--accent); border-color: var(--amber-deep); }
 .w-badge:not([data-kind="owner"]) { --hue: 200; color: hsl(var(--hue) var(--agent-s) var(--agent-l)); border-color: hsl(var(--hue) var(--agent-s) var(--agent-l) / .5); }
+.w-exp { flex: none; max-width: 7.5em; font-size: 11px; padding: 1px 2px; border: 1px solid var(--line-2); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.w-exp:hover { color: var(--accent); border-color: var(--amber-deep); }
+.w-exp[hidden], .w-expiry[hidden] { display: none; }
+.w-expiry { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .w-hist { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 15px; line-height: 1; }
 .w-hist:hover { color: var(--accent); background: var(--amber-glow); }
 .w-del { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 16px; line-height: 1; }

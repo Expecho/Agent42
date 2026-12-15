@@ -207,6 +207,32 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         }
     }
 
+    // Widget expiry (ADR 0166 amendment): neither expiry field reaches a share link, and a widget the sweep removes is gone from the next poll.
+    [Fact]
+    public async Task Removal_Publishes_Event_And_Share_Has_No_Fields()
+    {
+        const string User = "cshare-expiry";
+        var canvas = await NewCanvasAsync(User);
+        var keep = await AddAsync(User, canvas, "text", "stays");
+        var added = await Fixture.Canvases.AddWidgetAsync(User, OwnerOf(User), canvas, "text", "temp", "goes", expireAfterHours: 1);
+        Assert.True(added.Ok, added.Message);
+        var token = await ShareAsync(User, canvas);
+
+        var before = await JsonOf(await Send(HttpMethod.Get, $"/api/share/canvas/{token}"));
+
+        Assert.Equal(2, before.GetProperty("widgets").GetArrayLength());
+        foreach (var widget in before.GetProperty("widgets").EnumerateArray())
+        {
+            Assert.DoesNotContain(widget.EnumerateObject(), p => p.Name.Contains("xpire", StringComparison.Ordinal) || p.Name.Contains("removeAfter", StringComparison.OrdinalIgnoreCase));
+        }
+
+        var swept = await Cluster.GrainFactory.GetGrain<ICanvasGrain>(CanvasKeys.GrainKey(User, canvas)).ExpireWidgetsAsync(DateTimeOffset.UtcNow.AddDays(2));
+        Assert.Equal([added.Data!.Widget!.Id], swept.RemovedWidgetIds);
+
+        var after = await JsonOf(await Send(HttpMethod.Get, $"/api/share/canvas/{token}"));
+        Assert.Equal([keep], after.GetProperty("widgets").EnumerateArray().Select(w => w.GetProperty("id").GetString()));
+    }
+
     [Fact]
     public async Task HtmlAndImages_AreOmittedByDefault_AndTheirRoutes404()
     {

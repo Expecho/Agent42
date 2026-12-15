@@ -101,6 +101,8 @@ public sealed class CanvasGrain(
 
         widget.Rev = Math.Max(widget.Rev, 1);
         widget.ContentWhenUtc = _time.GetUtcNow();
+        widget.ExpireAfterHours = Math.Clamp(widget.ExpireAfterHours, CanvasWidgetExpiryLimits.Off, CanvasWidgetExpiryLimits.MaxHours);
+        StampRemoveAfter(widget);
         S.Widgets.Add(widget);
         return CommitAsync(widget, null, widget.ContentBytes);
     }
@@ -182,6 +184,7 @@ public sealed class CanvasGrain(
         widget.ContentBytes = update.ContentBytes;
         widget.ContentWhenUtc = _time.GetUtcNow();
         widget.Rev++;
+        StampRemoveAfter(widget);
         return true;
     }
 
@@ -256,6 +259,71 @@ public sealed class CanvasGrain(
         return CommitAsync(widget);
     }
 
+    /// <summary>
+    /// Sets (hours 1 to <see cref="CanvasWidgetExpiryLimits.MaxHours"/>, armed at once from now) or clears (0) a widget's lifetime. A
+    /// question carries none (its own deadline is <see cref="CanvasWidgetRecord.ExpiresUtc"/>) and an out-of-range value is Invalid.
+    /// Counts as a write: the rev moves so the owner's badge refreshes.
+    /// </summary>
+    public Task<CanvasWriteResult> SetWidgetExpiryAsync(string widgetId, int hours)
+    {
+        var widget = Find(widgetId);
+        if (widget is null)
+        {
+            return Task.FromResult(Refuse(CanvasWriteStatus.NotFound));
+        }
+
+        if (!CanvasWidgetExpiryLimits.IsValid(hours) || widget.Kind == CanvasWidgetKinds.Name(CanvasWidgetKind.Question))
+        {
+            return Task.FromResult(Refuse(CanvasWriteStatus.Invalid));
+        }
+
+        widget.ExpireAfterHours = hours;
+        StampRemoveAfter(widget);
+        return CommitAsync(widget);
+    }
+
+    /// <summary>
+    /// Removes every widget whose deadline has passed, in ONE write. A system removal is nobody's write, so
+    /// <see cref="CanvasState.LastWriteUtc"/> stays (else an agent posting expiring tiles would keep a canvas with a retention preset from
+    /// ever going idle). The rev moves by the number removed, so each <c>widget-removed</c> event can carry its own. The deadline is
+    /// re-checked HERE: a TTL slid or cleared since the caller listed the canvas wins. Nothing due is an Ok with no write.
+    /// </summary>
+    public async Task<CanvasWriteResult> ExpireWidgetsAsync(DateTimeOffset now)
+    {
+        if (!Exists)
+        {
+            return Refuse(CanvasWriteStatus.NotFound);
+        }
+
+        var due = S.Widgets.Where(w => w.RemoveAfterUtc != default && w.RemoveAfterUtc <= now).ToList();
+        if (due.Count == 0)
+        {
+            return new CanvasWriteResult { Status = CanvasWriteStatus.Ok, CanvasRev = S.Rev, NextWidgetExpiryUtc = EarliestDeadline() };
+        }
+
+        var keys = due.SelectMany(w => w.Revisions.Select(r => r.ContentBlobKey).Prepend(w.ContentBlobKey)).Where(k => k.Length > 0).ToList();
+        var freed = due.Sum(w => w.StoredBytes());
+        S.Widgets.RemoveAll(due.Contains);
+        S.Rev += due.Count;
+        await state.WriteStateAsync();
+        return new CanvasWriteResult
+        {
+            Status = CanvasWriteStatus.Ok,
+            CanvasRev = S.Rev,
+            OrphanedBlobKeys = keys,
+            BytesDelta = -freed,
+            RemovedWidgetIds = [.. due.Select(w => w.Id)],
+            NextWidgetExpiryUtc = EarliestDeadline(),
+        };
+    }
+
+    // Sliding TTL: every content write and a TTL change re-stamps the deadline from now; 0 hours leaves none.
+    private void StampRemoveAfter(CanvasWidgetRecord widget)
+        => widget.RemoveAfterUtc = widget.ExpireAfterHours > 0 ? _time.GetUtcNow().AddHours(widget.ExpireAfterHours) : default;
+
+    private DateTimeOffset EarliestDeadline()
+        => S.Widgets.Where(w => w.RemoveAfterUtc != default).Select(w => w.RemoveAfterUtc).DefaultIfEmpty(default).Min();
+
     public Task<CanvasWriteResult> RemoveWidgetAsync(string widgetId)
     {
         var widget = Find(widgetId);
@@ -316,6 +384,7 @@ public sealed class CanvasGrain(
             Widget = widget,
             OrphanedBlobKeys = orphaned ?? [],
             BytesDelta = bytesDelta,
+            NextWidgetExpiryUtc = EarliestDeadline(),
         };
     }
 }
