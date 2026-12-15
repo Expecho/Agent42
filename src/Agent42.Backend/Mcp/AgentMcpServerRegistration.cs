@@ -45,6 +45,7 @@ public static class AgentMcpServerRegistration
         // tool types are registered and McpSurfaceScope narrows the listing per request path, failing closed.
         services.AddMcpServer()
             .WithHttpTransport(o => o.ConfigureSessionOptions = McpSurfaceScope.NarrowAsync)
+            .WithMessageFilters(f => f.AddIncomingFilter(McpClientLog.ClientInfoFilter))
             .WithTools<AgentMcpTools>()
             .WithTools<CanvasMcpTools>();
     }

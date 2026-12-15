@@ -90,6 +90,33 @@ public sealed class AgentMcpServerTests(AgentMcpFixture fixture) : SharedCluster
         Assert.Equal(AgentMcpKeyGate.RejectionBody, await response.Content.ReadAsStringAsync());
     }
 
+    // The client logging: initialize's clientInfo is the one place the SDK hands over the client's name and version on a
+    // stateless server, and the User-Agent rides on every request.
+    [Fact]
+    public async Task AgentMcp_Initialize_LogsTheClientInfoAndUserAgent()
+    {
+        var (_, key) = await CreateExposedAgentAsync("Client log agent");
+        using var request = new HttpRequestMessage(HttpMethod.Post, AgentMcpLimits.RoutePrefix)
+        {
+            Content = new StringContent(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\","
+                + "\"capabilities\":{},\"clientInfo\":{\"name\":\"probe-client\",\"version\":\"9.8.7\"}}}",
+                Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+        request.Headers.Add("X-Api-Key", key);
+        request.Headers.UserAgent.ParseAdd("probe-agent/1.0");
+
+        using var response = await Client.SendAsync(request);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+
+        var lines = Fixture.Logs.Lines.ToArray();
+        Assert.Contains(lines, l => l.Contains("clientInfo=probe-client version=9.8.7", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Contains("client=probe-agent/1.0", StringComparison.Ordinal) && l.Contains("accepted=True", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains(key, StringComparison.Ordinal));
+    }
+
     // A holder of a VALID key does reach the protocol — otherwise AC2 would pass against a surface that
     // simply never worked, and the whole feature could ship dead with the suite green (ADR 0035's scar).
     [Fact]

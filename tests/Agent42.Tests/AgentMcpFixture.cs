@@ -1,6 +1,7 @@
 using Agent42.Backend;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Agent42.Tests;
 
@@ -15,8 +16,15 @@ namespace Agent42.Tests;
 /// </summary>
 public sealed class AgentMcpFixture : SharedApiFixture
 {
+    /// <summary>Captures log lines so a test can assert what the MCP client logging wrote.</summary>
+    public CapturingLoggerProvider Logs { get; } = new();
+
     protected override void Configure(WebApplicationBuilder builder)
-        => builder.Services.AddAgentMcpServer();
+    {
+        builder.Logging.AddProvider(Logs);
+        builder.Logging.AddFilter("Agent42.McpClient", LogLevel.Information);
+        builder.Services.AddAgentMcpServer();
+    }
 
     protected override void ConfigureApp(WebApplication app)
     {
