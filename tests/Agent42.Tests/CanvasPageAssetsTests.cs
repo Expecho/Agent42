@@ -153,4 +153,52 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.DoesNotContain("staticmap", script, StringComparison.OrdinalIgnoreCase);
         Assert.Single(Regex.Matches(script, @"\.innerHTML\s*="));
     }
+
+    // The owner page shares the chat/fleet shell: tokens, buttons, sidebar and mobile flyout come from shared/shell.css, linked between
+    // themes.css and the page's own css (ADR 0166 amendment).
+    [Fact]
+    public async Task CanvasPage_LinksSharedShellBeforeItsOwnCss()
+    {
+        var page = await _client.GetStringAsync("/canvas/");
+
+        var themes = page.IndexOf("href=\"/shared/themes.css\"", StringComparison.Ordinal);
+        var shell = page.IndexOf("href=\"/shared/shell.css\"", StringComparison.Ordinal);
+        var own = page.IndexOf("href=\"canvas.css\"", StringComparison.Ordinal);
+        Assert.True(themes >= 0 && shell > themes && own > shell, "link order must be themes.css, shell.css, canvas.css");
+    }
+
+    // canvas.js binds these by id: each must exist exactly once. The canvas <select> is gone, replaced by the sidebar list.
+    [Fact]
+    public async Task CanvasPage_HasEveryIdTheScriptBindsTo()
+    {
+        var page = await _client.GetStringAsync("/canvas/");
+        var script = await _client.GetStringAsync("/canvas/canvas.js");
+
+        var bound = Regex.Matches(script, "\\$\\(\"#([A-Za-z][A-Za-z0-9]*)\"\\)").Select(m => m.Groups[1].Value).ToHashSet();
+        Assert.NotEmpty(bound);
+        foreach (var id in bound)
+            Assert.True(Regex.Matches(page, $"\\bid=\"{id}\"").Count == 1, $"#{id} must appear exactly once in /canvas/");
+
+        Assert.DoesNotContain("canvasSelect", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("canvasSelect", script, StringComparison.Ordinal);
+        foreach (var id in new[] { "sidebar", "canvasList", "canvasSearch", "canvasTitle", "moreMenu", "menuBtn", "navBackdrop", "newBtn", "renameBtn", "deleteBtn", "retentionSelect" })
+            Assert.Contains($"id=\"{id}\"", page, StringComparison.Ordinal);
+    }
+
+    // The sidebar rows and the page title show agent-influenced names: text only, never markup, and one Escape ranking.
+    [Fact]
+    public async Task CanvasJs_SetsListAndTitleAsText_AndRanksEscape()
+    {
+        var script = await _client.GetStringAsync("/canvas/canvas.js");
+
+        var list = script[script.IndexOf("function renderCanvasList()", StringComparison.Ordinal)..script.IndexOf("function renderPicker()", StringComparison.Ordinal)];
+        Assert.Contains("text: c.title", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("innerHTML", list, StringComparison.Ordinal);
+        Assert.Contains("$(\"#canvasTitle\").textContent", script, StringComparison.Ordinal);
+        var escape = script[script.IndexOf("e.key !== \"Escape\"", StringComparison.Ordinal)..];
+        var order = new[] { "closeMenu()", "closeNav()", "closeHistory()", "closeMaps()", "closeDrawer()", "closeShare()" }
+            .Select(call => escape.IndexOf(call, StringComparison.Ordinal)).ToArray();
+        Assert.All(order, i => Assert.True(i >= 0));
+        Assert.Equal(order.OrderBy(i => i), order);
+    }
 }

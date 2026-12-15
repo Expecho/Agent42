@@ -346,6 +346,26 @@ public sealed class PwaAssetsTests
         }
     }
 
+    /// <summary>shared/shell.css is plain CSS for the owner pages (fleet, canvas): served, and kept out of the service worker's SHELL
+    /// (both pages are skipped by the worker, so no CACHE bump is needed for it).</summary>
+    [Fact]
+    public async Task ShellCss_IsServed_AndNotInTheServiceWorkerShell()
+    {
+        var css = await _client.GetAsync("/shared/shell.css");
+        Assert.Equal(System.Net.HttpStatusCode.OK, css.StatusCode);
+        Assert.Equal("text/css", css.Content.Headers.ContentType?.MediaType);
+
+        var sw = await _client.GetStringAsync("/sw.js");
+        var shell = Regex.Match(sw, @"const SHELL = \[(.*?)\];", RegexOptions.Singleline).Groups[1].Value;
+        Assert.DoesNotContain("shell.css", shell, StringComparison.Ordinal);
+
+        foreach (var page in new[] { "/fleet/index.html", "/canvas/index.html" })
+        {
+            var html = await _client.GetStringAsync(page);
+            Assert.True(html.IndexOf("/shared/themes.css", StringComparison.Ordinal) < html.IndexOf("/shared/shell.css", StringComparison.Ordinal), page);
+        }
+    }
+
     // The public recipient pages have no profile: they stay amber + OS mode and never read the user's cache.
     // They still load themes.css (viewer.css no longer carries amber), and the amber light fallback in themes.css
     // keeps them readable when only data-theme is set.

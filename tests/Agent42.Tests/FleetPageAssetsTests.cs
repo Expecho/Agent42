@@ -204,6 +204,24 @@ public sealed class FleetPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.Contains(".thread-kids {", css, StringComparison.Ordinal);
     }
 
+    /// <summary>The sidebar, buttons and mobile flyout are shared/shell.css (also the canvas owner page); fleet links it between
+    /// themes.css and its own css and keeps only the fleet-specific rules.</summary>
+    [Fact]
+    public async Task FleetPage_UsesTheSharedShell()
+    {
+        var page = await _client.GetStringAsync("/fleet/");
+        var css = await _client.GetStringAsync("/fleet/fleet.css");
+
+        var themes = page.IndexOf("href=\"/shared/themes.css\"", StringComparison.Ordinal);
+        var shell = page.IndexOf("href=\"/shared/shell.css\"", StringComparison.Ordinal);
+        var own = page.IndexOf("href=\"fleet.css\"", StringComparison.Ordinal);
+        Assert.True(themes >= 0 && shell > themes && own > shell, "link order must be themes.css, shell.css, fleet.css");
+        Assert.DoesNotContain("#sidebar {", css, StringComparison.Ordinal);
+        Assert.DoesNotContain("body.nav-open", css, StringComparison.Ordinal);
+        Assert.Contains(".task-item {", css, StringComparison.Ordinal);
+        Assert.Contains("main.with-panel", css, StringComparison.Ordinal);
+    }
+
     /// <summary>ADR 0116: /fleet is not in the service worker's SHELL, so a change to it needs no CACHE bump.</summary>
     [Fact]
     public async Task ServiceWorker_LeavesFleetOutOfTheShell()
