@@ -177,21 +177,70 @@
 
   // ---------- canvases: list, create, rename, delete ----------
 
+  // The sidebar list (titles set as text only). The search box filters by title; the open canvas is the selected row.
+  function renderCanvasList() {
+    const q = $("#canvasSearch").value.trim().toLowerCase();
+    const rows = S.canvases.filter(c => !q || (c.title || "").toLowerCase().includes(q));
+    const list = $("#canvasList");
+    if (!rows.length) {
+      const text = S.canvases.length ? "No canvas matches." : "No canvases yet.";
+      list.replaceChildren(h("div", { class: "sb-empty muted", text }));
+      return;
+    }
+    list.replaceChildren(...rows.map(c => h("button", {
+      type: "button", class: "task-item canvas-item" + (c.id === S.current ? " sel" : ""), role: "listitem",
+      "aria-current": c.id === S.current ? "true" : undefined,
+      onclick: () => { closeNav(); if (c.id !== S.current) openCanvas(c.id); },
+    }, h("span", { class: "task-title", text: c.title }))));
+  }
+
   function renderPicker() {
-    const sel = $("#canvasSelect");
-    sel.replaceChildren(...S.canvases.map(c => h("option", { value: c.id, text: c.title })));
-    if (S.current) sel.value = S.current;
+    renderCanvasList();
     const none = !S.current;
+    const title = S.canvases.find(c => c.id === S.current)?.title;
+    $("#canvasTitle").textContent = title || (S.canvases.length ? "Pick a canvas" : "No canvas");
+    $("#canvasTitle").disabled = none;
+    $("#mobileTitle").textContent = title || "Canvas";
     $("#renameBtn").disabled = none;
     $("#shareBtn").disabled = none;
     renderRetention();
     $("#deleteBtn").disabled = none;
-    sel.disabled = S.canvases.length === 0;
     $("#empty").hidden = !none;
     $("#emptyText").textContent = S.canvases.length === 0
-      ? "No canvases yet. Create one, then point an agent at it from the Agents drawer."
-      : "Pick a canvas above.";
-    document.title = (S.canvases.find(c => c.id === S.current)?.title || "Canvas") + " — Agent 42";
+      ? "No canvases yet. Create one, then point an agent at it from the Canvas agents panel."
+      : "Pick a canvas in the list.";
+    document.title = (title || "Canvas") + " — Agent 42";
+  }
+
+  // ---------- chrome: mobile sidebar flyout and the ... menu ----------
+
+  function closeNav() {
+    document.body.classList.remove("nav-open");
+    $("#navBackdrop").hidden = true;
+    $("#menuBtn").setAttribute("aria-expanded", "false");
+  }
+
+  function toggleNav() {
+    const open = !document.body.classList.contains("nav-open");
+    document.body.classList.toggle("nav-open", open);
+    $("#navBackdrop").hidden = !open;
+    $("#menuBtn").setAttribute("aria-expanded", String(open));
+  }
+
+  function closeMenu() { $("#moreMenu").open = false; }
+
+  function initChrome() {
+    $("#menuBtn").onclick = toggleNav;
+    $("#navBackdrop").onclick = closeNav;
+    $("#canvasSearch").oninput = renderCanvasList;
+    $("#canvasTitle").onclick = renameCanvas;
+    // A <details> neither closes on an outside click nor on Escape by itself.
+    document.addEventListener("click", e => {
+      const menu = $("#moreMenu");
+      if (menu.open && !menu.contains(e.target)) closeMenu();
+    });
+    // Picking an action closes the menu; the retention select stays open for the change event.
+    $("#moreMenu").addEventListener("click", e => { if (e.target.closest(".menu-item")) closeMenu(); });
   }
 
   async function loadCanvases() {
@@ -1474,22 +1523,24 @@
     }
     initViewport();
     applyView();
-    $("#canvasSelect").onchange = e => openCanvas(e.target.value);
+    initChrome();
     $("#newBtn").onclick = createCanvas;
     $("#emptyNew").onclick = createCanvas;
     $("#renameBtn").onclick = renameCanvas;
     $("#retentionSelect").onchange = setRetention;
     $("#deleteBtn").onclick = deleteCanvas;
-    $("#agentsBtn").onclick = () => ($("#drawer").hidden ? openDrawer() : closeDrawer());
+    $("#agentsBtn").onclick = () => { closeNav(); $("#drawer").hidden ? openDrawer() : closeDrawer(); };
     $("#drawerClose").onclick = closeDrawer;
-    $("#mapsBtn").onclick = () => ($("#mapsPanel").hidden ? openMaps() : closeMaps());
+    $("#mapsBtn").onclick = () => { closeNav(); $("#mapsPanel").hidden ? openMaps() : closeMaps(); };
     $("#mapsClose").onclick = closeMaps;
     $("#shareBtn").onclick = () => ($("#sharePanel").hidden ? openShare() : closeShare());
     $("#shareClose").onclick = closeShare;
     $("#historyClose").onclick = closeHistory;
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape" || $("#dlg").open) return;
-      if (!$("#historyPanel").hidden) closeHistory();
+      if ($("#moreMenu").open) closeMenu();
+      else if (document.body.classList.contains("nav-open")) closeNav();
+      else if (!$("#historyPanel").hidden) closeHistory();
       else if (!$("#mapsPanel").hidden) closeMaps();
       else if (!$("#drawer").hidden) closeDrawer();
       else if (!$("#sharePanel").hidden) closeShare();

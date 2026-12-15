@@ -146,6 +146,9 @@ test("retention is off by default; a preset shows the warning and persists", asy
   await page.locator("#dlgInput").fill("retention board");
   await page.locator("#dlgOk").click();
 
+  // Retention and Delete live in the page header's "..." menu (the chat/fleet shell); a <details> stays open until an outside click.
+  const menu = page.locator("details.more-menu summary");
+  await menu.click();
   const select = page.locator("#retentionSelect");
   await expect(select).toBeEnabled();
   await expect(select).toHaveValue("0");
@@ -156,12 +159,14 @@ test("retention is off by default; a preset shows the warning and persists", asy
   await expect(page.locator("#retentionNote")).toContainText("all of its widgets");
 
   await page.reload();
+  await menu.click();
   await expect(page.locator("#retentionSelect")).toHaveValue("90");
 
   await page.locator("#retentionSelect").selectOption("0");
   await expect(page.locator("#retentionNote")).toBeHidden();
 
   // Clean up through the page's own confirmation dialog.
+  await expect(page.locator("#deleteBtn")).toBeVisible();
   await page.locator("#deleteBtn").click();
   await page.locator("#dlgOk").click();
 });

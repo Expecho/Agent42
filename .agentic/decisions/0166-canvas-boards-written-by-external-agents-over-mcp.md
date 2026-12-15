@@ -234,7 +234,7 @@ below is a default, unmeasured; revisit with the `canvas.cap.refused` and `canva
   `RateLimited`. It reuses `CanvasWriteLimiter` with an hour window.
 - **Metrics.** `canvas.cap.refused` gains `cap=user-bytes`; new counter `canvas.writes.user_budget_rejected`.
 - **Owner page.** `GET /api/canvas-usage` returns `{totalBytes, maxBytes, canvases, maxCanvases}`; `/canvas/` shows it as a small
-  meter in the top bar (`textContent` only).
+  meter (`textContent` only; now in the page header's `...` menu, see the shell amendment below).
 - **Rule 12.** The per-user budget window is process-local and joins the list beside the per-author write limiter. The byte counter is
   **not** on that list: it is durable on purpose (a billing-style limit must not reset on a restart).
 - **Plan 3 go/no-go (S1).** A go (built without data), B go, C go (owner decision), D go but off by default behind a flag until M2 is
@@ -563,3 +563,21 @@ are defaults. Decisions:
 
 Because the reminder now also exists for widget deadlines, the sentence in the retention amendment that it exists only while a canvas has a
 retention preset is superseded by decision 6.
+
+## Amendment: the owner page adopts the chat/fleet shell (plan canvas-chat-fleet-look)
+
+The owner page `/canvas/` used one wrapping top bar with about 14 controls and a `<select>` of canvases. It now has the frame chat and
+`/fleet/` share: a 264px sidebar (brand, `+ New canvas`, a searchable list of canvases, an icon footer with Back to chat, Canvas agents and
+Maps key), a page header (serif title, click to rename; zoom; Share; a `...` menu holding Rename, Delete, the Auto-delete select with its
+warning, and the usage meter) and, under 760px, a hamburger bar with the sidebar as a flyout.
+
+1. **One source of shell rules.** `wwwroot/shared/shell.css` holds the tokens (`--panel`, `--text`, `--serif`, `--radius`, …), resets, the
+   `.btn` family, `.conn`, `.banner`, the sidebar, the `...` menu and the mobile flyout. `fleet.css` and `canvas.css` keep their own
+   rules (the four list-row rules are duplicated in `canvas.css`). Link order is `themes.css`, `shell.css`, the page's css. Rules moved verbatim, including the misnamed `.fleet__mark`.
+2. **Public-path and cache consequences: none.** `shell.css` is pure CSS with no data, so `/shared/` (the excluded public path) is a safe
+   home, and it stays out of the service worker's `SHELL` (`/canvas` and `/fleet` are skipped by the worker). No `CACHE` bump.
+3. **Only chrome changed.** Every id `canvas.js` binds survives except `canvasSelect`; the sidebar titles and the page title are set with
+   `textContent`. The Escape ranking is: `...` menu, mobile nav, history, maps, agents drawer, share. A `<details>` closes on outside click
+   and Escape through page code, not by itself.
+4. **Out of scope and unchanged:** the public share viewer (`shared/canvas.html`, `canvas-viewer.*`), the widget renderers, every API.
+   Widgets only got a softer look (12px radius, soft border, pill kind badge).
