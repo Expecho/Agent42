@@ -15,7 +15,7 @@ The sidebar footer held four icon buttons: fleet, Settings, Usage and Sign out. 
 chat but no way in from the chat app, and the account actions (Settings, Sign out) sat among page links.
 
 ## Decision
-1. **An avatar button at the right end of the chat topbar** (`#userMenuBtn`, `js/usermenu.js`) opens a menu with **Settings**
+1. **An avatar button at the right end of the chat topbar** (`#userMenuBtn`, `src/Agent42.Backend/wwwroot/js/usermenu.js`) opens a menu with **Settings**
    (the existing `#openProfileBtn`, still wired by `profile.js`) and **Sign out** (the plain Easy Auth link of ADR 0090,
    moved from the footer, not reimplemented). The topbar is always visible, also while the sidebar is collapsed or the drawer
    is closed, which the sidebar header is not.

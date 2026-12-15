@@ -2006,7 +2006,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   **401**), `/api/share/*` (ADR 0035, the read-only view; fails closed **404** because it is a
   browser-visitable link, and userId+conversation come from the share directory; ADR 0120's fleet task view,
   `/api/share/fleet/*`, rides the same wildcard and resolves userId+task from its own directory), `/shared` +
-  `/shared/*` (ADR 0035, the static viewer page and its assets, self-contained so they carry no data; since ADR 0166's agent-guide amendment also ONE dynamic route, `/shared/canvas-agent-guide.md`, an embedded document with no input, so any further dynamic route here must self-enforce too; ADR 0120's
+  `/shared/*` (ADR 0035, the static viewer page and its assets, self-contained so they carry no data; since ADR 0166's agent-guide amendment also ONE dynamic route, `GET /shared/canvas-agent-guide.md`, an embedded document with no input, so any further dynamic route here must self-enforce too; ADR 0120's
   `fleet.html` is one more page under it), and
   `/api/canvas-mcp` + `/api/canvas-mcp/*` (ADR 0166, the same shape as the next entry, on a canvas key from its own directory grain), `/api/agent-mcp` + `/api/agent-mcp/*` (ADR 0070, the server-side MCP surface; fails closed **401** on the
   per-agent key, enforced by **middleware over the prefix** because one endpoint serves `initialize`,
