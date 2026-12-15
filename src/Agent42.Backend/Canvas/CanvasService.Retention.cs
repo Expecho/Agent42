@@ -178,7 +178,6 @@ public sealed partial class CanvasService
 
         if (result.RemovedWidgetIds.Count > 0)
         {
-            await ApplyBytesAsync(userId, result.BytesDelta);
             for (var i = 0; i < result.RemovedWidgetIds.Count; i++)
             {
                 // The grain moved the rev by the count, so each event owns one rev, in order.
@@ -187,6 +186,8 @@ public sealed partial class CanvasService
                 CanvasMetrics.WidgetExpired();
             }
 
+            // Events first: the grain write is already durable, so viewers must hear of it even if the counter write below throws.
+            await ApplyBytesAsync(userId, result.BytesDelta);
             await DeleteOrphansAsync(result.OrphanedBlobKeys);
         }
 

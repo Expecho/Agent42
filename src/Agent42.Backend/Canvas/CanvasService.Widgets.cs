@@ -62,7 +62,7 @@ public sealed partial class CanvasService
                 return refusal;
             }
 
-            if (IsQuestion(widget!))
+            if (IsQuestion(widget!) && expireAfterHours > 0)
             {
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, QuestionExpiryRefusal);
             }

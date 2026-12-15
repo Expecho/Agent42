@@ -272,7 +272,7 @@ public sealed class CanvasGrain(
             return Task.FromResult(Refuse(CanvasWriteStatus.NotFound));
         }
 
-        if (!CanvasWidgetExpiryLimits.IsValid(hours) || widget.Kind == CanvasWidgetKinds.Name(CanvasWidgetKind.Question))
+        if (!CanvasWidgetExpiryLimits.IsValid(hours) || (hours > 0 && widget.Kind == CanvasWidgetKinds.Name(CanvasWidgetKind.Question)))
         {
             return Task.FromResult(Refuse(CanvasWriteStatus.Invalid));
         }
