@@ -17,7 +17,8 @@ namespace Agent42.Backend;
 /// span with no user is silently unattributed (ADR 0010/0031) and non-owner span redaction depends on it (ADR 0121).</para>
 /// </summary>
 public sealed class ChatTurnPump(
-    ChatTurnWriter writer, TurnFeed feed, ILogger<ChatTurnPump> logger, UserTelemetryContext? telemetry, string? application)
+    ChatTurnWriter writer, TurnFeed feed, ILogger<ChatTurnPump> logger, UserTelemetryContext? telemetry, string? application,
+    IOfficeTurnObserver? office = null)
 {
     /// <summary>
     /// Drains <paramref name="source"/> to its end, then closes the feed and the writer and waits for the writer's last write. Returns how
@@ -29,6 +30,7 @@ public sealed class ChatTurnPump(
         PublishIdentity();
         var writerTask = writer.RunAsync();
         var (status, stopped) = await DrainAsync(source, hostStopping);
+        Observe(o => o.OnEnd(status, stopped));
 
         // The feed ends first so the originating request stops waiting; the writer then flushes and writes the terminal status.
         feed.Complete(status);
@@ -50,6 +52,7 @@ public sealed class ChatTurnPump(
                 var line = JsonSerializer.Serialize(stamped, ChatStreamJson.Options);
                 feed.Append(new LoggedEvent(seq, stamped), line.Length + 1);
                 writer.Enqueue(line);
+                Observe(o => o.OnEvent(evt));
             }
 
             return (ChatTurnStatus.Completed, stopped);
@@ -62,6 +65,24 @@ public sealed class ChatTurnPump(
         {
             logger.LogWarning(ex, "A chat turn's grain stream threw after {Events} events; the turn ends failed", seq);
             return (ChatTurnStatus.Failed, stopped);
+        }
+    }
+
+    // The virtual office's observer (ADR 0173): it sees the event type and tool name, and a failure in it never fails the turn.
+    private void Observe(Action<IOfficeTurnObserver> call)
+    {
+        if (office is null)
+        {
+            return;
+        }
+
+        try
+        {
+            call(office);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The office observer failed on a chat turn");
         }
     }
 

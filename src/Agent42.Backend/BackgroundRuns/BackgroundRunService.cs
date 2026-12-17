@@ -16,9 +16,9 @@ namespace Agent42.Backend;
 /// for it), or the reminder backstop. Whichever gets there first moves the run's own record from running to terminal; the one call
 /// that does so delivers the result, so the origin is told exactly once.</para>
 /// </summary>
-public sealed class BackgroundRunService(
+public sealed partial class BackgroundRunService(
     ChatTurnRunner runner, IGrainFactory grains, IUserModelCatalogProvider catalogs, IPushNotificationSender push,
-    BackgroundRunOptions options, TimeProvider time, ILogger<BackgroundRunService> logger) : IBackgroundRunLauncher
+    BackgroundRunOptions options, TimeProvider time, ILogger<BackgroundRunService> logger, IOfficeActivity? office = null) : IBackgroundRunLauncher
 {
     public const string PushTitle = "Agent 42";
     public const string DonePushText = "Background run finished";
@@ -163,10 +163,11 @@ public sealed class BackgroundRunService(
         });
 
         handle.StartWatchdog(options.MaxDuration, time, () => StopOnDeadlineAsync(handle, child));
+        ReportOffice(handle.UserId, handle.RunId, OfficeStates.Away, OfficeStations.Door, "Background run");
         await runner.StartAsync(
             handle.UserId, handle.RunId, ephemeral: false,
             child.ChatAsync(task, model, ephemeral: false, interactive: false, backgroundRunMaxToolIterations: options.MaxToolIterations),
-            end => OnCompletedAsync(handle, end));
+            end => OnCompletedAsync(handle, end), OfficeTurnTag.Background(handle.RunId));
     }
 
     private async Task StopOnDeadlineAsync(RunHandle handle, IAgentGrain child)
@@ -232,6 +233,7 @@ public sealed class BackgroundRunService(
             return;
         }
 
+        ReportOfficeFinish(userId, runId, status);
         var lastText = await LastAssistantTextAsync(child, runId);
         await TryAsync(() => UpsertIndexAsync(userId, IndexRow(run)), runId, "update its index row");
         await DeliverAsync(userId, run, lastText);

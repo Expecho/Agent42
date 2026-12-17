@@ -165,6 +165,7 @@ builder.Services.AddAgentFleet(builder.Configuration);
 // Canvas widget content (plan-canvas S3): the canvas Blob container, or the file adapter AddFileStores registered first.
 builder.Services.AddCanvasBlobs();
 builder.Services.AddCanvasService();
+builder.Services.AddOffice();
 builder.Services.AddCanvasMaps(builder.Configuration);
 
 // The resumable chat turn (ADR 0153): a turn is pumped in the Backend and its replay log kept in the chat-turns Blob

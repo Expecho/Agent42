@@ -1,6 +1,7 @@
 using System.Text;
 using Agent42.Agents;
 using Agent42.Backend;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Agent42.Tests;
@@ -270,5 +271,105 @@ public sealed class ChatTurnTailTests
         Assert.Equal([2L, 3L, 4L, 6L], merged.Select(e => e.Seq));
         Assert.Equal("ab", merged[0].Event.Text);
         Assert.Equal("r1r2", merged[3].Event.Text);
+    }
+
+    // ---- the virtual office's observer (ADR 0173) ----
+
+    private sealed class ThrowingObserver : IOfficeTurnObserver
+    {
+        public void OnEvent(AgentStreamEvent evt) => throw new InvalidOperationException("the office broke");
+
+        public void OnEnd(ChatTurnStatus status, bool stopped) => throw new InvalidOperationException("the office broke");
+    }
+
+    [Fact]
+    public async Task Office_ThrowingObserver_DoesNotFailTheTurn()
+    {
+        var stores = new ChatTurnStores(_blobs, _options, TimeProvider.System);
+        var registry = new ChatTurnRegistry(_options, TimeProvider.System);
+        var meta = await stores.Durable.StartAsync(User, Conversation, Turn, "r");
+        var feed = registry.Add(User, Conversation, Turn);
+        var writer = new ChatTurnWriter(stores.Durable, User, Conversation, meta, _options, TimeProvider.System, NullLogger.Instance);
+        var pump = new ChatTurnPump(writer, feed, NullLogger<ChatTurnPump>.Instance, null, null, new ThrowingObserver());
+
+        var end = await pump.RunAsync(Text("a", "b"), CancellationToken.None);
+
+        Assert.Equal(ChatTurnStatus.Completed, end.Status);
+    }
+
+    [Fact]
+    public async Task Office_EphemeralTurn_ReportsNothing()
+    {
+        var office = new RecordingOffice();
+        var runner = OfficeRunner(office);
+        var done = new TaskCompletionSource();
+
+        // Even a background tag, which needs no lookup, is ignored on an incognito or eval turn.
+        await runner.StartAsync("u", "c", ephemeral: true, Text("a"), _ => { done.SetResult(); return Task.CompletedTask; }, OfficeTurnTag.Background("run1"));
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Empty(office.Signals);
+    }
+
+    [Fact]
+    public async Task Office_BackgroundTag_ReportsOnTheRunsAvatar_AndStaysAway()
+    {
+        var office = new RecordingOffice();
+        var runner = OfficeRunner(office);
+        var done = new TaskCompletionSource();
+
+        await runner.StartAsync("u", "run1", ephemeral: false, Tool("web_search"), _ => { done.SetResult(); return Task.CompletedTask; }, OfficeTurnTag.Background("run1"));
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var signals = office.Signals;
+        Assert.NotEmpty(signals);
+        Assert.All(signals, s =>
+        {
+            Assert.Equal(OfficeIds.Background("run1"), s.AvatarId);
+            Assert.Equal(OfficeStates.Away, s.State);
+        });
+        Assert.Contains(signals, s => s.Label == "web search");
+    }
+
+    [Fact]
+    public async Task Office_PlainChat_HasNoAvatar()
+    {
+        var office = new RecordingOffice();
+        var runner = OfficeRunner(office, grains: null);
+        var done = new TaskCompletionSource();
+
+        await runner.StartAsync("u", "c", ephemeral: false, Text("a"), _ => { done.SetResult(); return Task.CompletedTask; });
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Empty(office.Signals);
+    }
+
+    private ChatTurnRunner OfficeRunner(IOfficeActivity office, IGrainFactory? grains = null)
+    {
+        var stores = new ChatTurnStores(_blobs, _options, TimeProvider.System);
+        var registry = new ChatTurnRegistry(_options, TimeProvider.System);
+        return new ChatTurnRunner(
+            stores, registry, new ChatTurnTail(registry, stores, _options, TimeProvider.System), _options, new EnvironmentReplicaIdentity(),
+            TimeProvider.System, new HostLifetimeStub(), NullLoggerFactory.Instance, office, grains);
+    }
+
+    private static async IAsyncEnumerable<AgentStreamEvent> Tool(string name)
+    {
+        yield return new AgentStreamEvent(AgentStreamEventType.ToolCallStart, ToolName: name, ToolInput: "TOOL-INPUT-CANARY");
+        await Task.Yield();
+        yield return new AgentStreamEvent(AgentStreamEventType.Done);
+    }
+
+    private sealed class HostLifetimeStub : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
     }
 }

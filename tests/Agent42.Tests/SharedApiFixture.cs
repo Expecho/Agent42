@@ -119,6 +119,8 @@ public class SharedApiFixture : SharedClusterFixture
         // parameter, and the two protectors, which TryAdd leaves as the ephemeral ones above. /api/speech and
         // /api/config-health resolve their own dependencies through IServiceProvider precisely to avoid adding to this.
         services.AddAgent42Api();
+        // The virtual office's presence hub (ADR 0173): host-registered, like the real hosts do after AddCanvasService.
+        services.AddOffice();
         services.AddSingleton<IModelCatalog>(new StaticModelCatalog("fake-model", []));
         // /api/models is user-scoped (ADR 0018); the single static catalog stands in for every user.
         services.AddSingleton<IUserModelCatalogProvider>(sp =>

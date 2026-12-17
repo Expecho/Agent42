@@ -5464,3 +5464,21 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** both MCP tools take 11 parameters (the `IHttpContextAccessor` counts), the Sonar S107 build-error limit, so neither can take `tags` or any further argument. Widget expiry (`canvas_set_widget_expiry`) and tags (`canvas_set_widget_tags`) are separate tools, and a new tool must be added to the per-path name set in `McpSurfaceScope` or it is not exposed on `/api/canvas-mcp`. Do not fold placement into an object to make room: that changes a published tool contract. The chat tools have room and do take `tags`.
 - **Evidence:** `src/Agent42.Backend/Canvas/CanvasMcpTools.cs`, `src/Agent42.Backend/Mcp/McpSurfaceScope.cs`, `tests/Agent42.Tests/CanvasMcpServerTests.cs`, `tests/Agent42.Tests/CanvasAgentGuideTests.cs`
 - **Verified:** 2026-12-17
+
+### The virtual office: producers report through an optional `IOfficeActivity` and never throw into a run; a signal never carries content (ADR 0173)
+
+- **Claim:** every producer (`FleetEventLog`, `ChatTurnPump`, `BackgroundRunService`, `CanvasService`) takes `IOfficeActivity? office = null` (or an observer built from it) and wraps the call in try/catch that logs, so a missing or broken office changes nothing and a host that never calls `AddOffice()` keeps working. A new `OfficeSignal` field or label must come from names, ids, types and fixed words only: the mappers read the event type and tool NAME, never `Text`, `ToolInput`, `ToolResult`, fleet `agent.text`, a prompt's question, an error message, a run's `Title` or widget content, and the canary tests (`OfficeSignalMapperTests`, `FleetTaskServiceTests.OfficeObserver_*`, `BackgroundRunServiceTests.Office_*`) must keep passing with the new field.
+- **Evidence:** `src/Agent42.Backend/Office/OfficeFleetMapper.cs`, `src/Agent42.Backend/Office/OfficeChatMapper.cs`, `src/Agent42.Backend/Fleet/FleetEventLog.cs`, `tests/Agent42.Tests/OfficeSignalMapperTests.cs`
+- **Verified:** 2026-12-17
+
+### A background run is its own office avatar, and its chat turn must be tagged or it double-reports (ADR 0173)
+
+- **Claim:** `BackgroundRunService` runs its prompt through `ChatTurnRunner.StartAsync`, which would otherwise attribute the turn's tool calls to the conversation's stored agent. The run passes `OfficeTurnTag.Background(runId)`, so the chat mapper only relabels `bg:{runId}` and keeps it `away`, and `BackgroundRunService` alone sets the start (`away`) and finish (`idle`/`alert`). A new caller of `StartAsync` for a non-chat turn must pass a tag (or be an `ephemeral` turn, which reports nothing).
+- **Evidence:** `src/Agent42.Backend/Conversations/ChatTurnRunner.Office.cs`, `src/Agent42.Backend/BackgroundRuns/BackgroundRunService.Office.cs`, `tests/Agent42.Tests/BackgroundRunServiceTests.cs` (`Office_RunTurn_DoesNotMoveTheStoredAgentAvatar`)
+- **Verified:** 2026-12-17
+
+### `wwwroot/office/` is invisible to `GetAppScriptAsync` and every module-graph guard (ADR 0173)
+
+- **Claim:** the office page is classic scripts under `wwwroot/office/`, outside the service worker SHELL, so `ServiceWorkerShell_ListsExactlyTheModuleDirectory`, the orphan check and `GetAppScriptAsync` cannot see it. `OfficePageAssetsTests` reads the files from the web root directly and pins what matters (no colour literals in `office.css` and `office-scene.js`, the reduced-motion rule, same-origin links, no `innerHTML`). The roster also drops a stored or canvas avatar the registry no longer has, so a demo or test that reports one must seed the registry (`OfficeDemoSource` does).
+- **Evidence:** `tests/Agent42.Tests/OfficePageAssetsTests.cs`, `src/Agent42.Backend/Office/OfficeRoster.cs`, `tools/Agent42.DevHost/OfficeDemoSource.cs`
+- **Verified:** 2026-12-17

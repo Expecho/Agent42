@@ -197,6 +197,12 @@ builder.Services.AddSingleton<ICopilotAgentFactory, ChatClientCopilotAgentFactor
 builder.Services.AddAgentFleetInMemory(builder.Configuration);
 builder.Services.AddSingleton<ICanvasBlobs, InMemoryCanvasBlobs>();
 builder.Services.AddCanvasService();
+builder.Services.AddOffice();
+// A scripted presence loop for the page and its e2e spec (ADR 0173). Off unless Office__DemoFeed=true: it seeds three demo agents.
+if (builder.Configuration.GetValue<bool>("Office:DemoFeed"))
+{
+    builder.Services.AddHostedService<OfficeDemoSource>();
+}
 
 // Map widgets offline (ADR 0167): the production renderer and client registration, but the outgoing call is answered by a stub with a
 // one-pixel PNG, so no request ever reaches Google and the e2e spec needs no real key.

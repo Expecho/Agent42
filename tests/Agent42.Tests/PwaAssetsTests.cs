@@ -173,6 +173,23 @@ public sealed class PwaAssetsTests
     }
 
     /// <summary>
+    /// ADR 0173. The virtual office is standalone and outside SHELL, like <c>/fleet/</c> and <c>/canvas/</c>: an offline <c>/office/</c>
+    /// navigation must not paint <c>/index.html</c> in its place. Source-text heuristic: proves position.
+    /// </summary>
+    [Fact]
+    public async Task ServiceWorker_OfficeNavigationNotServedFromShell()
+    {
+        var source = await _client.GetStringAsync("/sw.js");
+
+        var officeGuard = source.IndexOf("startsWith(\"/office\")", StringComparison.Ordinal);
+        Assert.True(officeGuard >= 0, "Service worker is missing the /office bypass guard");
+
+        var firstRespond = source.IndexOf("event.respondWith(", StringComparison.Ordinal);
+        Assert.True(officeGuard < firstRespond, "The /office bypass must precede any respondWith");
+        Assert.DoesNotContain("\"/office", source[..source.IndexOf("self.addEventListener", StringComparison.Ordinal)]);
+    }
+
+    /// <summary>
     /// The public legal pages are standalone and outside SHELL, like <c>/fleet/</c>: an offline <c>/legal/</c>
     /// navigation must not paint <c>/index.html</c> in their place. Source-text heuristic: proves position.
     /// </summary>
@@ -246,6 +263,8 @@ public sealed class PwaAssetsTests
         var footer = html[html.IndexOf("class=\"sidebar__footer\"", StringComparison.Ordinal)..html.IndexOf("</aside>", StringComparison.Ordinal)];
         Assert.Contains("id=\"canvasLink\"", footer, StringComparison.Ordinal);
         Assert.Contains("href=\"/canvas/\"", footer, StringComparison.Ordinal);
+        Assert.Contains("id=\"officeLink\"", footer, StringComparison.Ordinal);
+        Assert.Contains("href=\"/office/\"", footer, StringComparison.Ordinal);
         Assert.DoesNotContain("openProfileBtn", footer, StringComparison.Ordinal);
         Assert.DoesNotContain("signOutLink", footer, StringComparison.Ordinal);
 
@@ -290,7 +309,7 @@ public sealed class PwaAssetsTests
         // SKEWED module graph, and a renamed export then throws "does not provide an export named X" —
         // a blank app, not a degraded one. Every MR touching wwwroot/js/ must bump this.
         var sw = await _client.GetStringAsync("/sw.js");
-        Assert.Contains("agent42-shell-v114", sw);
+        Assert.Contains("agent42-shell-v115", sw);
     }
 
     // Operator consoles (ADR 0054/0062/0121): the links to /logs and the Orleans dashboard sit INSIDE the

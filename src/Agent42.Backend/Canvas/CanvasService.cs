@@ -29,7 +29,8 @@ public sealed partial class CanvasService(
     long? userByteCap = null,
     TimeProvider? clock = null,
     CanvasAppendBudget? appendBudget = null,
-    CanvasQuestionWaiters? waiters = null)
+    CanvasQuestionWaiters? waiters = null,
+    IOfficeActivity? office = null)
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
 
@@ -371,7 +372,9 @@ public sealed partial class CanvasService(
             return Refusal(result);
         }
 
-        hub.Publish(streamKey, toEvent(result));
+        var published = toEvent(result);
+        hub.Publish(streamKey, published);
+        ReportOffice(streamKey, published);
         await DeleteOrphansAsync(result.OrphanedBlobKeys);
         return CanvasResult<CanvasChange>.Success(new CanvasChange(result.CanvasRev, result.Widget, result.BytesDelta, result.NextWidgetExpiryUtc));
     }
