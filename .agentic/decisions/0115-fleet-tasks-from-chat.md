@@ -67,7 +67,7 @@ elsewhere.
    retrying after a "Pick one of your models…" error.* Matching on error strings breaks silently.
 7. **Scope: every non-ephemeral conversation.** That includes email-in, agent-run, reminders and chat-app groups (user
    decision). Excluded: incognito (refused inside the tool, as `schedule_prompt` does) and MCP `ask_agent`
-   (`AgentMcpRunner.ExcludedFromAskAgent`).
+   (`AgentToolNarrowing.ExcludedFromAskAgent`).
 8. **A deleted origin conversation drops the result.** `ReceiveFleetResultAsync` logs and returns when the grain has
    no saved record (`!_state.RecordExists`, which `PurgeAsync`'s `ClearStateAsync` leaves; the `SetSharedStateAsync`
    precedent). Nothing is resurrected or run. A record that exists without a bound model still runs the turn, which

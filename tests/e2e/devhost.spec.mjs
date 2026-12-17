@@ -306,3 +306,28 @@ test("the sidebar's Canvas button opens /canvas/ and the Canvas page links back 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("#userMenuBtn")).toBeVisible();
 });
+
+// ADR 0172: agent evals. Create an agent, add a case that asserts a tool call the canned LLM makes, run it, see the pass rate.
+test("agent evals: a saved case runs against the canned model and shows a pass rate", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#addAgentBtn").click();
+  await page.locator("#agentName").fill(`Evaled ${Date.now()}`);
+  await page.locator("#agentSystemPrompt").fill("You are a test agent.");
+  await page.locator("#agentSaveBtn").click();
+
+  // A new agent stays open in edit mode (its API key is revealed once), so the Evals tab is now usable.
+  await page.locator("#tabAgentEvals").click();
+  await expect(page.locator("#agentEvalsSection")).toBeVisible();
+  await page.locator("#agentEvalsAddBtn").click();
+  const editor = page.locator("#agentEvalsEditor");
+  await editor.getByPlaceholder("case name").fill("reads the date");
+  await editor.getByPlaceholder("the prompt to send").fill("check today's date please");
+  await editor.getByRole("button", { name: "Add check" }).click();
+  await editor.locator(".agent-evals__assertion select").selectOption("toolCalled");
+  await editor.getByPlaceholder("tool name").fill("get_date");
+  await editor.getByRole("button", { name: "Save case" }).click();
+  await expect(page.locator("#agentEvalsList")).toContainText("reads the date");
+
+  await page.locator("#agentEvalsRunBtn").click();
+  await expect(page.locator("#agentEvalsResults")).toContainText("1/1 passed", { timeout: 60_000 });
+});

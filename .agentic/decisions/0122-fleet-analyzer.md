@@ -54,7 +54,7 @@ the analyzer: no new team, grain, page or endpoint. They reach the fleet through
    a model.
 5. **Not offered to Copilot chats, fleet agents, or `ask_agent`.** What it reads is attacker-influenceable, and a Copilot
    chat runs a shell without asking (ADR 0107). `IsExcludedFromCopilot` drops all eight tools, and
-   `AgentMcpRunner.ExcludedFromAskAgent` strips the key (ADR 0070, 0115). The key is appended last, so it is ON for a
+   `AgentToolNarrowing.ExcludedFromAskAgent` strips the key (ADR 0070, 0115). The key is appended last, so it is ON for a
    `null` selection and OFF for anyone who ever pressed Save (rule 11, ADR 0021). Not migrated.
 6. **The port is extended, not a second one.** The grain holds `IFleetLauncher` as a direct constructor dependency and
    seven test silos register it. A second port would touch every one of them. *Rejected: `IFleetAnalyzer`.* Cost: a port

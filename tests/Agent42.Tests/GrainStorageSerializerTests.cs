@@ -1322,6 +1322,36 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.True(agent.McpExposed);
     }
 
+    // ADR 0172: eval cases ride the registry document on the Cosmos JSON path (not only the binary one), and a document
+    // written before the field existed reads an empty dictionary.
+    [Fact]
+    public void EvalCases_RoundTrip_CosmosJson()
+    {
+        var restored = Serializer().Deserialize<AgentRegistryState>(Serializer().Serialize(new AgentRegistryState
+        {
+            EvalCases = new()
+            {
+                ["agent-1"] =
+                [
+                    new EvalCase(
+                        "c-1", "Searches", "Find orleans news",
+                        [new EvalAssertion("toolCalled", "web_search"), new EvalAssertion("maxToolCalls", Number: 3)],
+                        ["mcp:abc"], Repeats: 2),
+                ],
+            },
+        }));
+
+        var c = Assert.Single(Assert.Single(restored.EvalCases).Value);
+        Assert.Equal(("c-1", "Searches", "Find orleans news", 2), (c.Id, c.Name, c.Prompt, c.Repeats));
+        Assert.Equal(["mcp:abc"], c.AllowTools);
+        Assert.Equal(new EvalAssertion("toolCalled", "web_search"), c.Assertions![0]);
+        Assert.Equal(3, c.Assertions[1].Number);
+    }
+
+    [Fact]
+    public void EvalCases_OldRegistryDocument_ReadsEmpty()
+        => Assert.Empty(Serializer().Deserialize<AgentRegistryState>(new BinaryData(PreResearchAgentRegistryJson)).EvalCases ?? []);
+
     // ADR 0096: the token survives the Cosmos JSON path beside every other trailing field.
     [Fact]
     public void AgentDefinition_EmailToken_RoundTripsThroughCosmosJson()

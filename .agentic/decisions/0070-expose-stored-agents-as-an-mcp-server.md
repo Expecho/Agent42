@@ -13,6 +13,8 @@ amended_by: [0075, 0076, 0109, 0112]
 > `WithoutOwnerScopedTools` (it was `WithoutMemoryOrPush`, the name the notes below use), now also removes `past_chats`.
 > Those tools return the owner's other conversations verbatim, which is the recall risk this ADR stripped memory for,
 > in a stronger form.
+>
+> The filter now lives in `AgentToolNarrowing` (ADR 0172), shared with per-agent evals; its behaviour is unchanged.
 
 > **Amended by [ADR 0109](0109-chrome-extension-bridge-and-mcp-image-results.md) (2026-10-20).** With the Chrome
 > extension connected, a turn run through this surface can make the owner's Chrome run JavaScript **without any

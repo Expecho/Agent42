@@ -54,3 +54,13 @@ Copilot agents are always per-chat, take no documents or images, and refuse inco
 To run on your GitHub Copilot plan, use **Sign in with GitHub** (Preferences → model providers). The editor then offers your plan's `github-copilot:<model>` models for the Copilot type. If you disconnect GitHub, the agent refuses ("GitHub isn't connected") instead of switching models, and a rejected token gets a "Sign in with GitHub again" reply.
 
 See also [Tool selection](tool-selection.md).
+
+## Evals
+
+Open an agent, go to its **Evals** tab and add test cases. A case is one prompt, run once to five times, with checks on which tools the agent called (called, not called, in this order, with this argument, at most N) and on the answer (contains, doesn't contain, matches a pattern, is JSON, at most N output tokens). **Run all** (or **Run** on one case) shows a pass rate per case and, for a failing case, the tool calls and answer of the first failing run.
+
+- Each run happens in a throwaway chat that is never saved or listed. Results are not stored either.
+- A run is a real agent turn on your own provider, so it costs model calls (a Research agent costs several per run). Web search and page reading are not switched off. One request runs at most 30 runs, and one eval run goes at a time.
+- An eval runs without Long-term memory, Past chats, push notifications, canvas and fleet tools, and **without MCP tools**. A case can list `mcp:{server}`, `mcp:{server}:{tool}` or `skill:{name}` keys under extra tools, but only ones the agent already has, and an MCP tool then runs for real (it can send mail or change tickets).
+- A provider error or timeout shows as **errored**, not failed. A check on a tool the eval removed shows as **refused**.
+- Not supported for Copilot agents or agents on an image model. Up to 20 cases per agent and 256 KB of cases in total across your agents.

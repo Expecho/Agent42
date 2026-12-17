@@ -165,6 +165,9 @@ public sealed class SerializationCompatibilityTests
         Assert.Equal(expected.Continuous, actual.Continuous);
         Assert.Equal(expected.EnabledTools, actual.EnabledTools);
         Assert.Equal(expected.ApiKeyHash, actual.ApiKeyHash);
+
+        // ADR 0172: EvalCases is a trailing [Id(2)] on the state, so this committed blob (written before it existed) reads empty.
+        Assert.Empty(Restore<AgentRegistryState>(AgentRegistryStateBlob).EvalCases);
     }
 
     // AC2: the global key-hash directory (ADR 0022) — a resolution bug here is a security failure.

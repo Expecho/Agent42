@@ -16,7 +16,7 @@ public sealed class ResearchAssetsTests(StaticAssetsServerFixture fixture)
         var sw = await fixture.Client.GetStringAsync("/sw.js");
 
         Assert.Contains("\"/js/research.js\"", sw);
-        Assert.Contains("agent42-shell-v113", sw);
+        Assert.Contains("agent42-shell-v114", sw);
     }
 
     private static string CodeOnly(string source) =>

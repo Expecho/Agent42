@@ -39,7 +39,7 @@ now cut by reusing the grain, `ChatAsync` and the chat's NDJSON event shape; onl
   it stops a running turn before purging so the turn cannot write the history back. Deleting a task purges its analyzer
   conversation, since nothing could reach it afterwards.
 - **The chat key is removed**: `fleet_analyzer` leaves `ToolCatalog` (key, descriptor, the eight name rows), the
-  `BuildAgent` tool list and `AgentMcpRunner.ExcludedFromAskAgent`. A stored selection that still holds the key is
+  `BuildAgent` tool list and `AgentToolNarrowing.ExcludedFromAskAgent`. A stored selection that still holds the key is
   dropped by `Sanitize`. `IsExcludedFromCopilot` keeps the eight names on purpose: with no catalog row they would read
   as always-on to the selection, and a Copilot chat runs a shell unasked (ADR 0107).
 - **Frontend**: a docked element in `/fleet/` (its own node, so a detail re-render never tears down a streaming answer),

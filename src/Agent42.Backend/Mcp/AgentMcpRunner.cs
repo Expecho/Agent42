@@ -59,11 +59,11 @@ public static class AgentMcpRunner
             .TouchAsync(id, prompt, caller.Agent.Id, caller.Agent.Name);
 
         // Snapshot the persona (ADR 0003), with memory, push notifications and past chats removed from the
-        // tool selection (see WithoutOwnerScopedTools). Idempotent and immutable-once-bound, so on a continued
+        // tool selection (see AgentToolNarrowing.WithoutOwnerScopedTools). Idempotent and immutable-once-bound, so on a continued
         // conversation this is a no-op and the binding checked above is the one that runs.
         await agentGrain.BindAgentAsync(new AgentBinding(
             caller.Agent.Id, caller.Agent.Name, caller.Agent.SystemPrompt, caller.Agent.Model,
-            WithoutOwnerScopedTools(caller.Agent.EnabledTools), caller.Agent.Kind));
+            AgentToolNarrowing.WithoutOwnerScopedTools(caller.Agent.EnabledTools), caller.Agent.Kind));
 
         return await DrainWithinBudgetAsync(
             agentGrain, prompt, id, timeout ?? AgentMcpLimits.RunTimeout, logger);
@@ -193,54 +193,6 @@ public static class AgentMcpRunner
                 conversationId, "The agent failed to produce a reply. Try again.", IsError: true);
         }
     }
-
-    /// <summary>
-    /// The agent's tool selection with <see cref="ToolCatalog.Memory"/> (ADR 0056/0057),
-    /// <see cref="ToolCatalog.PushNotification"/> (ADR 0075), <see cref="ToolCatalog.PastChats"/> (ADR 0112) and
-    /// <see cref="ToolCatalog.Fleet"/> (ADR 0115), <see cref="ToolCatalog.Background"/> (ADR 0165) and <see cref="ToolCatalog.Canvas"/> (ADR 0166) removed.
-    ///
-    /// <para><b>Exclusion happens at BIND time, deliberately, and not per run.</b> A per-run value lives in the
-    /// run's <c>TurnContext</c> (ADR 0106) and is gone when the run ends. A binding is materialised into grain
-    /// state once and read as a value on every rebuild, so it holds for every run of the conversation and cannot
-    /// leak into anyone else's turn.</para>
-    ///
-    /// <para><b>Filtered, never rebuilt.</b> A null selection is the <c>null == all</c> sentinel, so it
-    /// expands to <see cref="ToolCatalog.AllSelectableToolKeys"/> — which carries the <c>skills</c> and
-    /// <c>mcp</c> wildcards. Substituting a hand-written list would silently drop both.</para>
-    ///
-    /// <para><b>Why these four and nothing else.</b> A memory bank is the user's, spans every conversation,
-    /// and has no delete path (ADR 0056). Retaining turns an external caller drove would let a key holder
-    /// write permanently into the owner's memory, and recall would hand that caller content from the
-    /// owner's unrelated conversations. The past-chat tools (ADR 0112) are that second risk in a stronger
-    /// form: they return the owner's other conversations VERBATIM, not extracted facts, so a key holder could
-    /// ask the agent to search and quote the owner's whole history.</para>
-    ///
-    /// <para>Push notifications (ADR 0075) are excluded for a different reason, and one specific to THIS
-    /// surface: this ADR chose deliberately that an <c>ask_agent</c> turn lands in the owner's sidebar
-    /// <b>silently</b>, because the caller already has the reply in hand. A model-invoked notification
-    /// would reverse that by default — the key is in <see cref="ToolCatalog.AllSelectableToolKeys"/>, so a
-    /// <c>null == all</c> agent would have it — and would let a key holder put <b>model-authored text they
-    /// can influence</b> on the owner's lock screen. Note the asymmetry is intentional:
-    /// <c>/api/agent-run</c> keeps the tool, because that surface already notifies by design (the ADR 0028
-    /// away-reply push) and notifying is a plausible reason to drive an agent from a cron job.</para>
-    ///
-    /// <para>The fleet tools (ADR 0115) are excluded because a chat-started fleet task approves every question of its
-    /// Copilot agents by itself, shell commands included. A key holder must not be able to drive the owner's agent
-    /// into an auto-approved shell in the owner's container.</para>
-    ///
-    /// <para>Background runs (ADR 0165) are excluded for the same reason: a run is the owner's tools running unattended for up to
-    /// half an hour, and a key holder must not be able to start one.</para>
-    ///
-    /// <para><b>It only ever NARROWS.</b> The keys are dropped from whatever the owner selected; nothing
-    /// is added, and an owner who never enabled them sees no change.</para>
-    /// </summary>
-    private static IReadOnlyList<string> WithoutOwnerScopedTools(IReadOnlyList<string>? enabledTools)
-        => (enabledTools ?? ToolCatalog.AllSelectableToolKeys)
-            .Where(key => !ExcludedFromAskAgent.Contains(key))
-            .ToList();
-
-    private static readonly HashSet<string> ExcludedFromAskAgent =
-        new([ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas], StringComparer.Ordinal);
 }
 
 /// <summary>
