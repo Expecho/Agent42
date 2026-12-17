@@ -401,10 +401,15 @@ public sealed partial class CanvasService(
                 CanvasMetrics.CapReached(CanvasMetrics.Caps.Questions);
                 return CanvasResult<CanvasChange>.Fail(
                     CanvasOutcome.LimitReached, $"The canvas holds the maximum of {CanvasLimits.MaxOpenQuestionsPerCanvas} open questions. Wait for answers or remove one first.");
+            case CanvasWriteStatus.TagsLocked:
+                return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Forbidden, TagsLockedMessage);
             default:
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.NotFound, CanvasMessages.WidgetNotFound);
         }
     }
+
+    /// <summary>The refusal for an agent or chat tag write while the owner's tags stand (ADR 0166 amendment, tags).</summary>
+    public const string TagsLockedMessage = "The owner set this widget's tags; only they can change them.";
 
     private static string GridRefusal
         => $"The position or size is outside the grid ({CanvasLimits.GridColumns} columns wide, height 1 to {CanvasLimits.MaxWidgetHeight}).";

@@ -33,6 +33,18 @@ public static class CanvasToolDescriptions
     /// <inheritdoc cref="ListName"/>
     public const string SetWidgetExpiryName = "canvas_set_widget_expiry";
 
+    /// <inheritdoc cref="ListName"/>
+    public const string SetWidgetTagsName = "canvas_set_widget_tags";
+
+    /// <summary>
+    /// The argument text of <c>tags</c>, shared by the chat tools and the MCP tag tool (ADR 0166 amendment, tags). Labels the owner can
+    /// filter and group the board by; the first one is the primary tag a widget is grouped under.
+    /// </summary>
+    public const string TagsArg =
+        "Optional labels for filtering and grouping the board: at most 8, each at most 32 characters of letters, digits and - _ . : / " +
+        "(lower-cased; spaces become -). Reuse tags already on the board; the first is the primary one the widget is grouped under. " +
+        "If the owner has set a widget's tags yours are not applied.";
+
     /// <summary>
     /// The argument text of <c>expireAfterHours</c>, shared by the chat and MCP tools (widget expiry, ADR 0166 amendment). Opt-in: without it a
     /// widget stays until someone removes it.
@@ -50,7 +62,8 @@ public static class CanvasToolDescriptions
     /// <summary>Reads one canvas with its widgets.</summary>
     public const string CanvasGet =
         "Read one canvas: its title and every widget (widgetId, kind, title, author, position x/y/w/h on a 12-column grid, " +
-        "revision and content). Read before updating a widget so you change the current content, not a guess.";
+        "revision, tags, created and updated times, and content). Read before updating a widget so you change the current content, not a guess. " +
+        "Pass tags to read only the widgets that carry any of those tags (match any).";
 
     /// <summary>Creates a canvas.</summary>
     public const string CanvasCreate =
@@ -123,13 +136,13 @@ public static class CanvasToolDescriptions
         "image: {\"url\":\"https://example.com/photo.png\"} (an https URL; http and data: are refused). To upload an image instead, leave content out and pass the file as the " +
         "imageBase64 argument, e.g. imageBase64: \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==\" " +
         "(PNG, JPEG, GIF or WebP only, checked by its bytes; at most 1 MB; SVG is refused; counts toward the canvas's 4 MB total). " +
-        "html: \"<h1>Hi</h1><script>/* ... */</script>\" (a full page; it runs in a sandbox with scripts allowed but NO network access and no access to the page around it, so it must be self-contained).";
+        "html: \"<h1>Hi</h1><script>/* ... */</script>\" (a full page; it runs in a sandbox with scripts allowed but NO network access and no access to the page around it, so it must be self-contained). To tag the widget for filtering and grouping, call canvas_set_widget_tags afterwards (this tool has no tags argument).";
 
     /// <summary>Updates a widget.</summary>
     public const string CanvasUpdateWidget =
         "Replace the content (and optionally the title, position or size) of an existing widget. Send the COMPLETE new content, not a diff. " +
         "The content shape per kind is the same as canvas_add_widget and is validated the same way; over-limit content is refused and the old content stays. For an image widget, send a replacement file as imageBase64 instead of content. " +
-        "The widget keeps its original author; the key you call with is not recorded as a new author. Omit x, y, w, h to keep the current placement.";
+        "The widget keeps its original author; the key you call with is not recorded as a new author. Omit x, y, w, h to keep the current placement. To change tags use canvas_set_widget_tags.";
 
     /// <summary>Appends lines to a log widget.</summary>
     public const string CanvasAppendWidget =
@@ -145,6 +158,13 @@ public static class CanvasToolDescriptions
         "(the countdown starts now and restarts on every content write; a title change or a move does not restart it); 0 clears it so the widget stays until removed. " +
         "Removal is permanent and can be up to 15 minutes late. Not for a question widget (it has its own deadline). " +
         "Without this setting a widget is never removed automatically.";
+
+    /// <summary>Replaces the tags of a widget.</summary>
+    public const string CanvasSetWidgetTags =
+        "Set the tags of a widget this key created: the COMPLETE list replaces the old one, and an empty list clears them. " +
+        TagsArg + " Tag a widget in a second call after canvas_add_widget; the add and update tools have no tags argument. " +
+        "A refusal says why: more than 8 tags, a tag over 32 characters or with other characters, or the owner already set this widget's tags " +
+        "(the owner's edit wins until they clear every tag).";
 
     /// <summary>Reads the owner's answer to a question widget, optionally waiting.</summary>
     public const string CanvasGetAnswer =

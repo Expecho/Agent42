@@ -169,6 +169,32 @@ public sealed class CanvasToolTests
         Assert.Contains("never, the widget stays until removed", CanvasToolDescriptions.ExpireAfterHoursArg, StringComparison.Ordinal);
     }
 
+    // Tags (ADR 0166 amendment): push and update pass tags through, a tags-only update is allowed, append cannot be combined, a combined
+    // update whose tags the owner locked still lands and carries the note, and a write counts once against the per-turn cap.
+    [Fact]
+    public async Task Chat_Tags_ArePassedThrough_NotedWhenLocked_AndCountOnce()
+    {
+        var writer = new FakeCanvasWriter();
+        var chat = Tools(writer);
+        var turn = Chat();
+
+        await CallAsync(chat, turn, "canvas_push", new { canvasId = "canvas-1", kind = "text", title = "Run", content = "x", tags = new[] { "ops", "ci" } });
+        var only = await CallAsync(chat, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", tags = new[] { "docs" } });
+        var cleared = await CallAsync(chat, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", tags = Array.Empty<string>() });
+        var withAppend = await CallAsync(chat, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", append = "a", tags = new[] { "x" } });
+        writer.TagsNote = "Tags not changed: the owner set them.";
+        var locked = await CallAsync(chat, turn, "canvas_update", new { canvasId = "canvas-1", widgetId = "widget-1", content = "fresh", tags = new[] { "agent" } });
+
+        Assert.Equal(["ops", "ci"], Assert.Single(writer.Pushes).Tags);
+        Assert.StartsWith("Updated widget widget-1", only, StringComparison.Ordinal);
+        Assert.Equal([["docs"], [], null], writer.Updates.Select(u => u.Tags?.ToArray()));
+        Assert.StartsWith("Updated widget widget-1", cleared, StringComparison.Ordinal);
+        Assert.Contains("on its own", withAppend, StringComparison.Ordinal);
+        Assert.Contains("fresh", writer.Updates.Last().Content);
+        Assert.EndsWith("Tags not changed: the owner set them.", locked, StringComparison.Ordinal);
+        Assert.Equal(4, turn.CanvasWrites);
+    }
+
     // AC1: two chats and a stored-agent-style author. B (and the agent) cannot update A's widget, and A cannot update the agent's.
     [Fact]
     public async Task Update_ChangesOnlyTheSameChatsWidgets()

@@ -424,6 +424,38 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(30L, legacy.StoredBytes());
     }
 
+    // ADR 0166 amendment (tags and times): the tags, the owner-set flag and the created time survive the Cosmos JSON path, and a
+    // document stored before them reads as untagged, not owner-set, created unknown (`default`, never MinValue).
+    [Fact]
+    public void CanvasWidgetRecord_Tags_RoundTrip()
+    {
+        var when = new DateTimeOffset(2026, 12, 17, 9, 30, 0, TimeSpan.Zero);
+        var state = new CanvasState
+        {
+            Title = "Board",
+            Created = when,
+            Widgets = [new CanvasWidgetRecord { Id = "w1", Kind = "markdown", Rev = 1, CreatedUtc = when, Tags = ["ops", "build:ci"], TagsOwnerSet = true }],
+        };
+
+        var bytes = Serializer().Serialize(state);
+        var restored = Serializer().Deserialize<CanvasState>(bytes).Widgets.Single();
+
+        Assert.Equal(["ops", "build:ci"], restored.Tags);
+        Assert.True(restored.TagsOwnerSet);
+        Assert.Equal(when, restored.CreatedUtc);
+
+        var document = System.Text.Json.Nodes.JsonNode.Parse(bytes.ToString())!;
+        var widgets = document["Widgets"]!;
+        var widget = (widgets["$values"] ?? widgets).AsArray()[0]!.AsObject();
+        Assert.True(widget.Remove("Tags"));
+        Assert.True(widget.Remove("TagsOwnerSet"));
+        Assert.True(widget.Remove("CreatedUtc"));
+        var legacy = Serializer().Deserialize<CanvasState>(new BinaryData(document.ToJsonString())).Widgets.Single();
+        Assert.Empty(legacy.Tags);
+        Assert.False(legacy.TagsOwnerSet);
+        Assert.Equal(default, legacy.CreatedUtc);
+    }
+
     // ADR 0166 amendment (widget expiry): the TTL, its deadline, the index row's earliest deadline and the registered sweep period survive
     // the Cosmos JSON path, and a document stored before them reads as "never expires" with `default`, never MinValue.
     [Fact]

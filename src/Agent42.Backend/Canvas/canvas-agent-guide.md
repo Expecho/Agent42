@@ -24,6 +24,7 @@ This guide is the same text for every Agent42 host. Replace `<host>` with the ho
 | `canvas_append_widget` | Add lines to the end of a `log` widget (oldest lines drop past the cap) |
 | `canvas_get_answer` | Read the person's answer to your `question` widget; `waitSeconds` 0-30 holds the call open |
 | `canvas_set_widget_expiry` | Set or clear the automatic removal of a widget you wrote (`expireAfterHours`, 0 clears) |
+| `canvas_set_widget_tags` | Set or clear the tags of a widget you wrote (the whole list, `[]` clears) |
 | `canvas_remove_widget` | Remove a widget you wrote |
 
 Each tool's description lists the exact content format per kind: read it before writing.
@@ -47,6 +48,14 @@ A widget stays until somebody removes it. For a short-lived one (a "build runnin
 write (a title change or a move does not), so a tile you update hourly with a 24-hour expiry stays. Removal is permanent and can be up to
 15 minutes late. It is not for `question` widgets. The person can also set or change it on the page, and an expiry they set on your widget
 can be cleared by you.
+
+## Tag your widgets (optional)
+
+Tags let the person filter the board and group it by tag. Add them in a second call, `canvas_set_widget_tags`, after `canvas_add_widget`
+(the add and update tools have no room for them): at most 8 per widget, 32 characters each, lower case, letters, digits and `- _ . : /`.
+Reuse tags already on the board (read them with `canvas_get`, which also takes a `tags` filter and reports each widget's tags and times) so
+the same thing is not tagged two ways. The first tag is the primary one the widget is grouped under. If the person edits a widget's tags,
+yours are refused until they clear them: their edit wins.
 
 ## Etiquette and limits
 

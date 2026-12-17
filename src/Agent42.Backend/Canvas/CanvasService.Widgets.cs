@@ -10,11 +10,17 @@ public sealed partial class CanvasService
     /// </summary>
     public async Task<CanvasResult<CanvasChange>> AddWidgetAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string? content,
-        CanvasPlacement? placement = null, string? imageBase64 = null, int expireAfterHours = 0)
+        CanvasPlacement? placement = null, string? imageBase64 = null, int expireAfterHours = 0, IEnumerable<string>? tags = null)
     {
         if (await GateAsync<CanvasChange>(userId, author, canvasId) is { } refused)
         {
             return refused;
+        }
+
+        var cleanTags = CanvasTags.Normalize(tags, out var tagRefusal);
+        if (cleanTags is null)
+        {
+            return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, tagRefusal!);
         }
 
         content = NormalizeContent(kind, content);
@@ -31,7 +37,44 @@ public sealed partial class CanvasService
 
         return await WithCanvasLockAsync(
             userId, canvasId,
-            () => AddCoreAsync(userId, author, canvasId, widgetKind, title!.Trim(), image?.Bytes ?? Utf8(content!), image is not null, placement, expireAfterHours));
+            () => AddCoreAsync(userId, author, canvasId, widgetKind, title!.Trim(), image?.Bytes ?? Utf8(content!), image is not null, placement, expireAfterHours, cleanTags));
+    }
+
+    /// <summary>
+    /// Replaces a widget's tags (ADR 0166 amendment, tags); <c>[]</c> clears. Own operation for the same reason as widget expiry: the
+    /// MCP add and update tools are at the 11-parameter ceiling. An agent may change only its own widgets (D9), Owner and Chat any (the
+    /// chat writer adapter adds its own ownership check). Owner wins: after an Owner write that leaves tags, an Agent or Chat write is
+    /// <see cref="CanvasOutcome.Forbidden"/> until the owner clears them. Counts as a write (it moves the idle clock) and publishes
+    /// <c>widget-updated</c>. An Owner write is never rate limited, as for every Owner write.
+    /// </summary>
+    public async Task<CanvasResult<CanvasChange>> SetWidgetTagsAsync(
+        string userId, CanvasAuthor author, string canvasId, string widgetId, IEnumerable<string>? tags)
+    {
+        if (await GateAsync<CanvasChange>(userId, author, canvasId) is { } refused)
+        {
+            return refused;
+        }
+
+        var clean = CanvasTags.Normalize(tags, out var tagRefusal);
+        if (clean is null)
+        {
+            return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, tagRefusal!);
+        }
+
+        return await WithCanvasLockAsync(userId, canvasId, async () =>
+        {
+            var (_, widget, refusal) = await FindWidgetAsync(userId, author, canvasId, widgetId);
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+
+            return await CommitAsync(
+                () => grains.Canvas(userId, canvasId).SetWidgetTagsAsync(widget!.Id, clean, author.Kind == CanvasAuthorKind.Owner),
+                null,
+                StreamKey(userId, canvasId),
+                r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget));
+        });
     }
 
     /// <summary>
@@ -268,7 +311,7 @@ public sealed partial class CanvasService
 
     private async Task<CanvasResult<CanvasChange>> AddCoreAsync(
         string userId, CanvasAuthor author, string canvasId, CanvasWidgetKind kind, string title, byte[] bytes, bool image, CanvasPlacement? placement,
-        int expireAfterHours)
+        int expireAfterHours, List<string> tags)
     {
         var canvas = grains.Canvas(userId, canvasId);
         var snapshot = await canvas.GetAsync();
@@ -301,6 +344,7 @@ public sealed partial class CanvasService
         widget.Z = placement?.Z ?? (snapshot.Widgets.Count == 0 ? 0 : snapshot.Widgets.Max(w => w.Z) + 1);
         StampExpiry(widget, kind, bytes);
         widget.ExpireAfterHours = expireAfterHours;
+        widget.Tags = tags;
         if (!await TryPutAsync(widget.ContentBlobKey, bytes))
         {
             return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Unavailable, CanvasMessages.StorageFailed);

@@ -11,9 +11,11 @@ namespace Agent42.Tests;
 /// </summary>
 public sealed class FakeCanvasWriter : ICanvasWriter
 {
-    public sealed record Push(string UserId, CanvasAuthor Author, string CanvasId, string Kind, string? Title, string Content, int ExpireAfterHours = 0);
+    public sealed record Push(
+        string UserId, CanvasAuthor Author, string CanvasId, string Kind, string? Title, string Content, int ExpireAfterHours = 0, IReadOnlyList<string>? Tags = null);
 
-    public sealed record Update(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string? Title, string? Content, int? ExpireAfterHours = null);
+    public sealed record Update(
+        string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string? Title, string? Content, int? ExpireAfterHours = null, IReadOnlyList<string>? Tags = null);
 
     public sealed record Append(string UserId, CanvasAuthor Author, string CanvasId, string WidgetId, string Text);
 
@@ -34,6 +36,9 @@ public sealed class FakeCanvasWriter : ICanvasWriter
     /// <summary>When set, every call is refused with this text.</summary>
     public string? NextError { get; set; }
 
+    /// <summary>When set, an update that carries tags succeeds without them and reports this note (the owner set the tags).</summary>
+    public string? TagsNote { get; set; }
+
     /// <summary>When set, every call throws it (a tool must turn that into text).</summary>
     public Exception? Throws { get; set; }
 
@@ -44,6 +49,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
         _appends.Clear();
         _widgets.Clear();
         NextError = null;
+        TagsNote = null;
         Throws = null;
     }
 
@@ -61,7 +67,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
 
     public Task<CanvasPushOutcome> PushAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
-        int expireAfterHours = 0, CancellationToken cancellationToken = default)
+        int expireAfterHours = 0, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default)
     {
         if (Throws is { } ex)
         {
@@ -73,7 +79,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
             return Task.FromResult(CanvasPushOutcome.Fail(error));
         }
 
-        _pushes.Enqueue(new Push(userId, author, canvasId, kind, title, content, expireAfterHours));
+        _pushes.Enqueue(new Push(userId, author, canvasId, kind, title, content, expireAfterHours, tags));
         var id = "widget-" + _pushes.Count;
         _widgets[id] = (author.Id, 1);
         return Task.FromResult(CanvasPushOutcome.Success(id, 1, _pushes.Count));
@@ -81,7 +87,7 @@ public sealed class FakeCanvasWriter : ICanvasWriter
 
     public Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
-        int? expireAfterHours = null, CancellationToken cancellationToken = default)
+        int? expireAfterHours = null, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default)
     {
         if (NextError is { } error)
         {
@@ -98,9 +104,11 @@ public sealed class FakeCanvasWriter : ICanvasWriter
             return Task.FromResult(CanvasPushOutcome.Fail("That widget was written by someone else."));
         }
 
-        _updates.Enqueue(new Update(userId, author, canvasId, widgetId, title, content, expireAfterHours));
+        var refusedTags = tags is not null && TagsNote is not null;
+        _updates.Enqueue(new Update(userId, author, canvasId, widgetId, title, content, expireAfterHours, refusedTags ? null : tags));
         _widgets[widgetId] = (widget.AuthorId, widget.Rev + 1);
-        return Task.FromResult(CanvasPushOutcome.Success(widgetId, widget.Rev + 1, _pushes.Count + _updates.Count));
+        var outcome = CanvasPushOutcome.Success(widgetId, widget.Rev + 1, _pushes.Count + _updates.Count);
+        return Task.FromResult(refusedTags ? outcome with { Note = TagsNote } : outcome);
     }
 
     public Task<CanvasPushOutcome> AppendAsync(

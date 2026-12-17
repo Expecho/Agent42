@@ -7,7 +7,7 @@ namespace Agent42.Agents;
 /// <para><b>2 MB Cosmos item arithmetic (gotchas, the "agent-state" item limit).</b> Canvas grain state holds
 /// metadata only; widget content lives in Blob. A widget record (id, kind, author id + name snapshot, title
 /// up to 100 chars, x/y/w/h/z, rev, blob key, byte count) serialises to under 1 KB even with the Newtonsoft
-/// <c>$type</c> discriminators, so a canvas grain at <see cref="MaxWidgetsPerCanvas"/> = 100 is about 100 KB.
+/// <c>$type</c> discriminators (up to <see cref="MaxTagsPerWidget"/> x <see cref="MaxTagChars"/> tag characters add about 0.3 KB), so a canvas grain at <see cref="MaxWidgetsPerCanvas"/> = 100 is about 100 KB.
 /// The per-user index lists <see cref="MaxCanvasesPerUser"/> = 50 entries of about 0.5 KB (about 25 KB) and the
 /// agent registry <see cref="MaxAgentsPerUser"/> = 20 entries of about 0.5 KB (about 10 KB). Every one is more
 /// than an order of magnitude under 2 MB. Content never enters grain state, so the content caps do not count
@@ -59,6 +59,12 @@ public static class CanvasLimits
 
     /// <summary>Widget title length, in characters. A longer title is refused.</summary>
     public const int MaxTitleLength = 100;
+
+    /// <summary>Tags on one widget. More is refused, never cut (ADR 0166 amendment, tags).</summary>
+    public const int MaxTagsPerWidget = 8;
+
+    /// <summary>Characters in one normalised tag.</summary>
+    public const int MaxTagChars = 32;
 
     /// <summary>Canvas title length, in characters.</summary>
     public const int MaxCanvasTitleLength = 100;

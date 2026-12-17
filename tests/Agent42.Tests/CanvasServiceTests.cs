@@ -779,6 +779,8 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
 
         public Task<CanvasWriteResult> SetWidgetExpiryAsync(string widgetId, int hours) => Write(() => inner.SetWidgetExpiryAsync(widgetId, hours));
 
+        public Task<CanvasWriteResult> SetWidgetTagsAsync(string widgetId, List<string> tags, bool byOwner) => Write(() => inner.SetWidgetTagsAsync(widgetId, tags, byOwner));
+
         public Task<CanvasWriteResult> ExpireWidgetsAsync(DateTimeOffset now) => Write(() => inner.ExpireWidgetsAsync(now));
     }
 

@@ -12,13 +12,15 @@ public sealed record CanvasRetentionRequest(int Days);
 /// A widget's metadata. No blob key: content is fetched from <c>/widgets/{id}/content</c>. The last three are a question's state, expiry and
 /// answer time (ADR 0168) and are absent for every other kind; never the answer text (the owner GET route serves that). The last two
 /// are the widget's opt-in lifetime and the moment the expiry sweep removes it (ADR 0166 amendment, widget expiry): present only when a
-/// lifetime is set, never on a question.
+/// lifetime is set, never on a question. The last three (ADR 0166 amendment, tags and times) are when the widget was added, when its content
+/// last changed (a title edit, a move and a tag edit do not move it) and its tags; each is absent when unknown or empty.
 /// </summary>
 public sealed record CanvasWidgetResponse(
     string Id, string Kind, string Title, string AuthorId, string AuthorName, string AuthorKind,
     int X, int Y, int W, int H, int Z, int Rev, int ContentBytes,
     string? QuestionState = null, DateTimeOffset? ExpiresUtc = null, DateTimeOffset? AnsweredUtc = null,
-    int? ExpireAfterHours = null, DateTimeOffset? RemoveAfterUtc = null);
+    int? ExpireAfterHours = null, DateTimeOffset? RemoveAfterUtc = null,
+    DateTimeOffset? CreatedUtc = null, DateTimeOffset? UpdatedUtc = null, IReadOnlyList<string>? Tags = null);
 
 /// <summary>One canvas with its widgets and revision (the same shape as the SSE <c>snapshot</c> event data).</summary>
 public sealed record CanvasSnapshotResponse(string Id, string Title, DateTimeOffset Created, int Rev, IReadOnlyList<CanvasWidgetResponse> Widgets);
@@ -34,8 +36,8 @@ public sealed record CanvasAgentSaveResponse(CanvasAgentResponse Agent, string? 
 
 public sealed record CanvasTitleRequest(string? Title);
 
-/// <summary>A widget patch: a title, a placement (any of x, y, w, h, z) and/or a lifetime in hours (0 clears it).</summary>
-public sealed record CanvasWidgetPatchRequest(string? Title, int? X, int? Y, int? W, int? H, int? Z, int? ExpireAfterHours = null);
+/// <summary>A widget patch: a title, a placement (any of x, y, w, h, z), a lifetime in hours (0 clears it) and/or tags (null leaves them, [] clears them).</summary>
+public sealed record CanvasWidgetPatchRequest(string? Title, int? X, int? Y, int? W, int? H, int? Z, int? ExpireAfterHours = null, IReadOnlyList<string>? Tags = null);
 
 public sealed record CanvasWidgetContentRequest(string? Content, int? ExpectedRev);
 
@@ -245,9 +247,9 @@ public static partial class AgentApi
 
         var placement = new CanvasPlacement { X = request.X, Y = request.Y, W = request.W, H = request.H, Z = request.Z };
         var moves = placement.X is not null || placement.Y is not null || placement.W is not null || placement.H is not null || placement.Z is not null;
-        if (!moves && request.Title is null && request.ExpireAfterHours is null)
+        if (!moves && request.Title is null && request.ExpireAfterHours is null && request.Tags is null)
         {
-            return CanvasFailure(CanvasOutcome.Invalid, "Nothing to change: give a title, a position, a size, a stack order or expireAfterHours.");
+            return CanvasFailure(CanvasOutcome.Invalid, "Nothing to change: give a title, a position, a size, a stack order, expireAfterHours or tags.");
         }
 
         var userId = http.GetUserId();
@@ -267,6 +269,12 @@ public static partial class AgentApi
         if ((result is null || result.Ok) && request.ExpireAfterHours is { } hours)
         {
             result = await canvases.SetWidgetExpiryAsync(userId, owner, id, widgetId, hours);
+        }
+
+        // Tags are the fourth independent step (the owner's edit wins over later agent writes, ADR 0166 amendment).
+        if ((result is null || result.Ok) && request.Tags is { } tags)
+        {
+            result = await canvases.SetWidgetTagsAsync(userId, owner, id, widgetId, tags);
         }
 
         return CanvasReply(result!, ToChangeResponse);
@@ -478,6 +486,17 @@ public static partial class AgentApi
     }
 
     private static CanvasWidgetResponse ToWidgetResponse(CanvasWidgetRecord w)
+        => WithTagsAndTimes(w, ToWidgetCore(w));
+
+    private static CanvasWidgetResponse WithTagsAndTimes(CanvasWidgetRecord w, CanvasWidgetResponse response)
+        => response with
+        {
+            CreatedUtc = w.CreatedUtc == default ? null : w.CreatedUtc,
+            UpdatedUtc = w.ContentWhenUtc == default ? null : w.ContentWhenUtc,
+            Tags = w.Tags.Count == 0 ? null : [.. w.Tags],
+        };
+
+    private static CanvasWidgetResponse ToWidgetCore(CanvasWidgetRecord w)
         => w.ExpiresUtc == default
             ? new(w.Id, w.Kind, w.Title, w.AuthorId, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev, w.ContentBytes,
                 ExpireAfterHours: w.ExpireAfterHours > 0 ? w.ExpireAfterHours : null, RemoveAfterUtc: w.RemoveAfterUtc == default ? null : w.RemoveAfterUtc)

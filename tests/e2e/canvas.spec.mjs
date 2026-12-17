@@ -853,3 +853,116 @@ test("an agent waiting on canvas_get_answer returns promptly after the owner ans
   await expect(page.locator(".widget", { hasText: "Skip it?" })).toContainText("Declined.");
   expect((await call("canvas_get_answer", { canvasId, widgetId: second.widgetId })).status).toBe("declined");
 });
+
+// Widget tags, times, the filter and the By tag view (ADR 0166 amendment). The By tag view is a read-only layout over the same DOM
+// elements: nothing may be written while it is on, and the stored board comes back exactly when it is switched off.
+test("tags filter the board, By tag groups it read-only, and the owner's tag edit beats the agent", async ({ page, request }) => {
+  const stamp = Date.now();
+  const minted = await request.post("/api/canvas-agents", { data: { name: `e2e-tags-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true } });
+  const call = await mcpSession(request, (await minted.json()).apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Tags ${stamp}` });
+  const add = (title, x) => call("canvas_add_widget", { canvasId, kind: "markdown", title, content: `# ${title}`, x, y: 0, w: 4, h: 3 });
+  const a = await add("Alpha", 0);
+  const b = await add("Beta", 4);
+  const c = await add("Gamma", 8);
+  await call("canvas_set_widget_tags", { canvasId, widgetId: a.widgetId, tags: ["Ops", "ci"] });
+  await call("canvas_set_widget_tags", { canvasId, widgetId: b.widgetId, tags: ["docs"] });
+
+  // A tag bad characters are refused, and canvas_get reports tags and times.
+  const refused = await call.raw("canvas_set_widget_tags", { canvasId, widgetId: c.widgetId, tags: ["<b>"] });
+  expect(refused.result?.isError).toBe(true);
+  const got = await call("canvas_get", { canvasId, tags: ["DOCS"] });
+  expect(got.widgets.map((w) => w.title)).toEqual(["Beta"]);
+  expect(got.widgets[0].createdUtc).toBeTruthy();
+
+  const consoleErrors = [];
+  page.on("pageerror", (e) => consoleErrors.push(String(e)));
+  const writes = [];
+  page.on("request", (r) => { if (["PATCH", "PUT", "POST", "DELETE"].includes(r.method()) && r.url().includes("/api/canvases")) writes.push(`${r.method()} ${r.url()}`); });
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const widget = (id) => page.locator(`.widget[data-widget="${id}"]`);
+  await expect(widget(a.widgetId)).toBeVisible();
+  await expect(widget(a.widgetId).locator(".w-tags .tag-chip")).toHaveText(["ops", "ci"]);
+  await expect(widget(a.widgetId).locator(".w-times")).toContainText("updated");
+  await expect(page.locator("#tagBar .tag-chip[data-tag]")).toHaveText(["ci · 1", "docs · 1", "ops · 1"]);
+
+  // Filter: match any; a hidden widget is really gone (the .widget display rule must not beat [hidden]); geometry never changes.
+  const board = {};
+  for (const [name, id] of Object.entries({ a: a.widgetId, b: b.widgetId, c: c.widgetId })) board[name] = await widget(id).boundingBox();
+  await page.locator('#tagBar .tag-chip[data-tag="ops"]').click();
+  await expect(widget(a.widgetId)).toBeVisible();
+  await expect(widget(b.widgetId)).toBeHidden();
+  await expect(widget(c.widgetId)).toBeHidden();
+  await expect(page.locator("#tagBar .tag-status")).toHaveText("Showing 1 of 3");
+  await page.locator('#tagBar .tag-chip[data-tag="docs"]').click();
+  await expect(widget(b.widgetId)).toBeVisible();
+  await expect(page.locator("#tagBar .tag-status")).toHaveText("Showing 2 of 3");
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(widget(c.widgetId)).toBeVisible();
+  expect(await widget(a.widgetId).boundingBox()).toEqual(board.a);
+
+  // By tag: groups by FIRST tag (docs, ops, untagged last) with counts; collapse hides a group; nothing is written.
+  const writesBefore = writes.length;
+  await page.locator("#viewTag").click();
+  await expect(page.locator("#viewTag")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".grp-head .grp-name")).toHaveText(["docs", "ops", "untagged"]);
+  await expect(page.locator(".grp-head .grp-count")).toHaveText(["1", "1", "1"]);
+  const worldCovers = () => page.evaluate(() => {
+    const heads = [...document.querySelectorAll(".grp-head")];
+    const last = heads[heads.length - 1];
+    return last.offsetTop + last.offsetHeight <= document.getElementById("world").offsetHeight;
+  });
+  expect(await worldCovers()).toBe(true);
+
+  // A drag while grouped neither moves the widget nor writes.
+  const head = widget(a.widgetId).locator(".w-head");
+  const groupedBox = await widget(a.widgetId).boundingBox();
+  const hb = await head.boundingBox();
+  await page.mouse.move(hb.x + 40, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb.x + 200, hb.y + 120, { steps: 5 });
+  await page.mouse.up();
+  expect(await widget(a.widgetId).boundingBox()).toEqual(groupedBox);
+
+  await page.getByRole("button", { name: "Collapse group docs" }).click();
+  await expect(widget(b.widgetId)).toBeHidden();
+  await expect(page.locator(".grp-head.collapsed .grp-name")).toHaveText(["docs"]);
+  await page.getByRole("button", { name: "Expand group docs" }).click();
+  await expect(widget(b.widgetId)).toBeVisible();
+
+  // The filter composes: only the matching group stays.
+  await page.locator('#tagBar .tag-chip[data-tag="ops"]').click();
+  await expect(page.locator(".grp-head .grp-name")).toHaveText(["ops"]);
+  await expect(widget(b.widgetId)).toBeHidden();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  expect(writes.slice(writesBefore), "no write while grouped").toEqual([]);
+
+  // The view survives a reload (per canvas), and switching back restores the stored board exactly.
+  await page.reload();
+  await expect(page.locator("#viewTag")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#viewBoard").click();
+  await expect(page.locator(".grp-head")).toHaveCount(0);
+  for (const [name, id] of Object.entries({ a: a.widgetId, b: b.widgetId, c: c.widgetId })) expect(await widget(id).boundingBox()).toEqual(board[name]);
+
+  // The owner edits Gamma's tags through the # dialog: the server's normalised list is the truth, and it locks the agent out.
+  await widget(c.widgetId).getByRole("button", { name: "Edit tags" }).click();
+  await page.locator("#dlgInput").fill("Ops, New Tag");
+  await page.locator("#dlgOk").click();
+  await expect(widget(c.widgetId).locator(".w-tags .tag-chip")).toHaveText(["ops", "new-tag"]);
+  const locked = await call.raw("canvas_set_widget_tags", { canvasId, widgetId: c.widgetId, tags: ["agent"] });
+  expect(locked.result?.isError).toBe(true);
+  expect(locked.result.content[0].text).toContain("owner set");
+
+  // Clearing every tag hands control back to the agent.
+  await widget(c.widgetId).getByRole("button", { name: "Edit tags" }).click();
+  await page.locator("#dlgInput").fill("");
+  await page.locator("#dlgOk").click();
+  await expect(widget(c.widgetId).locator(".w-tags .tag-chip")).toHaveCount(0);
+  await call("canvas_set_widget_tags", { canvasId, widgetId: c.widgetId, tags: ["agent"] });
+  await expect(widget(c.widgetId).locator(".w-tags .tag-chip")).toHaveText(["agent"]);
+
+  expect(consoleErrors, "page errors").toEqual([]);
+});

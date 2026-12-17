@@ -46,6 +46,10 @@ a { color: var(--accent); }
 .w-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line-soft); flex: none; min-height: 30px; }
 .w-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 3.5em; flex: 1 1 auto; }
 .w-kind { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; flex: none; }
+.w-tags { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.w-times { flex: none; font-size: 11px; color: var(--faint); white-space: nowrap; }
+.w-tags:empty, .w-times:empty { display: none; }
+.tag-chip { font-size: 11px; padding: 1px 9px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); white-space: nowrap; }
 .w-badge { flex: 0 1 auto; margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; }
 .w-badge[data-kind="owner"] { color: var(--accent); border-color: var(--amber-deep); }
 .w-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; overscroll-behavior: contain; }

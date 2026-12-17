@@ -186,6 +186,25 @@ public sealed class CanvasShareSseTests(CanvasShareSseFixture fixture) : SharedC
         Assert.Equal("snapshot", (await again.NextAsync())!.Value.Name);
     }
 
+    // ADR 0166 amendment (tags and times): a tag write is a widget-updated on the live share stream, carrying the tags.
+    [Fact]
+    public async Task Stream_TagWrite_IsAWidgetUpdated_CarryingTheTags()
+    {
+        const string User = "sse-tags";
+        var canvas = await NewCanvasAsync(User);
+        var widget = await AddAsync(User, canvas, "text", "first");
+        var token = await ShareAsync(User, canvas);
+        using var stream = await ConnectAsync(token);
+        Assert.Equal("snapshot", (await stream.NextAsync())!.Value.Name);
+
+        await Fixture.Canvases.SetWidgetTagsAsync(User, OwnerOf(User), canvas, widget, ["ops"]);
+
+        var updated = (await stream.NextAsync())!.Value;
+        Assert.Equal("widget-updated", updated.Name);
+        Assert.Equal(["ops"], updated.Data.GetProperty("widget").GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray());
+        Assert.True(updated.Data.GetProperty("widget").TryGetProperty("createdUtc", out _));
+    }
+
     // ---- snapshot then live ----
 
     [Fact]

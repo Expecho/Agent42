@@ -51,6 +51,7 @@ public sealed class CanvasAgentGuideContentTests
             CanvasToolDescriptions.ListName, CanvasToolDescriptions.GetName, CanvasToolDescriptions.CreateName,
             CanvasToolDescriptions.AddWidgetName, CanvasToolDescriptions.UpdateWidgetName, CanvasToolDescriptions.RemoveWidgetName,
             CanvasToolDescriptions.AppendWidgetName, CanvasToolDescriptions.GetAnswerName, CanvasToolDescriptions.SetWidgetExpiryName,
+            CanvasToolDescriptions.SetWidgetTagsName,
         };
         var text = CanvasAgentGuide.Content;
 
@@ -67,7 +68,7 @@ public sealed class CanvasAgentGuideContentTests
 
     [Fact]
     public void McpToolSet_MatchesTheNamesTheGuideIsCheckedAgainst()
-        => Assert.Equal(9, McpSurfaceScope.AllowedFor("/api/canvas-mcp").Count);
+        => Assert.Equal(10, McpSurfaceScope.AllowedFor("/api/canvas-mcp").Count);
 
     [Fact]
     public void Guide_KeepsTheHostGeneric_AndHoldsNoSecret()

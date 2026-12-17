@@ -14,21 +14,24 @@ public interface ICanvasWriter
 
     /// <summary>
     /// Adds one widget (never an uploaded image) to <paramref name="canvasId"/>, auto-placed. <paramref name="expireAfterHours"/> is the
-    /// opt-in sliding lifetime (0, the default, keeps it forever; ADR 0166 amendment, widget expiry).
+    /// opt-in sliding lifetime (0, the default, keeps it forever; ADR 0166 amendment, widget expiry). <paramref name="tags"/> are the
+    /// optional labels (ADR 0166 amendment, tags); the service normalises them and refuses bad ones.
     /// </summary>
     Task<CanvasPushOutcome> PushAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
-        int expireAfterHours = 0, CancellationToken cancellationToken = default);
+        int expireAfterHours = 0, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Replaces the content and/or title of a widget THIS author wrote. A widget by anyone else is refused, even though the
     /// service lets a chat author change any widget: the port's contract is "own widgets only" (plan 1 D9).
     /// <paramref name="expireAfterHours"/> null leaves the widget's lifetime alone, 0 clears it, 1 or more sets it (armed at once); with no
-    /// title and no content it is a lifetime-only call.
+    /// title and no content it is a lifetime-only call. <paramref name="tags"/> null leaves the tags alone, <c>[]</c> clears them; they are
+    /// applied after the content and before the lifetime, and a tags refusal (the owner set them) does not stop the other steps: it comes
+    /// back as <see cref="CanvasPushOutcome.Note"/> on an otherwise successful outcome.
     /// </summary>
     Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
-        int? expireAfterHours = null, CancellationToken cancellationToken = default);
+        int? expireAfterHours = null, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Appends lines to the end of a log widget THIS author wrote (same own-widgets rule as <see cref="UpdateAsync"/>). The oldest lines roll
@@ -50,8 +53,11 @@ public sealed record CanvasListOutcome(bool Ok, string Message, IReadOnlyList<Ca
     public static CanvasListOutcome Fail(string message) => new(false, message, []);
 }
 
-/// <summary>A write: the widget's id and revision, or the refusal text for the model. Never carries the widget body.</summary>
-public sealed record CanvasPushOutcome(bool Ok, string Message, string? WidgetId = null, int WidgetRev = 0, int CanvasRev = 0)
+/// <summary>
+/// A write: the widget's id and revision, or the refusal text for the model. Never carries the widget body. <see cref="Note"/> is text for
+/// the model appended to a SUCCESS (a part of a combined update that was not applied, such as tags the owner set).
+/// </summary>
+public sealed record CanvasPushOutcome(bool Ok, string Message, string? WidgetId = null, int WidgetRev = 0, int CanvasRev = 0, string? Note = null)
 {
     public static CanvasPushOutcome Success(string widgetId, int widgetRev, int canvasRev) => new(true, "", widgetId, widgetRev, canvasRev);
 

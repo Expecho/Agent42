@@ -233,7 +233,7 @@ public static partial class AgentApi
             }
 
             _shown.Add(w.Id);
-            var shaped = new SharedCanvasWidgetResponse(w.Id, w.Kind, w.Title, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev);
+            var shaped = SharedCanvasWidgetResponse.From(w);
             return (change.Type, JsonSerializer.Serialize(new { rev = change.Rev, widget = shaped }, CanvasSseJson));
         }
 

@@ -214,4 +214,46 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.All(order, i => Assert.True(i >= 0));
         Assert.Equal(order.OrderBy(i => i), order);
     }
+
+    // ADR 0166 amendment (tags, times, filter, group by tag): tags are untrusted agent text, so they only reach the page as text; the
+    // hooks exist; a filtered-out widget must really disappear (the .widget display rule beats the UA [hidden] rule); and the grouped
+    // view is read-only, with ONE geometry reader that growWorld, place and the focus link all go through.
+    [Fact]
+    public async Task CanvasJs_Tags_AreText_AndTheFilterAndGroupHooksExist()
+    {
+        var page = await _client.GetStringAsync("/canvas/");
+        var script = await _client.GetStringAsync("/canvas/canvas.js");
+        var css = await _client.GetStringAsync("/canvas/canvas.css");
+
+        foreach (var id in new[] { "tagBar", "viewBoard", "viewTag" })
+            Assert.Contains($"id=\"{id}\"", page, StringComparison.Ordinal);
+        var block = script[script.IndexOf("// ---------- tags, times, filter", StringComparison.Ordinal)..script.IndexOf("// ---------- widget expiry", StringComparison.Ordinal)];
+        Assert.DoesNotContain("innerHTML", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("insertAdjacentHTML", block, StringComparison.Ordinal);
+        Assert.Contains("text: t,", block, StringComparison.Ordinal);                       // the chip on a widget
+        Assert.Contains("text: `${t} · ${n}`", block, StringComparison.Ordinal);            // the chip in the filter bar
+        Assert.Contains("text: hd.collapsed", block, StringComparison.Ordinal);
+        Assert.Contains("el.textContent = Number.isFinite(updated)", block, StringComparison.Ordinal);
+        Assert.DoesNotMatch("querySelector(All)?\\([^)]*\\$\\{", block);                      // never a selector built from a tag
+        Assert.Contains("\"agent42.canvas.view.\"", script, StringComparison.Ordinal);
+        Assert.Contains("setInterval(", script, StringComparison.Ordinal);
+        Assert.Contains("clearInterval(S.tick)", script, StringComparison.Ordinal);
+        Assert.Matches("\\.widget\\[hidden\\]\\s*\\{\\s*display:\\s*none", css);
+    }
+
+    [Fact]
+    public async Task CanvasJs_GroupedView_IsReadOnly_AndEveryGeometryReaderGoesThroughEffective()
+    {
+        var script = await _client.GetStringAsync("/canvas/canvas.js");
+
+        var gesture = script[script.IndexOf("function startGesture(", StringComparison.Ordinal)..];
+        Assert.StartsWith("function startGesture(ev, rec, handle, mode) {\r\n    if (S.group.on) return;", gesture.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"), StringComparison.Ordinal);
+        foreach (var reader in new[] { "function place(", "function growWorld(", "function focusLinked(" })
+        {
+            var start = script.IndexOf(reader, StringComparison.Ordinal);
+            var body = script[start..script.IndexOf("\n  }", start, StringComparison.Ordinal)];
+            Assert.True(body.Contains("effective(", StringComparison.Ordinal), reader + " must read its geometry through effective()");
+            Assert.DoesNotMatch("rec\\.w\\.(x|y|w|h)\\b", body);
+        }
+    }
 }

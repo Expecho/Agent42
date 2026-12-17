@@ -100,7 +100,7 @@ public sealed class CanvasGrain(
         }
 
         widget.Rev = Math.Max(widget.Rev, 1);
-        widget.ContentWhenUtc = _time.GetUtcNow();
+        widget.CreatedUtc = widget.ContentWhenUtc = _time.GetUtcNow();
         widget.ExpireAfterHours = Math.Clamp(widget.ExpireAfterHours, CanvasWidgetExpiryLimits.Off, CanvasWidgetExpiryLimits.MaxHours);
         StampRemoveAfter(widget);
         S.Widgets.Add(widget);
@@ -279,6 +279,33 @@ public sealed class CanvasGrain(
 
         widget.ExpireAfterHours = hours;
         StampRemoveAfter(widget);
+        return CommitAsync(widget);
+    }
+
+    /// <summary>
+    /// Replaces a widget's tags (ADR 0166 amendment). Owner wins: an owner write sets <see cref="CanvasWidgetRecord.TagsOwnerSet"/> while
+    /// the list is not empty (clearing every tag hands control back to agents), and a non-owner write while it is set is
+    /// <see cref="CanvasWriteStatus.TagsLocked"/>. A tag edit is not a content write, so the widget's updated time stays.
+    /// </summary>
+    public Task<CanvasWriteResult> SetWidgetTagsAsync(string widgetId, List<string> tags, bool byOwner)
+    {
+        var widget = Find(widgetId);
+        if (widget is null)
+        {
+            return Task.FromResult(Refuse(CanvasWriteStatus.NotFound));
+        }
+
+        if (!byOwner && widget.TagsOwnerSet)
+        {
+            return Task.FromResult(Refuse(CanvasWriteStatus.TagsLocked));
+        }
+
+        widget.Tags = [.. tags];
+        if (byOwner)
+        {
+            widget.TagsOwnerSet = tags.Count > 0;
+        }
+
         return CommitAsync(widget);
     }
 
