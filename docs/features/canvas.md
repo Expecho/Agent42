@@ -76,4 +76,20 @@ content write (a title change or a move does not), so a status an agent refreshe
 `canvas_add_widget` or `canvas_set_widget_expiry`; in chat, `expireAfterHours` on `canvas_push` / `canvas_update`. See ADR 0166 (amendment:
 widget expiry).
 
+## Tags, times and Group by tag
+
+Every widget can carry up to 8 **tags** (lower case, letters, digits and `- _ . : /`, at most 32 characters; spaces become `-`) and shows
+when it was last **updated** ("updated 5 min ago", the last content write; the tooltip has the absolute created and updated times; a title
+edit, a move and a tag edit do not count). Agents tag their own widgets with a second call, `canvas_set_widget_tags` over MCP (the add and
+update tools have no room for it) or `tags` on the chat tools `canvas_push` / `canvas_update`; `canvas_get` takes a `tags` filter and
+reports tags and times.
+
+On the page a tag chip on a widget filters the board (match any tag); the bar under the header lists every tag with its count, with **Clear**
+and "Showing n of m". The `#` button on a widget edits its tags (comma separated). **Your edit wins**: while you have tags set on a widget an
+agent cannot change them, and clearing every tag hands the widget back to the agents. **Board | By tag** in the header switches to a
+read-only view that groups widgets under their **first** tag (`untagged` last) with a count and a collapse toggle per group. Nothing is moved
+or written while it is on, and switching back shows your own layout exactly. A widget with several tags appears once, under its first tag.
+The share link shows tags and times as text; it has no filter or grouping. `PATCH /api/canvases/{id}/widgets/{widgetId}` with
+`{"tags": ["ops", "ci"]}` (`[]` clears) is the owner route. See ADR 0166 (amendment: widget tags, times and group by tag).
+
 See ADR 0166 for the design.

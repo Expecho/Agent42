@@ -17,7 +17,7 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
 {
     private static readonly string[] CanvasToolNames =
     [
-        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_set_widget_expiry", "canvas_update_widget",
+        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_set_widget_expiry", "canvas_set_widget_tags", "canvas_update_widget",
     ];
 
     private HttpClient Client => Fixture.Client;
@@ -268,6 +268,53 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
         Assert.True(empty.IsError, empty.Text);
         var content = await Fixture.Canvases.ReadWidgetContentAsync(a.User, OwnerAuthor, a.CanvasId, log);
         Assert.Equal("start\nline 2\nline 3", content.Data!.Content);
+    }
+
+    // Tags (ADR 0166 amendment): canvas_set_widget_tags on own widgets only, the canvas_get tags filter, and tags and times in the views.
+    [Fact]
+    public async Task Tags_SetOnOwnWidgets_Filter_AndViewsCarryTagsAndTimes()
+    {
+        var a = await SeedAsync();
+        var b = await MintAsync(a.User, "Agent B", canvasIds: [a.CanvasId]);
+        var one = await AddAsync(a.Key, a.CanvasId, "# one");
+        var two = await AddAsync(a.Key, a.CanvasId, "# two");
+
+        var set = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_tags", Args(new { canvasId = a.CanvasId, widgetId = one, tags = new[] { " Ops ", "CI" } }));
+        var other = await CallAsync(CanvasMcpLimits.RoutePrefix, b.Key, "canvas_set_widget_tags", Args(new { canvasId = a.CanvasId, widgetId = one, tags = new[] { "x" } }));
+        var bad = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_tags", Args(new { canvasId = a.CanvasId, widgetId = two, tags = new[] { "<b>" } }));
+        await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_tags", Args(new { canvasId = a.CanvasId, widgetId = two, tags = new[] { "docs" } }));
+
+        Assert.False(set.IsError, set.Text);
+        Assert.True(other.IsError, other.Text);
+        Assert.True(bad.IsError, bad.Text);
+
+        var all = JsonDocument.Parse((await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_get", Args(new { canvasId = a.CanvasId }))).Text).RootElement.GetProperty("widgets");
+        var view = all.EnumerateArray().Single(w => w.GetProperty("widgetId").GetString() == one);
+        Assert.Equal(["ops", "ci"], view.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray());
+        Assert.Equal(JsonValueKind.String, view.GetProperty("createdUtc").ValueKind);
+        Assert.Equal(JsonValueKind.String, view.GetProperty("updatedUtc").ValueKind);
+
+        var filtered = JsonDocument.Parse((await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_get", Args(new { canvasId = a.CanvasId, tags = new[] { "DOCS", "nope" } }))).Text)
+            .RootElement.GetProperty("widgets");
+        Assert.Equal([two], filtered.EnumerateArray().Select(w => w.GetProperty("widgetId").GetString()).ToArray());
+        Assert.True((await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_get", Args(new { canvasId = a.CanvasId, tags = new[] { "a b!" } }))).IsError);
+
+        var cleared = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_tags", Args(new { canvasId = a.CanvasId, widgetId = one, tags = Array.Empty<string>() }));
+        Assert.False(cleared.IsError, cleared.Text);
+        Assert.Empty((await Fixture.Canvases.GetCanvasAsync(a.User, OwnerAuthor, a.CanvasId)).Data!.Widgets.Single(w => w.Id == one).Tags);
+    }
+
+    [Fact]
+    public async Task Tags_OwnerEditWins_OverTheAgent()
+    {
+        var a = await SeedAsync();
+        var widget = await AddAsync(a.Key, a.CanvasId, "# w");
+        await Fixture.Canvases.SetWidgetTagsAsync(a.User, OwnerAuthor with { Id = a.User }, a.CanvasId, widget, ["mine"]);
+
+        var refused = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_set_widget_tags", Args(new { canvasId = a.CanvasId, widgetId = widget, tags = new[] { "agent" } }));
+
+        Assert.True(refused.IsError, refused.Text);
+        Assert.Contains("owner set", refused.Text);
     }
 
     // Widget expiry: expireAfterHours on canvas_add_widget and the NEW canvas_set_widget_expiry (own widgets only, 0 clears, a question refused).

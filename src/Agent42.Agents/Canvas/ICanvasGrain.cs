@@ -42,6 +42,14 @@ public interface ICanvasGrain : IGrainWithStringKey
     [Alias("SetWidgetExpiryAsync")]
     Task<CanvasWriteResult> SetWidgetExpiryAsync(string widgetId, int hours);
 
+    /// <summary>
+    /// Replaces a widget's tags with the already-normalised <paramref name="tags"/> (<c>[]</c> clears; ADR 0166 amendment, tags). An owner
+    /// write sets the owner-wins flag when the list is not empty and releases it when it is; a non-owner write while the flag is set is
+    /// <see cref="CanvasWriteStatus.TagsLocked"/>. Moves the rev and the last-write time, not the widget's updated time.
+    /// </summary>
+    [Alias("SetWidgetTagsAsync")]
+    Task<CanvasWriteResult> SetWidgetTagsAsync(string widgetId, List<string> tags, bool byOwner);
+
     /// <summary>Removes every widget whose deadline is at or before <paramref name="now"/> in one write; does not touch the last-write time.</summary>
     [Alias("ExpireWidgetsAsync")]
     Task<CanvasWriteResult> ExpireWidgetsAsync(DateTimeOffset now);

@@ -14,6 +14,8 @@
   const COL = 72, ROW = 36, INSET = 4;
   const MIN_ZOOM = 0.25, MAX_ZOOM = 2;
   const LAST_KEY = "agent42.canvas.last";
+  const VIEW_KEY = "agent42.canvas.view.";   // + canvas id: { mode: "board" | "tag", collapsed: [group keys] }
+  const HEAD_ROWS = 2;                       // height of a group header band, in grid rows
 
   const S = {
     canvases: [],            // [{ id, title, created }]
@@ -28,6 +30,12 @@
     share: null,             // { enabled, url, includeHtmlAndImages } of the open canvas, while the share panel is open
     focusId: null,           // a widget id from ?w=, focused once after the first snapshot of the linked canvas
     history: null,           // { id, rows } of the widget whose history panel is open
+    filter: new Set(),       // tags the board is filtered by (match any); never persisted
+    group: { on: false, collapsed: new Set() },   // the By tag view: read-only, persisted per canvas (VIEW_KEY)
+    layout: null,            // groupLayout() of the shown widgets while grouped, else null
+    heads: [],               // the group header elements in #world
+    batching: false,         // true while a snapshot is applied: the view is refreshed once at the end
+    tick: null,              // the 60 s interval that rewrites the relative times
   };
 
   // ---------- helpers ----------
@@ -169,7 +177,12 @@
 
   function growWorld() {
     let bottom = 20;
-    for (const rec of S.widgets.values()) bottom = Math.max(bottom, rec.w.y + rec.w.h + 8);
+    for (const rec of S.widgets.values()) {
+      if (!isShown(rec)) continue;
+      const g = effective(rec);
+      bottom = Math.max(bottom, g.y + g.h + 8);
+    }
+    if (S.group.on && S.layout) bottom = Math.max(bottom, S.layout.bottom + 8);   // the header bands count too
     const world = $("#world");
     world.style.width = COLUMNS * COL + "px";
     world.style.height = bottom * ROW + "px";
@@ -203,6 +216,8 @@
     $("#mobileTitle").textContent = title || "Canvas";
     $("#renameBtn").disabled = none;
     $("#shareBtn").disabled = none;
+    $("#viewBoard").disabled = none;
+    $("#viewTag").disabled = none;
     renderRetention();
     $("#deleteBtn").disabled = none;
     $("#empty").hidden = !none;
@@ -354,6 +369,9 @@
     clearWidgets();
     S.current = id;
     S.rev = S.snapRev = 0;
+    S.filter = new Set();
+    S.group = loadView(id);
+    S.layout = null;
     remember(id);
     setUrl(id);
     renderPicker();
@@ -428,19 +446,31 @@
   function clearWidgets() {
     for (const rec of S.widgets.values()) destroyCharts(rec.parts.body);
     S.widgets.clear();
+    S.heads = [];
+    S.layout = null;
+    clearInterval(S.tick);
+    S.tick = null;
+    $("#tagBar").replaceChildren();
+    $("#tagBar").hidden = true;
     $("#world").replaceChildren();
   }
 
   function applySnapshot(snap) {
     const seen = new Set(snap.widgets.map(w => w.id));
-    for (const id of [...S.widgets.keys()]) if (!seen.has(id)) removeWidget(id);
-    for (const w of snap.widgets) {
-      const rec = S.widgets.get(w.id);
-      upsert(w, !rec || rec.contentRev !== w.rev);
+    S.batching = true;
+    try {
+      for (const id of [...S.widgets.keys()]) if (!seen.has(id)) removeWidget(id);
+      for (const w of snap.widgets) {
+        const rec = S.widgets.get(w.id);
+        upsert(w, !rec || rec.contentRev !== w.rev);
+      }
+    } finally {
+      S.batching = false;
     }
-    growWorld();
+    refreshView();
     refreshBadges();
     focusLinked();
+    startTick();
   }
 
   // A chat link (/canvas/?c={canvas}&w={widget}): pan the widget into view and highlight it once. A widget that is gone
@@ -452,9 +482,15 @@
     S.focusId = null;
     const rec = S.widgets.get(id);
     if (!rec) { toast("That widget no longer exists."); return; }
+    // A filter that hides the widget is cleared, and a collapsed group that holds it is expanded, so the link always lands.
+    let changed = false;
+    if (S.filter.size && !matchesFilter(rec)) { S.filter.clear(); changed = true; }
+    if (S.group.on && S.group.collapsed.delete(groupKey(rec.w))) { saveView(); changed = true; }
+    if (changed) refreshView();
     const vp = $("#viewport").getBoundingClientRect();
     const k = S.view.k;
-    const top = rec.w.y * ROW, height = rec.w.h * ROW;
+    const g = effective(rec);
+    const top = g.y * ROW, height = g.h * ROW;
     const target = height * k > vp.height ? 12 - top * k : vp.height / 2 - (top + height / 2) * k;
     S.view.y = Math.min(8, target);
     applyView();
@@ -469,7 +505,7 @@
     rec.el.remove();
     S.widgets.delete(id);
     if (S.history && S.history.id === id) closeHistory();
-    growWorld();
+    refreshView();
     refreshBadges();
   }
 
@@ -489,15 +525,16 @@
     rec.parts.title.textContent = w.title || w.kind;
     rec.parts.kind.textContent = w.kind;
     renderExpiry(rec);
-    place(rec);
+    renderTimes(rec);
     if (isNew || refetch) refreshContent(rec);
-    growWorld();
+    refreshView();
     refreshBadges();
     if (refetch && S.history && S.history.id === w.id) loadHistory();
   }
 
   function place(rec) {
-    const { x, y, w, h, z } = rec.w;
+    const { x, y, w, h, z } = effective(rec);
+    rec.el.hidden = !isShown(rec);
     const s = rec.el.style;
     s.left = x * COL + INSET + "px";
     s.top = y * ROW + INSET + "px";
@@ -512,13 +549,18 @@
     const badge = h("span", { class: "w-badge" });
     const expiry = h("span", { class: "w-expiry", hidden: true });
     const expire = h("select", { class: "w-exp", "aria-label": "Remove this widget automatically after", title: "Remove after" });
+    const tags = h("span", { class: "w-tags" });
+    const times = h("span", { class: "w-times" });
+    const tagBtn = h("button", { class: "w-tag-btn", type: "button", "aria-label": "Edit tags", title: "Edit tags", text: "#" });
     const hist = h("button", { class: "w-hist", type: "button", "aria-label": "Widget history", title: "History", text: "⟲" });
     const del = h("button", { class: "w-del", type: "button", "aria-label": "Delete widget", title: "Delete widget", text: "×" });
-    const head = h("div", { class: "w-head" }, title, kind, badge, expiry, expire, hist, del);
+    const head = h("div", { class: "w-head" }, title, kind, tags, times, badge, expiry, expire, tagBtn, hist, del);
     const body = h("div", { class: "w-body" });
     const grip = h("div", { class: "w-grip", title: "Resize" });
     rec.el = h("section", { class: "widget", "data-widget": rec.w.id, "data-kind": rec.w.kind }, head, body, grip);
-    rec.parts = { title, kind, badge, body, head, expiry, expire };
+    rec.parts = { title, kind, badge, body, head, expiry, expire, tags, times };
+    tagBtn.addEventListener("pointerdown", ev => ev.stopPropagation());
+    tagBtn.addEventListener("click", () => editTags(rec));
 
     // Widget expiry (ADR 0166 amendment): opt-in, default "never". A question has its own deadline, so it gets no menu.
     expire.addEventListener("pointerdown", ev => ev.stopPropagation());
@@ -530,6 +572,201 @@
     del.addEventListener("click", () => deleteWidget(rec));
     head.addEventListener("pointerdown", ev => startGesture(ev, rec, head, "move"));
     grip.addEventListener("pointerdown", ev => startGesture(ev, rec, grip, "resize"));
+  }
+
+  // ---------- tags, times, filter and the By tag view (ADR 0166 amendment) ----------
+
+  // A tag is untrusted agent text: it only ever reaches the page through textContent, and is matched by exact string.
+  const tagsOf = w => (Array.isArray(w.tags) ? w.tags : []);
+  const UNTAGGED = "";                                   // group key of a widget without tags (a real tag is never empty)
+  const groupKey = w => tagsOf(w)[0] || UNTAGGED;        // a widget is filed under its FIRST tag only
+  const matchesFilter = rec => !S.filter.size || tagsOf(rec.w).some(t => S.filter.has(t));
+
+  // Pure. The virtual geometry of the By tag view: groups by tag name (untagged last), widgets inside a group in stored reading order
+  // (y, then x) flowed left to right over the 12 columns at their stored size, each group preceded by a header band.
+  function groupLayout(widgets, collapsed) {
+    const groups = new Map();
+    for (const w of widgets) {
+      const key = groupKey(w);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(w);
+    }
+    const keys = [...groups.keys()].sort((a, b) => (a === UNTAGGED) - (b === UNTAGGED) || (a < b ? -1 : a > b ? 1 : 0));
+    const rects = new Map(), headers = [];
+    let y = 0;
+    for (const key of keys) {
+      const list = groups.get(key).sort((a, b) => a.y - b.y || a.x - b.x);
+      const isCollapsed = collapsed.has(key);
+      headers.push({ key, name: key === UNTAGGED ? "untagged" : key, count: list.length, y, collapsed: isCollapsed });
+      y += HEAD_ROWS;
+      if (!isCollapsed) y = flowGroup(list, y, rects);
+      y += 1;
+    }
+    return { rects, headers, bottom: y };
+  }
+
+  function flowGroup(list, top, rects) {
+    let x = 0, rowTop = top, rowH = 0;
+    for (const w of list) {
+      if (x + w.w > COLUMNS) { x = 0; rowTop += rowH; rowH = 0; }
+      rects.set(w.id, { x, y: rowTop, w: w.w, h: w.h });
+      x += w.w;
+      rowH = Math.max(rowH, w.h);
+    }
+    return rowTop + rowH;
+  }
+
+  // The ONE reader of a widget's geometry for display: the stored board position, or the virtual one while grouped.
+  function effective(rec) {
+    const r = S.group.on && S.layout ? S.layout.rects.get(rec.w.id) : null;
+    return r ? { ...r, z: rec.w.z } : rec.w;
+  }
+
+  // Shown = passes the filter and, while grouped, is in an expanded group (the layout only holds the filtered widgets).
+  function isShown(rec) {
+    return S.group.on ? !!(S.layout && S.layout.rects.has(rec.w.id)) : matchesFilter(rec);
+  }
+
+  // Recompute everything derived from the widget set, the filter and the view: layout, headers, geometry, chips, world size.
+  function refreshView() {
+    if (S.batching) return;
+    const present = new Set();
+    for (const rec of S.widgets.values()) for (const t of tagsOf(rec.w)) present.add(t);
+    for (const t of [...S.filter]) if (!present.has(t)) S.filter.delete(t);
+    S.layout = S.group.on
+      ? groupLayout([...S.widgets.values()].filter(matchesFilter).map(r => r.w), S.group.collapsed)
+      : null;
+    document.body.classList.toggle("grouped", S.group.on);
+    renderGroupHeads();
+    for (const rec of S.widgets.values()) { renderTags(rec); place(rec); }
+    renderTagBar();
+    renderViewToggle();
+    growWorld();
+  }
+
+  function renderGroupHeads() {
+    for (const el of S.heads) el.remove();
+    S.heads = [];
+    if (!S.layout) return;
+    for (const hd of S.layout.headers) {
+      const toggle = h("button", {
+        type: "button", class: "grp-toggle", "aria-expanded": String(!hd.collapsed),
+        "aria-label": `${hd.collapsed ? "Expand" : "Collapse"} group ${hd.name}`, text: hd.collapsed ? "▸" : "▾",
+        onclick: () => toggleGroup(hd.key),
+      });
+      const el = h("div", { class: "grp-head" + (hd.collapsed ? " collapsed" : ""), "data-group": hd.name }, toggle,
+        h("span", { class: "grp-name", text: hd.name }), h("span", { class: "grp-count", text: String(hd.count) }));
+      el.style.left = INSET + "px";
+      el.style.top = hd.y * ROW + INSET + "px";
+      el.style.width = COLUMNS * COL - INSET * 2 + "px";
+      el.style.height = HEAD_ROWS * ROW - INSET * 2 + "px";
+      $("#world").append(el);
+      S.heads.push(el);
+    }
+  }
+
+  function renderTags(rec) {
+    rec.parts.tags.replaceChildren(...tagsOf(rec.w).map(t => h("button", {
+      type: "button", class: "tag-chip" + (S.filter.has(t) ? " on" : ""), text: t, title: `Filter by ${t}`,
+      onpointerdown: ev => ev.stopPropagation(), onclick: () => toggleFilter(t),
+    })));
+  }
+
+  function renderTagBar() {
+    const counts = new Map();
+    for (const rec of S.widgets.values()) for (const t of tagsOf(rec.w)) counts.set(t, (counts.get(t) || 0) + 1);
+    const bar = $("#tagBar");
+    bar.hidden = counts.size === 0;
+    if (!counts.size) { bar.replaceChildren(); return; }
+    const chips = [...counts].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([t, n]) => h("button", {
+      type: "button", class: "tag-chip" + (S.filter.has(t) ? " on" : ""), "aria-pressed": String(S.filter.has(t)),
+      "data-tag": t, text: `${t} · ${n}`, onclick: () => toggleFilter(t),
+    }));
+    const extra = [];
+    if (S.filter.size) {
+      const total = S.widgets.size, shown = [...S.widgets.values()].filter(matchesFilter).length;
+      extra.push(h("button", { type: "button", class: "tag-chip", text: "Clear", onclick: () => { S.filter.clear(); refreshView(); } }));
+      extra.push(h("span", { class: "tag-status", role: "status", text: `Showing ${shown} of ${total}` }));
+    }
+    bar.replaceChildren(...chips, ...extra);
+  }
+
+  function toggleFilter(tag) {
+    if (S.filter.has(tag)) S.filter.delete(tag); else S.filter.add(tag);
+    refreshView();
+  }
+
+  function toggleGroup(key) {
+    if (!S.group.collapsed.delete(key)) S.group.collapsed.add(key);
+    saveView();
+    refreshView();
+  }
+
+  function loadView(id) {
+    try {
+      const v = JSON.parse(localStorage.getItem(VIEW_KEY + id) || "null");
+      const names = Array.isArray(v && v.collapsed) ? v.collapsed.filter(x => typeof x === "string") : [];
+      return { on: !!v && v.mode === "tag", collapsed: new Set(names) };
+    } catch { return { on: false, collapsed: new Set() }; }
+  }
+
+  function saveView() {
+    try { localStorage.setItem(VIEW_KEY + S.current, JSON.stringify({ mode: S.group.on ? "tag" : "board", collapsed: [...S.group.collapsed] })); }
+    catch { /* not remembered */ }
+  }
+
+  function renderViewToggle() {
+    $("#viewBoard").setAttribute("aria-pressed", String(!S.group.on));
+    $("#viewTag").setAttribute("aria-pressed", String(S.group.on));
+  }
+
+  // Switching view resets the pan to the top and keeps the zoom; the stored placements are never touched.
+  function setView(on) {
+    if (S.group.on === on) return;
+    S.group.on = on;
+    saveView();
+    S.view.y = 8;
+    applyView();
+    refreshView();
+  }
+
+  async function editTags(rec) {
+    const text = await ask({
+      title: "Edit tags",
+      text: "Comma separated, at most 8, lower case. The first tag is the group in the By tag view. Clearing every tag lets agents tag this widget again.",
+      input: true, value: tagsOf(rec.w).join(", "), confirm: "Save",
+    });
+    if (text === null) return;
+    const tags = text.split(",").map(t => t.trim()).filter(Boolean);
+    const r = await api("PATCH", `/api/canvases/${encodeURIComponent(S.current)}/widgets/${encodeURIComponent(rec.w.id)}`, { tags });
+    if (!r.ok) { toast(errorOf(r)); return; }
+    // The response is the truth (the server normalises); an empty list is omitted or null there, so default it.
+    if (r.data && r.data.widget) { rec.w = { ...rec.w, ...r.data.widget, tags: r.data.widget.tags || [] }; refreshView(); }
+  }
+
+  // "updated 5 min ago": the last CONTENT write. A widget stored before the times existed shows nothing (never a 0001 date).
+  function relTime(ms) {
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "just now";
+    const m = s / 60;
+    if (m < 60) return `${Math.round(m)} min ago`;
+    const hr = m / 60;
+    return hr < 48 ? `${Math.round(hr)} h ago` : `${Math.round(hr / 24)} d ago`;
+  }
+
+  function renderTimes(rec) {
+    const w = rec.w, el = rec.parts.times;
+    const updated = w.updatedUtc ? Date.parse(w.updatedUtc) : NaN;
+    el.textContent = Number.isFinite(updated) ? `updated ${relTime(updated)}` : "";
+    const bits = [];
+    if (w.createdUtc) bits.push(`Created ${new Date(w.createdUtc).toLocaleString()}`);
+    if (w.updatedUtc) bits.push(`Updated ${new Date(w.updatedUtc).toLocaleString()}`);
+    el.title = bits.join(" · ");
+  }
+
+  // One interval rewrites only the text of the times lines; clearWidgets stops it.
+  function startTick() {
+    if (!S.tick) S.tick = setInterval(() => { for (const rec of S.widgets.values()) renderTimes(rec); }, 60000);
   }
 
   // ---------- widget expiry (ADR 0166 amendment) ----------
@@ -622,6 +859,7 @@
 
   // Pointer events on the handle itself (captured), snapped to the grid live; the write happens on release.
   function startGesture(ev, rec, handle, mode) {
+    if (S.group.on) return;       // the By tag layout is virtual: nothing is dragged, resized or written while grouped
     if (ev.button !== 0) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -1466,6 +1704,8 @@
     $("#deleteBtn").onclick = deleteCanvas;
     $("#agentsBtn").onclick = () => { closeNav(); $("#drawer").hidden ? openDrawer() : closeDrawer(); };
     $("#drawerClose").onclick = closeDrawer;
+    $("#viewBoard").onclick = () => setView(false);
+    $("#viewTag").onclick = () => setView(true);
     $("#shareBtn").onclick = () => ($("#sharePanel").hidden ? openShare() : closeShare());
     $("#shareClose").onclick = closeShare;
     $("#historyClose").onclick = closeHistory;

@@ -196,7 +196,7 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         Assert.Equal(["includesHtmlAndImages", "rev", "title", "widgets"], json.EnumerateObject().Select(p => p.Name).Order().ToArray());
         var widget = Assert.Single(json.GetProperty("widgets").EnumerateArray());
         Assert.Equal(
-            ["authorKind", "authorName", "h", "id", "kind", "rev", "title", "w", "x", "y", "z"],
+            ["authorKind", "authorName", "createdUtc", "h", "id", "kind", "rev", "title", "updatedUtc", "w", "x", "y", "z"],
             widget.EnumerateObject().Select(p => p.Name).Order().ToArray());
         Assert.Equal(("Scout", "Agent"), (widget.GetProperty("authorName").GetString(), widget.GetProperty("authorKind").GetString()));
 
@@ -386,6 +386,24 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
 
         Assert.Equal(await anonymous.Content.ReadAsStringAsync(), await stranger.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/api/share/canvas/shr_nope", "cshare-stranger")).StatusCode);
+    }
+
+    // ADR 0166 amendment (tags and times): the snapshot allowlist now carries the tags; absent while there are none.
+    [Fact]
+    public async Task Share_Snapshot_CarriesTags_OnlyWhenSet()
+    {
+        const string User = "share-tags";
+        var canvas = await NewCanvasAsync(User);
+        var widget = await AddAsync(User, canvas, "text", "hello");
+        var token = await ShareAsync(User, canvas);
+
+        var before = (await JsonOf(await Send(HttpMethod.Get, $"/api/share/canvas/{token}"))).GetProperty("widgets")[0];
+        Assert.False(before.TryGetProperty("tags", out _));
+
+        await Fixture.Canvases.SetWidgetTagsAsync(User, OwnerOf(User), canvas, widget, ["ops", "ci"]);
+
+        var after = (await JsonOf(await Send(HttpMethod.Get, $"/api/share/canvas/{token}"))).GetProperty("widgets")[0];
+        Assert.Equal(["ops", "ci"], after.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).ToArray());
     }
 
     [Fact]

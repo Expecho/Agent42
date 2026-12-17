@@ -237,6 +237,46 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         Assert.Equal(("Both", 2), (bothWidget.Title, bothWidget.ExpireAfterHours));
     }
 
+    // Tags and times (ADR 0166 amendment): the response carries tags, createdUtc and updatedUtc only when known; a tags-only PATCH works,
+    // normalises, clears with [] and refuses bad input; the owner's edit then locks an agent out.
+    [Fact]
+    public async Task Patch_Tags_AndResponse_Shape()
+    {
+        const string User = "canvas-api-tags";
+        var id = await NewCanvas(User);
+        var widget = await AddWidget(User, id);
+
+        var plain = (await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User))).Widgets.Single();
+        Assert.Null(plain.Tags);
+        Assert.NotNull(plain.CreatedUtc);
+        Assert.NotNull(plain.UpdatedUtc);
+
+        var set = await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { tags = new[] { " Ops ", "Build:CI", "ops" } });
+
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        Assert.Equal(["ops", "build:ci"], (await Json<CanvasChangeResponse>(set)).Widget!.Tags);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { tags = new[] { "<b>" } })).StatusCode);
+
+        var cleared = (await Json<CanvasChangeResponse>(await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { tags = Array.Empty<string>() }))).Widget!;
+        Assert.Null(cleared.Tags);
+    }
+
+    [Fact]
+    public async Task Patch_Tags_OwnerEditLocksAnAgentOut()
+    {
+        const string User = "canvas-api-tags-lock";
+        var id = await NewCanvas(User);
+        var agent = await Fixture.Cluster.GrainFactory.GetGrain<ICanvasAgentRegistryGrain>(User).MintAsync(new CanvasAgentSpec { Name = "bot", AllCanvases = true });
+        var author = new CanvasAuthor(agent.Agent!.Id, "bot", CanvasAuthorKind.Agent);
+        var widget = await AddWidget(User, id, author);
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { tags = new[] { "mine" } })).StatusCode);
+
+        var refused = await Fixture.Canvases.SetWidgetTagsAsync(User, author, id, widget, ["agent"]);
+        Assert.Equal(CanvasOutcome.Forbidden, refused.Status);
+    }
+
     [Fact]
     public async Task PatchWidget_WithNothing_Is400_AndOutOfGrid_Is400()
     {

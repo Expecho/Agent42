@@ -59,7 +59,8 @@ public sealed class CanvasTools(
         [Description("markdown, text, status, url, table, chart, diagram, metric, checklist, log or code.")] string kind,
         [Description("The widget title, at most 100 characters.")] string title,
         [Description("The widget content: a string whose shape depends on kind (see the tool description).")] string content,
-        [Description(CanvasToolDescriptions.ExpireAfterHoursArg)] int expireAfterHours = 0)
+        [Description(CanvasToolDescriptions.ExpireAfterHoursArg)] int expireAfterHours = 0,
+        [Description(CanvasToolDescriptions.TagsArg)] string[]? tags = null)
     {
         var refusal = Refusal(forWrite: true) ?? KindRefusal(kind);
         if (refusal is not null)
@@ -69,7 +70,7 @@ public sealed class CanvasTools(
 
         return await GuardAsync("push a widget", async () =>
         {
-            var result = await writer!.PushAsync(userId, Author, canvasId, kind.Trim(), title, content, expireAfterHours);
+            var result = await writer!.PushAsync(userId, Author, canvasId, kind.Trim(), title, content, expireAfterHours, tags);
             return Written(canvasId, result, "Pushed");
         });
     }
@@ -80,7 +81,8 @@ public sealed class CanvasTools(
         [Description("The complete new content, same shape as canvas_push. Omit to keep the content.")] string? content = null,
         [Description("A new title. Omit to keep it.")] string? title = null,
         [Description("Lines to add to the END of a log widget (kind log), one entry per line. Instead of content and title.")] string? append = null,
-        [Description(CanvasToolDescriptions.ExpireAfterHoursArg + " Omit to leave it as it is; 0 removes it.")] int? expireAfterHours = null)
+        [Description(CanvasToolDescriptions.ExpireAfterHoursArg + " Omit to leave it as it is; 0 removes it.")] int? expireAfterHours = null,
+        [Description(CanvasToolDescriptions.TagsArg + " Omit to leave the tags as they are; [] removes them.")] string[]? tags = null)
     {
         if (Refusal(forWrite: true) is { } refusal)
         {
@@ -89,19 +91,19 @@ public sealed class CanvasTools(
 
         if (append is not null)
         {
-            return content is null && title is null && expireAfterHours is null
+            return content is null && title is null && expireAfterHours is null && tags is null
                 ? await AppendLinesAsync(canvasId, widgetId, append)
-                : "Give append on its own: it cannot be combined with content, a title or expireAfterHours.";
+                : "Give append on its own: it cannot be combined with content, a title, tags or expireAfterHours.";
         }
 
-        if (content is null && title is null && expireAfterHours is null)
+        if (content is null && title is null && expireAfterHours is null && tags is null)
         {
-            return "Nothing to update: give a title, content, expireAfterHours or a combination.";
+            return "Nothing to update: give a title, content, tags, expireAfterHours or a combination.";
         }
 
         return await GuardAsync("update a widget", async () =>
         {
-            var result = await writer!.UpdateAsync(userId, Author, canvasId, widgetId, title, content, expireAfterHours);
+            var result = await writer!.UpdateAsync(userId, Author, canvasId, widgetId, title, content, expireAfterHours, tags);
             return Written(canvasId, result, "Updated");
         });
     }
@@ -157,7 +159,8 @@ public sealed class CanvasTools(
 
         TurnContext.CurrentOrClosed.RecordCanvasWrite();
         return $"{verb} widget {result.WidgetId} (rev {result.WidgetRev.ToString(CultureInfo.InvariantCulture)}). "
-            + $"Link for the user: {CanvasToolLimits.WidgetLink(canvasId, result.WidgetId!)}";
+            + $"Link for the user: {CanvasToolLimits.WidgetLink(canvasId, result.WidgetId!)}"
+            + (result.Note is null ? "" : " " + result.Note);
     }
 
     private async Task<string> GuardAsync(string what, Func<Task<string>> action)

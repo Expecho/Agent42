@@ -48,6 +48,7 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 
 /* ————— widgets ————— */
 .widget { position: absolute; pointer-events: auto; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 0 var(--line-soft); }
+.widget[hidden] { display: none; }
 .widget.gesture { border-color: var(--accent); box-shadow: 0 8px 24px var(--shadow); }
 .widget.focus { border-color: var(--accent); outline: 3px solid var(--accent); outline-offset: 2px; animation: widget-focus 1.2s ease-in-out 2; }
 @keyframes widget-focus { 50% { outline-color: transparent; } }
@@ -67,11 +68,32 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .w-hist:hover { color: var(--accent); background: var(--amber-glow); }
 .w-del { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 16px; line-height: 1; }
 .w-del:hover { color: var(--bad); background: var(--amber-glow); }
+.w-tags { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.w-times { flex: none; font-size: 11px; color: var(--faint); white-space: nowrap; }
+.w-tags:empty, .w-times:empty { display: none; }
+.w-tag-btn { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 14px; line-height: 1; }
+.w-tag-btn:hover { color: var(--accent); background: var(--amber-glow); }
 .w-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; overscroll-behavior: contain; }
 .w-grip { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; touch-action: none; }
 .w-grip::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 9px; height: 9px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); }
 .w-grip:hover::after { border-color: var(--accent); }
 .w-note { color: var(--muted); font-style: italic; margin: 0; }
+
+/* tags, filter bar and the By tag view (ADR 0166 amendment) */
+.view-toggle { display: inline-flex; gap: 4px; }
+.view-toggle .btn[aria-pressed="true"] { background: var(--amber-glow); color: var(--accent); border-color: var(--amber-deep); }
+.tagbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 18px; border-bottom: 1px solid var(--line-soft); background: var(--bg-raised); font-size: 12px; }
+.tagbar[hidden] { display: none; }
+.tag-chip { font: inherit; font-size: 11px; padding: 1px 9px; border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.tag-chip:hover { color: var(--accent); border-color: var(--amber-deep); }
+.tag-chip.on { background: var(--amber-glow); color: var(--accent); border-color: var(--amber-deep); }
+.tag-status { margin-left: auto; color: var(--muted); }
+.grp-head { position: absolute; pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-bottom: 1px solid var(--line-2); color: var(--text); font-family: var(--serif); font-size: 16px; }
+.grp-toggle { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 24px; height: 24px; border-radius: 6px; font-size: 14px; line-height: 1; }
+.grp-toggle:hover { color: var(--accent); background: var(--amber-glow); }
+.grp-count { font: 500 11px/1 var(--mono); color: var(--faint); padding: 2px 7px; border-radius: 999px; background: var(--bg-inset); }
+body.grouped .w-head { cursor: default; }
+body.grouped .w-grip { display: none; }
 
 /* per-kind bodies: agent text, always set as text */
 .w-text { margin: 0; white-space: pre-wrap; word-break: break-word; font: inherit; }

@@ -22,30 +22,76 @@ public sealed class CanvasWriterAdapter(CanvasService service) : ICanvasWriter
 
     public async Task<CanvasPushOutcome> PushAsync(
         string userId, CanvasAuthor author, string canvasId, string kind, string? title, string content,
-        int expireAfterHours = 0, CancellationToken cancellationToken = default)
-        => Outcome(await service.AddWidgetAsync(userId, author, canvasId, kind, title, content, expireAfterHours: expireAfterHours));
+        int expireAfterHours = 0, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default)
+        => Outcome(await service.AddWidgetAsync(userId, author, canvasId, kind, title, content, expireAfterHours: expireAfterHours, tags: tags));
 
     public async Task<CanvasPushOutcome> UpdateAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string? title, string? content,
-        int? expireAfterHours = null, CancellationToken cancellationToken = default)
+        int? expireAfterHours = null, IReadOnlyList<string>? tags = null, CancellationToken cancellationToken = default)
     {
         if (await OwnWidgetRefusalAsync(userId, author, canvasId, widgetId) is { } refused)
         {
             return refused;
         }
 
-        // The lifetime is its own operation: an update with no title or content is refused by the service. A content write first, so a
-        // new lifetime re-arms from the write; the order cannot leave an expiring widget the model did not ask for.
-        var written = title is not null || content is not null
+        // The lifetime and the tags are their own operations: an update with no title or content is refused by the service. Content first,
+        // then tags, then the lifetime, so a new lifetime re-arms from the write. The steps are independent: a tags refusal (the owner set
+        // them) becomes a note and does not stop the lifetime.
+        var result = title is not null || content is not null
             ? Outcome(await service.UpdateWidgetAsync(userId, author, canvasId, widgetId, title, content, expectedRev: null, imageBase64: null))
             : null;
-        if (expireAfterHours is not { } hours || written is { Ok: false })
+        if (result is { Ok: false })
         {
-            return written ?? CanvasPushOutcome.Fail("Nothing to update: give a title, content or expireAfterHours.");
+            return result;
         }
 
-        return Outcome(await service.SetWidgetExpiryAsync(userId, author, canvasId, widgetId, hours), widgetId);
+        var tagStep = tags is null
+            ? null
+            : await ApplyTagsAsync(userId, author, canvasId, widgetId, tags, standalone: result is null && expireAfterHours is null);
+        if (tagStep?.Failure is { } failure)
+        {
+            return failure;
+        }
+
+        result = tagStep?.Outcome ?? result;
+        if (expireAfterHours is { } hours)
+        {
+            result = Outcome(await service.SetWidgetExpiryAsync(userId, author, canvasId, widgetId, hours), widgetId);
+            if (!result.Ok)
+            {
+                return result;
+            }
+        }
+
+        return Finish(result, tagStep?.Note);
     }
+
+    private sealed record TagStep(CanvasPushOutcome? Outcome, string? Note, CanvasPushOutcome? Failure);
+
+    // A tags refusal fails the call only when tags are all that was asked; in a combined update it is a note and the other steps stand.
+    private async Task<TagStep> ApplyTagsAsync(string userId, CanvasAuthor author, string canvasId, string widgetId, IReadOnlyList<string> tags, bool standalone)
+    {
+        var set = await service.SetWidgetTagsAsync(userId, author, canvasId, widgetId, tags);
+        if (set.Ok)
+        {
+            return new TagStep(Outcome(set, widgetId), null, null);
+        }
+
+        return standalone ? new TagStep(null, null, CanvasPushOutcome.Fail(set.Message)) : new TagStep(null, TagsNote(set), null);
+    }
+
+    private static CanvasPushOutcome Finish(CanvasPushOutcome? result, string? note)
+    {
+        if (result is null)
+        {
+            return CanvasPushOutcome.Fail("Nothing to update: give a title, content, tags or expireAfterHours.");
+        }
+
+        return note is null ? result : result with { Note = note };
+    }
+
+    private static string TagsNote(CanvasResult<CanvasChange> refused)
+        => refused.Status == CanvasOutcome.Forbidden ? "Tags not changed: the owner set them." : $"Tags not changed: {refused.Message}";
 
     public async Task<CanvasPushOutcome> AppendAsync(
         string userId, CanvasAuthor author, string canvasId, string widgetId, string text,

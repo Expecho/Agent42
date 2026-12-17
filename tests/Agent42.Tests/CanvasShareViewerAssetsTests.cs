@@ -102,4 +102,19 @@ public sealed class CanvasShareViewerAssetsTests(StaticAssetsServerFixture fixtu
         Assert.DoesNotContain("authorId", script, StringComparison.Ordinal);
         Assert.DoesNotMatch(@"(?<![\w.])(alert|confirm|prompt)\(", script);
     }
+
+    // ADR 0166 amendment (tags and times): the viewer shows them as text; there is no filter or grouping here, and no markup path.
+    [Fact]
+    public async Task Viewer_ShowsTagsAndTimes_AsText()
+    {
+        var script = await _client.GetStringAsync("/shared/canvas-viewer.js");
+        var css = await _client.GetStringAsync("/shared/canvas-viewer.css");
+
+        Assert.Contains("h(\"span\", { class: \"tag-chip\", text: t })", script, StringComparison.Ordinal);
+        Assert.Contains("rec.times.textContent = Number.isFinite(updated)", script, StringComparison.Ordinal);
+        Assert.Contains("w.createdUtc", script, StringComparison.Ordinal);
+        Assert.Contains(".tag-chip", css, StringComparison.Ordinal);
+        var block = script[script.IndexOf("function renderTimes(", StringComparison.Ordinal)..script.IndexOf("function upsert(", StringComparison.Ordinal)];
+        Assert.DoesNotContain("innerHTML", block, StringComparison.Ordinal);
+    }
 }

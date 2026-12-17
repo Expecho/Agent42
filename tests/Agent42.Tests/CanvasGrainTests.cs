@@ -288,6 +288,67 @@ public sealed class CanvasGrainTests(SharedClusterFixture fixture) : SharedClust
     }
 
     [Fact]
+    public async Task Times_Add_Stamps_Created_And_Updated_ContentMovesUpdated_TitleMoveAndTagsDoNot()
+    {
+        var grain = Canvas("cg-times", "c1");
+        await grain.CreateAsync("Board");
+        var added = (await grain.AddWidgetAsync(Widget("w1"))).Widget!;
+        Assert.NotEqual(default, added.CreatedUtc);
+        Assert.Equal(added.CreatedUtc, added.ContentWhenUtc);
+
+        Fixture.AdvanceClock(TimeSpan.FromMinutes(5));
+        await grain.UpdateWidgetAsync("w1", new CanvasWidgetUpdate { Title = "renamed" });
+        await grain.MoveWidgetAsync("w1", new CanvasPlacement { X = 1 });
+        await grain.SetWidgetTagsAsync("w1", ["ops"], byOwner: false);
+        var untouched = (await grain.GetAsync()).Widgets.Single();
+        Assert.Equal(added.ContentWhenUtc, untouched.ContentWhenUtc);
+
+        await grain.UpdateWidgetAsync("w1", new CanvasWidgetUpdate { ContentBlobKey = CanvasKeys.BlobKey("u", "c", "w1", 2), ContentBytes = 11 });
+        var updated = (await grain.GetAsync()).Widgets.Single();
+        Assert.Equal(added.CreatedUtc, updated.CreatedUtc);
+        Assert.True(updated.ContentWhenUtc > added.ContentWhenUtc);
+    }
+
+    [Fact]
+    public async Task SetTags_Sets_Clears_NotFound_AndMovesTheRev()
+    {
+        var grain = Canvas("cg-tags", "c1");
+        await grain.CreateAsync("Board");
+        await grain.AddWidgetAsync(Widget("w1"));
+        var before = (await grain.GetAsync()).Rev;
+
+        var set = await grain.SetWidgetTagsAsync("w1", ["ops", "ci"], byOwner: false);
+
+        Assert.Equal(CanvasWriteStatus.Ok, set.Status);
+        Assert.Equal(["ops", "ci"], (await grain.GetAsync()).Widgets.Single().Tags);
+        Assert.True(set.CanvasRev > before);
+
+        Assert.Equal(CanvasWriteStatus.Ok, (await grain.SetWidgetTagsAsync("w1", [], byOwner: false)).Status);
+        Assert.Empty((await grain.GetAsync()).Widgets.Single().Tags);
+        Assert.Equal(CanvasWriteStatus.NotFound, (await grain.SetWidgetTagsAsync("nope", ["x"], byOwner: true)).Status);
+    }
+
+    [Fact]
+    public async Task OwnerSet_Locks_Agents_Out_Until_TheOwnerClearsEveryTag()
+    {
+        var grain = Canvas("cg-tags-owner", "c1");
+        await grain.CreateAsync("Board");
+        await grain.AddWidgetAsync(Widget("w1"));
+
+        await grain.SetWidgetTagsAsync("w1", ["agent"], byOwner: false);
+        Assert.Equal(CanvasWriteStatus.Ok, (await grain.SetWidgetTagsAsync("w1", ["mine"], byOwner: true)).Status);
+        Assert.True((await grain.GetAsync()).Widgets.Single().TagsOwnerSet);
+
+        var refused = await grain.SetWidgetTagsAsync("w1", ["agent"], byOwner: false);
+        Assert.Equal(CanvasWriteStatus.TagsLocked, refused.Status);
+        Assert.Equal(["mine"], (await grain.GetAsync()).Widgets.Single().Tags);
+
+        await grain.SetWidgetTagsAsync("w1", [], byOwner: true);
+        Assert.False((await grain.GetAsync()).Widgets.Single().TagsOwnerSet);
+        Assert.Equal(CanvasWriteStatus.Ok, (await grain.SetWidgetTagsAsync("w1", ["agent"], byOwner: false)).Status);
+    }
+
+    [Fact]
     public async Task Index_SurvivesReactivation_AndIsPerUser()
     {
         var index = Cluster.GrainFactory.GetGrain<ICanvasIndexGrain>("cg-index-persist");

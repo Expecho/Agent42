@@ -571,7 +571,7 @@ The owner page `/canvas/` used one wrapping top bar with about 14 controls and a
 Maps key), a page header (serif title, click to rename; zoom; Share; a `...` menu holding Rename, Delete, the Auto-delete select with its
 warning, and the usage meter) and, under 760px, a hamburger bar with the sidebar as a flyout.
 
-1. **One source of shell rules.** `wwwroot/shared/shell.css` holds the tokens (`--panel`, `--text`, `--serif`, `--radius`, …), resets, the
+1. **One source of shell rules.** `src/Agent42.Backend/wwwroot/shared/shell.css` holds the tokens (`--panel`, `--text`, `--serif`, `--radius`, …), resets, the
    `.btn` family, `.conn`, `.banner`, the sidebar, the `...` menu and the mobile flyout. `fleet.css` and `canvas.css` keep their own
    rules (the four list-row rules are duplicated in `canvas.css`). Link order is `themes.css`, `shell.css`, the page's css. Rules moved verbatim, including the misnamed `.fleet__mark`.
 2. **Public-path and cache consequences: none.** `shell.css` is pure CSS with no data, so `/shared/` (the excluded public path) is a safe
@@ -579,5 +579,47 @@ warning, and the usage meter) and, under 760px, a hamburger bar with the sidebar
 3. **Only chrome changed.** Every id `canvas.js` binds survives except `canvasSelect`; the sidebar titles and the page title are set with
    `textContent`. The Escape ranking is: `...` menu, mobile nav, history, maps, agents drawer, share. A `<details>` closes on outside click
    and Escape through page code, not by itself.
-4. **Out of scope and unchanged:** the public share viewer (`shared/canvas.html`, `canvas-viewer.*`), the widget renderers, every API.
+4. **Out of scope and unchanged:** the public share viewer (`src/Agent42.Backend/wwwroot/shared/canvas.html`, `canvas-viewer.*`), the widget renderers, every API.
    Widgets only got a softer look (12px radius, soft border, pill kind badge).
+
+## Amendment: widget tags, times and group by tag (plan canvas-widget-tags)
+
+A canvas fills up with widgets from several agents and chats and the owner could only find things by panning. Every widget now has
+optional **tags** and **created / updated times**, the owner page can **filter** by tag, and a **By tag** view groups the board.
+
+1. **Tags are optional, normalised on the server and refused rather than cut.** `CanvasTags.Normalize`: trim, lower-case (invariant), runs of
+   whitespace become `-`, empties and later duplicates dropped (order kept), then only letters, digits and `- _ . : /`. More than 8 tags,
+   a tag over 32 characters or any other character is refused (`CanvasLimits.MaxTagsPerWidget`, `MaxTagChars`). Tags are untrusted agent
+   text: set as `textContent` everywhere and matched by exact string, never put in a selector or markup. Three trailing fields on
+   `CanvasWidgetRecord` (`CreatedUtc [Id(23)]`, `Tags [Id(24)]`, `TagsOwnerSet [Id(25)]`), no migration.
+2. **Times.** "Updated" is the last CONTENT write (`ContentWhenUtc`, already stamped by add, update, append and restore): a title edit, a move
+   and a tag edit do not move it. `CreatedUtc` is new; a widget stored before it has `default`, which every response sends as absent and the
+   page shows as no "created" line.
+3. **Agents tag in a second call.** `canvas_add_widget` and `canvas_update_widget` are at the 11-parameter S107 ceiling, so neither takes
+   `tags`: the new MCP tool `canvas_set_widget_tags` (own widgets, replaces the whole list, `[]` clears) is the same answer widget expiry
+   gave. The chat tools `canvas_push` and `canvas_update` have room and take `tags` (a combined update runs content, then tags, then the
+   lifetime). `canvas_get` takes an optional `tags` filter (match any, an invalid tag is refused, content read only for matches) and
+   reports `tags`, `createdUtc`, `updatedUtc`. Fleet agents and `ask_agent` still get no canvas tool.
+4. **The owner's edit wins, and clearing hands control back.** An Owner tag write sets `TagsOwnerSet` to "the list is not empty". While it
+   is set an Agent or Chat tag write is `CanvasWriteStatus.TagsLocked` (outcome `Forbidden`, "The owner set this widget's tags; only they can
+   change them."); in a combined chat `canvas_update` the content and the lifetime still land and the result carries the note "Tags not
+   changed: the owner set them." Add-time tags from an agent are always accepted. A restore or any content write never touches tags.
+5. **Rate limit and idle clock.** An Owner write is never rate limited or budget-counted (`AcquireWrite`, unchanged); an Agent or Chat tag write
+   goes through the gate like every write. A tag write by anyone moves `LastWriteUtc` (it resets idle-canvas retention), as setting an expiry does.
+6. **Share link.** Tags and both times are added to the share allowlist on purpose (`SharedCanvasWidgetResponse.From` builds both the snapshot
+   and the live `widget-*` events); absent when empty or unknown. The public viewer shows them as text and has no filter or grouping.
+7. **The owner page.** Tag chips on each widget (a click toggles the filter), a "updated 5 min ago" line (absolute created and updated in the
+   tooltip; one 60 s interval rewrites the text only), a `#` button (comma separated; the server's normalised answer is shown), and a filter
+   bar (one chip per tag with counts, match any, Clear, "Showing n of m", hidden when nothing is tagged). Filtering sets `hidden` and never
+   changes geometry.
+8. **Group by tag is a separate, read-only view, and a widget appears under its FIRST tag only.** The board is a free-form pan/zoom grid
+   (stored `x/y/w/h`), so grouping cannot reorder anything: `groupLayout` computes a virtual position per widget (groups by tag name,
+   `untagged` last, widgets in stored reading order flowed across the 12 columns at their stored size, a header band with name, count and a
+   collapse toggle per group). Rendering one widget under every tag was rejected: `S.widgets` holds ONE live DOM element per widget
+   (chart instances, sandboxed html frames, answer forms), so a copy would be a second live element. Tag ORDER is therefore meaningful; the
+   filter chips still match any tag. While grouped, drag, resize and the placement PATCH are disabled and nothing writes `x/y`; switching
+   back restores the stored board exactly. The view and the collapsed groups persist per canvas in `localStorage`.
+9. **No `sw.js` `CACHE` bump.** `wwwroot/canvas/` and `wwwroot/shared/` are outside the `wwwroot/js/` shell and the worker skips `/canvas*`.
+
+Not built: a tag listing or filter on `canvas_list`, a tag rename or merge tool, a vocabulary or suggestions, colours, nested tags, filtering
+or grouping on the share viewer, a widget under every tag, drag between groups.

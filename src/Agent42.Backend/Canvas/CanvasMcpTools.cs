@@ -40,9 +40,16 @@ public sealed class CanvasMcpTools
     [Description(CanvasToolDescriptions.CanvasGet)]
     public static async Task<CallToolResult> GetAsync(
         IHttpContextAccessor http,
-        [Description("The canvasId from canvas_list or canvas_create.")] string canvasId)
+        [Description("The canvasId from canvas_list or canvas_create.")] string canvasId,
+        [Description("Optional: only widgets carrying ANY of these tags (normalised like canvas_set_widget_tags; an invalid tag is refused).")] string[]? tags = null)
     {
         var (caller, service) = Resolve(http);
+        var filter = CanvasTags.Normalize(tags, out var tagRefusal);
+        if (filter is null)
+        {
+            return Refuse(tagRefusal!);
+        }
+
         var result = await service.GetCanvasAsync(caller.UserId, caller.Author, canvasId);
         if (!result.Ok)
         {
@@ -51,7 +58,7 @@ public sealed class CanvasMcpTools
 
         var snapshot = result.Data!;
         var widgets = new List<object>();
-        foreach (var widget in snapshot.Widgets)
+        foreach (var widget in snapshot.Widgets.Where(w => filter.Count == 0 || w.Tags.Exists(filter.Contains)))
         {
             var content = await service.ReadWidgetContentAsync(caller.UserId, caller.Author, canvasId, widget.Id);
             widgets.Add(WidgetView(widget, content.Ok ? content.Data!.Content : null));
@@ -104,6 +111,18 @@ public sealed class CanvasMcpTools
     {
         var (caller, service) = Resolve(http);
         return Written(http, canvasId, await service.SetWidgetExpiryAsync(caller.UserId, caller.Author, canvasId, widgetId, expireAfterHours));
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.SetWidgetTagsName)]
+    [Description(CanvasToolDescriptions.CanvasSetWidgetTags)]
+    public static async Task<CallToolResult> SetWidgetTagsAsync(
+        IHttpContextAccessor http,
+        [Description("The canvas the widget is on.")] string canvasId,
+        [Description("The widgetId of a widget you created.")] string widgetId,
+        [Description("The complete tag list; [] clears. " + CanvasToolDescriptions.TagsArg)] string[] tags)
+    {
+        var (caller, service) = Resolve(http);
+        return Written(http, canvasId, await service.SetWidgetTagsAsync(caller.UserId, caller.Author, canvasId, widgetId, tags));
     }
 
     [McpServerTool(Name = CanvasToolDescriptions.UpdateWidgetName)]
@@ -242,6 +261,9 @@ public sealed class CanvasMcpTools
         questionState = widget.ExpiresUtc == default ? null : CanvasQuestionStates.Of(widget, DateTimeOffset.UtcNow),
         expireAfterHours = widget.ExpireAfterHours > 0 ? widget.ExpireAfterHours : (int?)null,
         removeAfterUtc = widget.RemoveAfterUtc == default ? (DateTimeOffset?)null : widget.RemoveAfterUtc,
+        tags = widget.Tags,
+        createdUtc = widget.CreatedUtc == default ? (DateTimeOffset?)null : widget.CreatedUtc,
+        updatedUtc = widget.ContentWhenUtc == default ? (DateTimeOffset?)null : widget.ContentWhenUtc,
         content,
     };
 

@@ -14,7 +14,16 @@ public sealed record CanvasShareRequest(bool Enabled, bool IncludeHtmlAndImages)
 /// there is no author id (an agent id is an internal handle), no blob key and no byte count.
 /// </summary>
 public sealed record SharedCanvasWidgetResponse(
-    string Id, string Kind, string Title, string AuthorName, string AuthorKind, int X, int Y, int W, int H, int Z, int Rev);
+    string Id, string Kind, string Title, string AuthorName, string AuthorKind, int X, int Y, int W, int H, int Z, int Rev,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CreatedUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? UpdatedUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Tags = null)
+{
+    /// <summary>The allowlisted view of a widget, shared by the snapshot and the live stream (ADR 0166 amendment: tags and times are shown, absent when unknown or empty).</summary>
+    internal static SharedCanvasWidgetResponse From(CanvasWidgetRecord w)
+        => new(w.Id, w.Kind, w.Title, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev,
+            w.CreatedUtc == default ? null : w.CreatedUtc, w.ContentWhenUtc == default ? null : w.ContentWhenUtc, w.Tags.Count == 0 ? null : [.. w.Tags]);
+}
 
 /// <summary>
 /// What a share link's viewer gets of a canvas: title, revision, widgets. No canvas id, no agents, no keys. <see cref="Live"/> is true
@@ -188,6 +197,6 @@ public static partial class AgentApi
             includeHtmlAndImages,
             [.. snapshot.Widgets
                 .Where(w => IsShownToViewer(w.Kind, includeHtmlAndImages))
-                .Select(w => new SharedCanvasWidgetResponse(w.Id, w.Kind, w.Title, w.AuthorName, w.AuthorKind, w.X, w.Y, w.W, w.H, w.Z, w.Rev))],
+                .Select(SharedCanvasWidgetResponse.From)],
             live);
 }

@@ -97,6 +97,43 @@ public sealed class CanvasWriterAdapterTests(SharedClusterFixture fixture) : Sha
         Assert.False(bad.Ok);
     }
 
+    // Tags (ADR 0166 amendment): a chat tags its OWN widgets only, in the same call as content and lifetime; an owner-set tag list is kept and
+    // reported as a note while the content and the lifetime still land.
+    [Fact]
+    public async Task Tags_OwnWidgetsOnly_CombinedUpdate_AndOwnerWinsAsANote()
+    {
+        var h = await NewHarnessAsync();
+        var mine = (await h.Writer.PushAsync(h.User, ChatA, h.CanvasId, "text", "Mine", "x", tags: ["Ops", "ci"])).WidgetId!;
+        var owners = (await h.Service.AddWidgetAsync(h.User, Owner, h.CanvasId, "text", "Owner's", "owner text")).Data!.Widget!.Id;
+        Assert.Equal(["ops", "ci"], (await WidgetAsync(h, mine)).Tags);
+
+        var byB = await h.Writer.UpdateAsync(h.User, ChatB, h.CanvasId, mine, null, null, tags: ["b"]);
+        var ofOwner = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, owners, null, null, tags: ["a"]);
+        var combined = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, mine, null, "fresh", expireAfterHours: 2, tags: ["docs"]);
+        var invalid = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, mine, null, null, tags: ["<b>"]);
+
+        Assert.False(byB.Ok);
+        Assert.False(ofOwner.Ok);
+        Assert.Empty((await WidgetAsync(h, owners)).Tags);
+        Assert.True(combined.Ok, combined.Message);
+        Assert.Null(combined.Note);
+        Assert.Equal(["docs"], (await WidgetAsync(h, mine)).Tags);
+        Assert.Equal(2, (await WidgetAsync(h, mine)).ExpireAfterHours);
+        Assert.False(invalid.Ok);
+
+        await h.Service.SetWidgetTagsAsync(h.User, Owner, h.CanvasId, mine, ["mine"]);
+        var locked = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, mine, null, "again", expireAfterHours: 5, tags: ["agent"]);
+        var lockedAlone = await h.Writer.UpdateAsync(h.User, ChatA, h.CanvasId, mine, null, null, tags: ["agent"]);
+
+        Assert.True(locked.Ok, locked.Message);
+        Assert.Equal("Tags not changed: the owner set them.", locked.Note);
+        Assert.Equal(["mine"], (await WidgetAsync(h, mine)).Tags);
+        Assert.Equal(5, (await WidgetAsync(h, mine)).ExpireAfterHours);
+        Assert.Equal("again", await ContentAsync(h, mine));
+        Assert.False(lockedAlone.Ok);
+        Assert.Contains("owner set", lockedAlone.Message);
+    }
+
     // AC1: B cannot change A's widget, nor an owner's or a stored agent's; A can change its own. Nothing is written on a refusal.
     [Fact]
     public async Task Update_ChangesOnlyTheChatsOwnWidgets()

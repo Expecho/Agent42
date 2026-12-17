@@ -235,20 +235,54 @@
     S.widgets.delete(id);
   }
 
+  // Tags and the last content write (ADR 0166 amendment). Agent text: textContent only, no filter or grouping on this page.
+  function relTime(ms) {
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "just now";
+    const m = s / 60;
+    if (m < 60) return `${Math.round(m)} min ago`;
+    const hr = m / 60;
+    return hr < 48 ? `${Math.round(hr)} h ago` : `${Math.round(hr / 24)} d ago`;
+  }
+
+  function renderTimes(rec) {
+    const w = rec.w;
+    const updated = w.updatedUtc ? Date.parse(w.updatedUtc) : NaN;
+    rec.times.textContent = Number.isFinite(updated) ? `updated ${relTime(updated)}` : "";
+    const bits = [];
+    if (w.createdUtc) bits.push(`Created ${new Date(w.createdUtc).toLocaleString()}`);
+    if (w.updatedUtc) bits.push(`Updated ${new Date(w.updatedUtc).toLocaleString()}`);
+    rec.times.title = bits.join(" · ");
+  }
+
+  function renderTagsAndTimes(rec) {
+    rec.tags.replaceChildren(...(Array.isArray(rec.w.tags) ? rec.w.tags : []).map(t => h("span", { class: "tag-chip", text: t })));
+    renderTimes(rec);
+  }
+
+  let tick = null;
+  function startTick() {
+    if (!tick) tick = setInterval(() => { for (const rec of S.widgets.values()) renderTimes(rec); }, 60000);
+  }
+
   function upsert(w, refetch) {
     let rec = S.widgets.get(w.id);
     if (!rec) {
       const title = h("span", { class: "w-title" });
       const kind = h("span", { class: "w-kind" });
+      const tags = h("span", { class: "w-tags" });
+      const times = h("span", { class: "w-times" });
       const badge = h("span", { class: "w-badge" });
       const body = h("div", { class: "w-body" });
       const el = h("section", { class: "widget", "data-widget": w.id, "data-kind": w.kind },
-        h("div", { class: "w-head" }, title, kind, badge), body);
-      rec = { w, el, body, title, kind, badge, contentRev: -1, token: 0 };
+        h("div", { class: "w-head" }, title, kind, tags, times, badge), body);
+      rec = { w, el, body, title, kind, tags, times, badge, contentRev: -1, token: 0 };
       S.widgets.set(w.id, rec);
       world.append(el);
+      startTick();
     }
     rec.w = w;
+    renderTagsAndTimes(rec);
     rec.title.textContent = w.title || w.kind;
     rec.kind.textContent = w.kind;
     // The author is a display name and a kind only; the server sends no author id.

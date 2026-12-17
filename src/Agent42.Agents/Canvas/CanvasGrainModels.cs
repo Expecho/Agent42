@@ -108,6 +108,18 @@ public sealed class CanvasWidgetRecord
     [Id(22)]
     public DateTimeOffset RemoveAfterUtc { get; set; }
 
+    /// <summary>When the widget was added (ADR 0166 amendment, tags and times); <c>default</c> for a widget stored before this field, which the API sends as absent.</summary>
+    [Id(23)]
+    public DateTimeOffset CreatedUtc { get; set; }
+
+    /// <summary>Optional labels, already normalised by <see cref="CanvasTags.Normalize"/>; the first is the primary one (group by tag). A <c>List</c>, never a collection expression into <c>IReadOnlyList</c> grain state.</summary>
+    [Id(24)]
+    public List<string> Tags { get; set; } = [];
+
+    /// <summary>True while the owner has set the tags: an agent or chat tag write is refused until the owner clears every tag (owner wins).</summary>
+    [Id(25)]
+    public bool TagsOwnerSet { get; set; }
+
     /// <summary>Blob bytes this widget holds: the current content plus every retained revision (a method, so it is not serialised).</summary>
     public long StoredBytes() => ContentBytes + Revisions.Sum(r => (long)r.ContentBytes);
 
@@ -210,6 +222,9 @@ public enum CanvasWriteStatus
 
     /// <summary><see cref="CanvasLimits.MaxOpenQuestionsPerCanvas"/> reached.</summary>
     QuestionLimit,
+
+    /// <summary>The owner set this widget's tags, so an agent or chat tag write is refused until the owner clears them (ADR 0166 amendment, tags).</summary>
+    TagsLocked,
 }
 
 /// <summary>The outcome of a grain write. Nothing changed unless <see cref="Status"/> is <see cref="CanvasWriteStatus.Ok"/>.</summary>
