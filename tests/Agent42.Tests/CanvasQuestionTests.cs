@@ -382,12 +382,92 @@ public sealed class CanvasQuestionServiceTests(SharedClusterFixture fixture) : S
         }
     }
 
-    private Harness NewHarness()
+    private Harness NewHarness(IOfficeActivity? office = null)
     {
         var blobs = new InMemoryCanvasBlobs();
         var hub = new CanvasEventHub();
-        var service = new CanvasService(new CanvasGrains(Cluster.GrainFactory), blobs, hub, new CanvasWriteLimiter(), NullLogger<CanvasService>.Instance);
+        var service = new CanvasService(new CanvasGrains(Cluster.GrainFactory), blobs, hub, new CanvasWriteLimiter(), NullLogger<CanvasService>.Instance, office: office);
         return new Harness("cqs-" + Guid.NewGuid().ToString("N"), service, blobs, hub, Cluster.GrainFactory);
+    }
+
+    // ---- the virtual office (ADR 0173) ----
+
+    [Fact]
+    public async Task Office_AgentWrite_ReportsWorkingAtTheWhiteboard_WithTheKindAsItsLabel()
+    {
+        var office = new RecordingOffice();
+        var h = NewHarness(office);
+        var canvas = await h.NewCanvasAsync();
+        var agent = await h.NewAgentAsync("Scout");
+
+        var added = await h.Service.AddWidgetAsync(h.User, agent, canvas, "markdown", "SECRET-TITLE", "SECRET content");
+        Assert.True(added.Ok, added.Message);
+
+        var (user, signal) = Assert.Single(office.Reports);
+        Assert.Equal(h.User, user);
+        Assert.Equal(OfficeIds.CanvasAgent(agent.Id), signal.AvatarId);
+        Assert.Equal((OfficeStates.Working, OfficeStations.Whiteboard, "markdown"), (signal.State, signal.Station, signal.Label));
+        Assert.Equal(OfficeIds.CanvasRef(canvas, added.Data!.Widget!.Id), signal.Ref);
+        Assert.DoesNotContain("SECRET", System.Text.Json.JsonSerializer.Serialize(signal));
+    }
+
+    [Fact]
+    public async Task Office_OwnerWrite_ReportsNothing()
+    {
+        var office = new RecordingOffice();
+        var h = NewHarness(office);
+        var canvas = await h.NewCanvasAsync();
+
+        var added = await h.Service.AddWidgetAsync(h.User, Owner, canvas, "markdown", "Mine", "text");
+
+        Assert.True(added.Ok, added.Message);
+        Assert.Empty(office.Signals);
+    }
+
+    [Fact]
+    public async Task Office_OpenQuestion_Waits_AndTheAnswerSendsTheAskerBack()
+    {
+        var office = new RecordingOffice();
+        var h = NewHarness(office);
+        var canvas = await h.NewCanvasAsync();
+        var agent = await h.NewAgentAsync("Scout");
+
+        var question = await h.AskAsync(canvas, agent);
+        var waiting = Assert.Single(office.Signals);
+        Assert.Equal((OfficeStates.Waiting, OfficeStations.UserDesk, "Waiting for you"), (waiting.State, waiting.Station, waiting.Label));
+        Assert.DoesNotContain("Deploy", System.Text.Json.JsonSerializer.Serialize(waiting));
+
+        var answered = await h.AnswerAsync(canvas, question.Id, 1, "\"yes\"");
+        Assert.True(answered.Ok, answered.Message);
+
+        Assert.Equal(OfficeStates.Idle, office.Signals[^1].State);
+        Assert.Equal(OfficeIds.CanvasAgent(agent.Id), office.Signals[^1].AvatarId);
+    }
+
+    [Fact]
+    public async Task Office_ADeclinedQuestion_SendsTheAskerBack()
+    {
+        var office = new RecordingOffice();
+        var h = NewHarness(office);
+        var canvas = await h.NewCanvasAsync();
+        var question = await h.AskAsync(canvas, await h.NewAgentAsync("Scout"));
+
+        var declined = await h.Service.AnswerQuestionAsync(h.User, Owner, canvas, question.Id, 1, null, declined: true);
+
+        Assert.True(declined.Ok, declined.Message);
+        Assert.Equal(OfficeStates.Idle, office.Signals[^1].State);
+    }
+
+    [Fact]
+    public async Task Office_AThrowingOffice_NeverFailsAWrite()
+    {
+        var h = NewHarness(new RecordingOffice { Throw = true });
+        var canvas = await h.NewCanvasAsync();
+        var agent = await h.NewAgentAsync("Scout");
+
+        var added = await h.Service.AddWidgetAsync(h.User, agent, canvas, "markdown", "T", "text");
+
+        Assert.True(added.Ok, added.Message);
     }
 
     [Fact]

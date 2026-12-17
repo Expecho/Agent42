@@ -35,19 +35,22 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     // A service over the shared cluster and a runner of its own. Pushes go to a recorder of its own, so a test sees exactly what the service sent.
     private sealed class Harness : IDisposable
     {
-        public Harness(TestCluster cluster, BackgroundRunOptions? options = null, IUserModelCatalogProvider? catalogs = null)
+        public Harness(TestCluster cluster, BackgroundRunOptions? options = null, IUserModelCatalogProvider? catalogs = null, IOfficeActivity? office = null)
         {
             var chatTurns = ChatTurnTestOptions.Fast();
             var stores = new ChatTurnStores(new InMemoryChatTurnBlobs(), chatTurns, TimeProvider.System);
             var registry = new ChatTurnRegistry(chatTurns, TimeProvider.System);
             Runner = new ChatTurnRunner(
                 stores, registry, new ChatTurnTail(registry, stores, chatTurns, TimeProvider.System), chatTurns,
-                new EnvironmentReplicaIdentity(), TimeProvider.System, Lifetime, NullLoggerFactory.Instance);
+                new EnvironmentReplicaIdentity(), TimeProvider.System, Lifetime, NullLoggerFactory.Instance, office, cluster.GrainFactory);
+            Office = office;
             Grains = cluster.GrainFactory;
             Service = Create(options, catalogs);
         }
 
         public FakeLifetime Lifetime { get; } = new();
+
+        public IOfficeActivity? Office { get; }
 
         public ChatTurnRunner Runner { get; }
 
@@ -62,7 +65,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         {
             Service = new BackgroundRunService(
                 Runner, Grains, catalogs ?? DefaultCatalogs(), Push, options ?? new BackgroundRunOptions(), TimeProvider.System,
-                NullLogger<BackgroundRunService>.Instance);
+                NullLogger<BackgroundRunService>.Instance, Office);
             return Service;
         }
 
@@ -99,6 +102,49 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
 
     private async Task<IReadOnlyList<ChatTurn>> WaitResultAsync(IAgentGrain origin)
         => await TestWait.WaitForAsync(() => origin.GetHistoryAsync(), h => ResultTurns(h) >= 1, "the result turn in the origin chat");
+
+    // ---- the virtual office (ADR 0173) ----
+
+    [Fact]
+    public async Task Office_StartAndFinish_ReportAwayThenIdle()
+    {
+        var office = new RecordingOffice();
+        using var harness = new Harness(Cluster, office: office);
+        await SeedOriginAsync(Alice, "origin-office");
+
+        var runId = (await harness.Service.StartAsync(Alice, "origin-office", "SECRET task text", null)).RunId!;
+        await WaitTerminalAsync(Alice, runId);
+        await TestWait.WaitUntilAsync(() => office.Signals.Any(s => s.State == OfficeStates.Idle), "the finish signal");
+
+        var signals = office.Signals.Where(s => s.AvatarId == OfficeIds.Background(runId)).ToList();
+        Assert.Equal(OfficeStates.Away, signals[0].State);
+        Assert.Equal("Background run", signals[0].Label);
+        Assert.Equal(OfficeStations.Door, signals[0].Station);
+        Assert.Equal(OfficeStates.Idle, signals[^1].State);
+        Assert.Equal("completed", signals[^1].Label);
+        // The run's Title is task text: it never reaches the office.
+        Assert.DoesNotContain(office.Signals, s => System.Text.Json.JsonSerializer.Serialize(s).Contains("SECRET", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Office_RunTurn_DoesNotMoveTheStoredAgentAvatar()
+    {
+        var office = new RecordingOffice();
+        using var harness = new Harness(Cluster, office: office);
+        await SeedOriginAsync(Alice, "origin-office2");
+
+        var runId = (await harness.Service.StartAsync(Alice, "origin-office2", "Do a thing", null)).RunId!;
+        await WaitTerminalAsync(Alice, runId);
+        await TestWait.WaitUntilAsync(() => office.Signals.Any(s => s.State == OfficeStates.Idle), "the finish signal");
+
+        // Everything the run did, its turn included, is on its own avatar; no stored agent is touched.
+        Assert.All(office.Signals, s =>
+        {
+            Assert.Equal(OfficeAvatarKinds.Background, s.AvatarKind);
+            Assert.Equal(OfficeIds.Background(runId), s.AvatarId);
+        });
+        Assert.All(office.Signals.Where(s => s.TurnId is not null), s => Assert.Fail("a background turn must not carry a turn id"));
+    }
 
     [Fact]
     public async Task RunsInSeparateChat()

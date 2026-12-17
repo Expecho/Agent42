@@ -1,0 +1,32 @@
+# Virtual office
+
+`/office/` is a **read-only live view of your agents at work**, drawn as an isometric office. Open it from the sidebar footer (the isometric-box button, next to Canvas); the back arrow returns to the chat.
+
+## What you see
+
+- **Your stored agents** and **canvas agents** each have a desk. A tool call sends the avatar to a station: web search and page reading to the **library**, documents and past chats to the **files**, image generation to the **studio**, canvas tools to the **whiteboard**, tools from outside servers (MCP) to the **outside line**, everything else stays at the desk.
+- **A fleet task** opens a team room; each team the planner starts gets a room of its own, agents sit in their room (six seats, then a "+N" badge), the judge walks to the room's review table, and a question the fleet asks puts an avatar at **your desk** with a "?" bubble. When the task finishes the rooms dim and go.
+- **A canvas agent** that writes walks to the whiteboard; one that asks you a question waits at your desk with a "?" until you answer or decline.
+- **A background run** is its own avatar that walks out the door and comes back (with an alert if it failed).
+- A failed turn shows an alert bubble ("!") for ten minutes or until the next turn. Nothing for a while: the avatar settles, and now and then wanders to the coffee machine (not with reduced motion).
+
+Click an avatar to open what it is doing: the chat for chat and background avatars (there is no conversation deep link yet), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
+
+**List** switches to a table of the same data (agent, kind, state, doing, link), the default on a small screen and what a screen reader gets; a live region announces only "waiting" and "failed" changes. With `prefers-reduced-motion` avatars jump instead of walking.
+
+## What it never shows
+
+Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. Plain chats (no stored agent) have no avatar.
+
+## Limits (v1)
+
+- The view is **live state in the server's memory**, not history: after a restart it starts empty and fills as things happen. An open canvas question only reappears when its agent next writes.
+- Only chats opened in the app and background runs appear; chat-app (Telegram, Slack...) replies, scheduled reminders and `/api/agent-run` calls have no avatar of their own.
+- One viewer cap: four open office tabs per user.
+
+## For developers
+
+- Decision and rationale: ADR 0173. Backend in `src/Agent42.Backend/Office/` (`OfficePresenceHub`, `OfficeRoster`, `OfficeFleetMapper`, `OfficeChatMapper`, `OfficeStationMap`, `AgentApi.Office.cs`); frontend in `src/Agent42.Backend/wwwroot/office/` (classic scripts, `office-scene.js` is the only renderer).
+- Producers report through an optional `IOfficeActivity`; hosts call `AddOffice()` after `AddCanvasService()`.
+- Offline demo: `Office__DemoFeed=true dotnet run --project tools/Agent42.DevHost` plays a scripted loop for `local-dev` (`Office__DemoStepMs` sets the pace); the Playwright `office.spec.mjs` runs against it.
+- Endpoints: `GET /api/office/snapshot`, `GET /api/office/stream` (SSE: `snapshot`, `signal`, `ping`, `resnapshot`).

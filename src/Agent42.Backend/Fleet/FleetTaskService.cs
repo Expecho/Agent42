@@ -40,7 +40,8 @@ public sealed partial class FleetTaskService(
     IFleetCompletionNotifier? notifier = null,
     IPushNotificationSender? push = null,
     FleetLessonService? lessons = null,
-    FleetSettingsService? settings = null) : IHostedService
+    FleetSettingsService? settings = null,
+    IOfficeActivity? office = null) : IHostedService
 {
     /// <summary>The usage dashboard's application dimension for fleet tokens (ADR 0031).</summary>
     public const string ApplicationName = "Agent42 fleet";
@@ -208,7 +209,7 @@ public sealed partial class FleetTaskService(
             }
 
             var budget = new FleetBudget(record.MaxTokens, effective.MaxAgentsPerTask, effective.BudgetSoftLimit, effective.MaxConcurrentSubTeamsPerLevel, effective.MaxTeamDepth);
-            var log = new FleetEventLog(store, record.UserId, record.Id, options.MaxEventLogBytes, _time);
+            var log = new FleetEventLog(store, record.UserId, record.Id, options.MaxEventLogBytes, _time, OfficeObserver(record), logger);
             // A task started from a chat has nobody on the page to answer it (ADR 0115): it never opens a question.
             IFleetInteraction interaction = record.OriginConversationId is null ? new FleetQuestions(log, () => NotifyNeedsInput(record)) : new DecliningFleetInteraction(log);
             _running[record.Id] = new RunningFleetTask(record, budget, log, interaction, effective);

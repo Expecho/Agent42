@@ -43,7 +43,7 @@ public sealed record FleetEvent(long Seq, string Type, DateTimeOffset Time, Json
 /// events not yet confirmed in the store under ONE lock, so every event is either in the store, in the snapshot or in
 /// the subscriber's channel. The reader skips anything at or below the last sequence number it sent.</para>
 /// </summary>
-public sealed class FleetEventLog(IFleetStore store, string userId, string taskId, long maxBytes, TimeProvider? time = null) : IFleetEventSink
+public sealed class FleetEventLog(IFleetStore store, string userId, string taskId, long maxBytes, TimeProvider? time = null, Action<FleetEvent>? observer = null, ILogger? logger = null) : IFleetEventSink
 {
     private static readonly HashSet<string> TextTypes = ["agent.text", "agent.thinking"];
 
@@ -74,14 +74,25 @@ public sealed class FleetEventLog(IFleetStore store, string userId, string taskI
     public void Publish(string type, object data)
     {
         var node = JsonSerializer.SerializeToNode(data, FleetTeamPlan.JsonOptions);
+        FleetEvent evt;
         lock (_gate)
         {
-            var evt = new FleetEvent(++_seq, type, _lastEventAt = _time.GetUtcNow(), node);
+            evt = new FleetEvent(++_seq, type, _lastEventAt = _time.GetUtcNow(), node);
             _pending.Add(evt);
             foreach (var subscriber in _subscribers)
             {
                 subscriber.Writer.TryWrite(evt);
             }
+        }
+
+        // The virtual office's observer (ADR 0173): after the seq is assigned, outside the lock, and never into the run.
+        try
+        {
+            observer?.Invoke(evt);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Fleet task {TaskId}: the event observer failed on {Type}", taskId, type);
         }
     }
 

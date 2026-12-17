@@ -19,9 +19,10 @@ public sealed record StartedTurn(string TurnId, ChatTurnTailSession Session);
 /// stop the turn (ADR 0046). It is also a hosted service only so a shutdown waits for the pumps' last writes (the
 /// <c>interrupted</c> marker of a graceful rollover); the cancellation itself has already happened at <c>ApplicationStopping</c>.</para>
 /// </summary>
-public sealed class ChatTurnRunner(
+public sealed partial class ChatTurnRunner(
     ChatTurnStores stores, ChatTurnRegistry registry, ChatTurnTail tail, ChatTurnOptions options,
-    IReplicaIdentity replica, TimeProvider time, IHostApplicationLifetime lifetime, ILoggerFactory loggers) : IHostedService
+    IReplicaIdentity replica, TimeProvider time, IHostApplicationLifetime lifetime, ILoggerFactory loggers,
+    IOfficeActivity? officeActivity = null, IGrainFactory? grains = null) : IHostedService
 {
     private readonly ConcurrentDictionary<Guid, Task> _running = new();
     private readonly ILogger _logger = loggers.CreateLogger<ChatTurnRunner>();
@@ -46,7 +47,7 @@ public sealed class ChatTurnRunner(
     /// </summary>
     public async Task<StartedTurn> StartAsync(
         string userId, string conversationId, bool ephemeral, IAsyncEnumerable<AgentStreamEvent> source,
-        Func<PumpedTurnEnd, Task>? onCompleted = null)
+        Func<PumpedTurnEnd, Task>? onCompleted = null, OfficeTurnTag? office = null)
     {
         var turnId = Guid.NewGuid().ToString("N");
         var (meta, persisting) = await TryCreateAsync(stores.For(ephemeral), userId, conversationId, turnId);
@@ -57,7 +58,8 @@ public sealed class ChatTurnRunner(
 
         var feed = registry.Add(userId, conversationId, turnId, ephemeral);
         var writer = new ChatTurnWriter(stores.For(ephemeral), userId, conversationId, meta, options, time, loggers.CreateLogger<ChatTurnWriter>(), persisting);
-        var pump = new ChatTurnPump(writer, feed, loggers.CreateLogger<ChatTurnPump>(), telemetry, application);
+        var pump = new ChatTurnPump(writer, feed, loggers.CreateLogger<ChatTurnPump>(), telemetry, application,
+            ephemeral ? null : await OfficeObserverAsync(userId, conversationId, turnId, office));
 
         var id = Guid.NewGuid();
         _running[id] = Task.Run(async () =>

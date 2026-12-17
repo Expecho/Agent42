@@ -32,7 +32,7 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
         FleetOptions? options = null, FleetToolCatalog? tools = null, IChatClient? client = null,
         IDocumentIndex? documents = null, IEmbeddingGenerator<string, Embedding<float>>? embeddings = null,
         IFleetCompletionNotifier? notifier = null, FleetStore? store = null, bool userSettings = false,
-        IPushNotificationSender? push = null, TimeProvider? time = null)
+        IPushNotificationSender? push = null, TimeProvider? time = null, IOfficeActivity? office = null)
     {
         store ??= _store;
         var effective = options ?? new FleetOptions { ApprovalDepth = -1, JudgeDepth = -1 };
@@ -50,7 +50,8 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
             ingestion: documents is null ? null : new DocumentIngestionService(new DocumentTextExtractor(), new DocumentChunker(), provider, documents),
             notifier: notifier,
             push: push,
-            settings: userSettings ? new FleetSettingsService(effective, store, new FixedCatalogs()) : null);
+            settings: userSettings ? new FleetSettingsService(effective, store, new FixedCatalogs()) : null,
+            office: office);
         _services.Add(service);
         return service;
     }
@@ -78,6 +79,40 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
         var types = (await _store.ReadEventsAsync(Alice, taskId!)).Select(TypeOf).ToList();
         Assert.Equal("task.started", types[0]);
         Assert.Equal("task.finished", types[^1]);
+    }
+
+    /// <summary>ADR 0173: a task's events reach the office as signals for its own user, and nothing of the content comes along.</summary>
+    [Fact]
+    public async Task OfficeObserver_ReceivesTheTasksSignals()
+    {
+        var office = new RecordingOffice();
+        var service = Service(office: office);
+
+        var (taskId, _) = await service.SubmitAsync(Alice, new(OnePlan, Model: FleetRunHarness.ModelA));
+        await FinishedAsync(service, Alice, taskId!);
+
+        Assert.All(office.Reports, r => Assert.Equal(Alice, r.UserId));
+        var signals = office.Signals;
+        Assert.Contains(signals, s => s.AvatarKind == OfficeAvatarKinds.Room && s.State == OfficeStates.Working);
+        Assert.Contains(signals, s => s.AvatarKind == OfficeAvatarKinds.Fleet && s.State == OfficeStates.Working);
+        var last = signals[^1];
+        Assert.True(last.EndsGroup);
+        Assert.Equal(taskId, last.Group);
+        Assert.Equal("completed", last.Label);
+        Assert.DoesNotContain(signals, s => (s.Label ?? "").Contains("haiku", StringComparison.OrdinalIgnoreCase)
+            || (s.Label ?? "").Contains("help you today", StringComparison.Ordinal));
+    }
+
+    /// <summary>ADR 0173: a broken office never fails the task it watches.</summary>
+    [Fact]
+    public async Task OfficeObserver_ThrowingOffice_DoesNotFailTheTask()
+    {
+        var service = Service(office: new RecordingOffice { Throw = true });
+
+        var (taskId, _) = await service.SubmitAsync(Alice, new(OnePlan, Model: FleetRunHarness.ModelA));
+        var done = await FinishedAsync(service, Alice, taskId!);
+
+        Assert.Equal(FleetTaskStatus.Done, done.Status);
     }
 
     /// <summary>Found in the DevHost smoke run: a task whose planner never produces a team is a failure, not a done
