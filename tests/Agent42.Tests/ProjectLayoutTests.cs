@@ -172,6 +172,7 @@ public sealed class ProjectLayoutTests
         { "Models/AgentApi.Models.cs", "MapModelEndpoints" },
         { "Tools/AgentApi.Tools.cs", "MapToolEndpoints" },
         { "StoredAgents/AgentApi.StoredAgents.cs", "MapStoredAgentEndpoints" },
+        { "StoredAgents/AgentApi.AgentEvals.cs", "MapAgentEvalEndpoints" },
         { "Users/AgentApi.Users.cs", "MapUserEndpoints" },
         { "Speech/AgentApi.Speech.cs", "MapSpeechEndpoints" },
         { "Push/AgentApi.Push.cs", "MapPushEndpoints" },

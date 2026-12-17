@@ -4064,6 +4064,17 @@ body.is-incognito .topbar {
 
 .agent-webhook__row--empty { opacity: 0.7; }
 
+/* The agent's evals panel (ADR 0172): a list of cases, an inline editor and the last run's results. */
+.agent-evals__case, .agent-evals__result { padding: 8px; border: 1px solid var(--line); border-radius: 6px; list-style: none; }
+.agent-evals__result--pass { border-color: var(--green, var(--line)); }
+.agent-evals__result--fail, .agent-evals__result--error { border-color: var(--red); }
+.agent-evals__meta { opacity: 0.7; }
+.agent-evals__prompt { margin: 4px 0; white-space: pre-wrap; }
+.agent-evals__check { display: block; }
+.agent-evals__editor, .agent-evals__assertions { display: flex; flex-direction: column; gap: 6px; }
+.agent-evals__assertion { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-evals__answer { white-space: pre-wrap; max-height: 12em; overflow: auto; }
+
 /* MCP App cards (ADR 0133): a third-party view in a sandboxed frame, under the tool chip in the bubble. */
 .mcp-app { margin: 0.6rem 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); overflow: hidden; }
 .mcp-app__bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line-soft); font-size: 0.8rem; color: var(--ink-dim); }

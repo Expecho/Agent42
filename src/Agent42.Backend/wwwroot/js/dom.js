@@ -208,7 +208,19 @@ export const agentTabs = wireTabs([
   [document.getElementById("tabAgentApi"), document.getElementById("panelAgentApi")],
   // APPENDED, never inserted: saveAgent selects the API-key tab as index 2.
   [document.getElementById("tabAgentWebhook"), document.getElementById("panelAgentWebhook")],
+  [document.getElementById("tabAgentEvals"), document.getElementById("panelAgentEvals")],
 ]);
+
+// The agent's evals panel (ADR 0172).
+export const agentEvalsUnsaved = document.getElementById("agentEvalsUnsaved");
+export const agentEvalsSection = document.getElementById("agentEvalsSection");
+export const agentEvalsList = document.getElementById("agentEvalsList");
+export const agentEvalsEditor = document.getElementById("agentEvalsEditor");
+export const agentEvalsAddBtn = document.getElementById("agentEvalsAddBtn");
+export const agentEvalsRunBtn = document.getElementById("agentEvalsRunBtn");
+export const agentEvalsEstimate = document.getElementById("agentEvalsEstimate");
+export const agentEvalsStatus = document.getElementById("agentEvalsStatus");
+export const agentEvalsResults = document.getElementById("agentEvalsResults");
 
 export const defaultModelSelect = document.getElementById("defaultModelSelect");
 export const embeddingModelSelect = document.getElementById("embeddingModelSelect");

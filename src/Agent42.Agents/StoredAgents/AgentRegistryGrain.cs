@@ -16,6 +16,14 @@ public sealed class AgentRegistryState
     /// </summary>
     [Id(1)]
     public bool ResearchAgentSeeded { get; set; }
+
+    /// <summary>
+    /// Eval cases per agent id (ADR 0172). Trailing and defaulted, so every existing registry reads an empty
+    /// dictionary with no migration. It may read back <c>null</c> on the Cosmos JSON path when the document lacks it,
+    /// so every use goes through <c>AgentRegistryGrain.Cases</c>. Dropped with the agent, in the same write.
+    /// </summary>
+    [Id(2)]
+    public Dictionary<string, List<EvalCase>> EvalCases { get; set; } = new();
 }
 
 /// <summary>
@@ -192,7 +200,10 @@ public sealed class AgentRegistryGrain : Grain, IAgentRegistryGrain
         // Delete order (constraint 2): remove from the registry (write) FIRST, THEN deregister the hash.
         // A mid-failure leaves at worst an orphan directory entry, and the run endpoint re-checks the
         // agent exists after resolving — so a resolved-but-deleted agent still fails closed (401).
+        // The agent's eval cases go in the SAME write (ADR 0172): a separate write could strand cases of a deleted agent
+        // in the one document every registry write shares.
         _state.State.Agents.RemoveAll(a => a.Id == id);
+        Cases().Remove(id);
         await _state.WriteStateAsync();
 
         if (!string.IsNullOrEmpty(agent.ApiKeyHash))
@@ -202,6 +213,70 @@ public sealed class AgentRegistryGrain : Grain, IAgentRegistryGrain
 
         await EmailLifecycle().ReleaseAsync(agent);
     }
+
+    public Task<IReadOnlyList<EvalCase>> GetEvalCasesAsync(string agentId)
+        => Task.FromResult<IReadOnlyList<EvalCase>>(
+            Cases().TryGetValue(agentId, out var cases) ? [.. cases] : []);
+
+    public async Task<EvalCasesSaveResult> SetEvalCasesAsync(string agentId, IReadOnlyList<EvalCase> cases)
+    {
+        if (_state.State.Agents.All(a => a.Id != agentId))
+        {
+            return new EvalCasesSaveResult([], "Unknown agent.");
+        }
+
+        var error = ValidateCases(cases);
+        if (error is not null)
+        {
+            return new EvalCasesSaveResult(await GetEvalCasesAsync(agentId), error);
+        }
+
+        // Ids are the grain's to mint: a request keeps an id only when it names a case this agent already has and no
+        // earlier case in the same request claimed it, so a client can neither pick one nor collide two cases.
+        var known = Cases().TryGetValue(agentId, out var existing) ? existing.Select(c => c.Id).ToHashSet() : [];
+        var claimed = new HashSet<string>();
+        var kept = cases
+            .Select(c => c with
+            {
+                Id = known.Contains(c.Id) && claimed.Add(c.Id) ? c.Id : Guid.NewGuid().ToString("n"),
+                Assertions = c.Assertions?.ToList() ?? [],
+                AllowTools = c.AllowTools?.Distinct(StringComparer.Ordinal).ToList() ?? [],
+            })
+            .ToList();
+
+        var others = Cases().Where(kv => kv.Key != agentId).Sum(kv => kv.Value.Sum(EvalLimits.SizeOf));
+        if (others + kept.Sum(EvalLimits.SizeOf) > EvalLimits.MaxTotalBytesPerUser)
+        {
+            // Refused BEFORE the write: the registry document is shared by every agent of the user, so the cap is
+            // what keeps it writable (ADR 0172).
+            return new EvalCasesSaveResult(await GetEvalCasesAsync(agentId), "Your eval cases take too much space in total. Delete some first.");
+        }
+
+        if (kept.Count == 0)
+        {
+            Cases().Remove(agentId);
+        }
+        else
+        {
+            Cases()[agentId] = kept;
+        }
+
+        await _state.WriteStateAsync();
+        return new EvalCasesSaveResult(kept, null);
+    }
+
+    private static string? ValidateCases(IReadOnlyList<EvalCase> cases)
+    {
+        if (cases.Count > EvalLimits.MaxCasesPerAgent)
+        {
+            return $"An agent holds at most {EvalLimits.MaxCasesPerAgent} eval cases.";
+        }
+
+        return cases.Select(EvalLimits.Validate).FirstOrDefault(e => e is not null);
+    }
+
+    // The Cosmos JSON path binds a key a document lacks to null, not to the C# default (rule 2).
+    private Dictionary<string, List<EvalCase>> Cases() => _state.State.EvalCases ??= new();
 
     // The email directory entry for a raw token (ADR 0096): its own grain type, never the key directory, so an
     // address can never authenticate as an API key. The registry keeps it in sync on every token change.

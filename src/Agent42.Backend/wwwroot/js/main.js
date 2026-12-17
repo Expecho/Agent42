@@ -46,6 +46,7 @@ import { wireUsage } from "./usage.js";
 import { wireUserMenu } from "./usermenu.js";
 import { wireVoice } from "./voice.js";
 import { wireWebhooks } from "./webhooks.js";
+import { wireEvals } from "./agentevals.js";
 
 // Paint the last-known agents + conversations from the cache at startup, so an offline (or slow)
 // load shows the user's data before—or instead of—the network fetch resolving. The fire-and-forget
@@ -105,6 +106,7 @@ wireUsage();
 wireSpeech();
 wireVoice();
 wireWebhooks();
+wireEvals();
 wirePwa();
 
 /* ————— init ————— */

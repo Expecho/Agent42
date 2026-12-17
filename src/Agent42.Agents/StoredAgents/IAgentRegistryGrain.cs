@@ -52,7 +52,26 @@ public interface IAgentRegistryGrain : IGrainWithStringKey
     /// <summary>Removes a stored agent (and deregisters its key and email address). No-op if it isn't registered.</summary>
     [Alias("DeleteAsync")]
     Task DeleteAsync(string id);
+
+    /// <summary>The eval cases of one agent (ADR 0172), empty when it has none or the agent is unknown.</summary>
+    [Alias("GetEvalCasesAsync")]
+    Task<IReadOnlyList<EvalCase>> GetEvalCasesAsync(string agentId);
+
+    /// <summary>
+    /// Replaces the eval cases of one agent. Validates every case and enforces the per-agent caps and the per-user
+    /// total (<see cref="EvalLimits"/>) BEFORE the write, so a refusal changes nothing and leaves the registry writable.
+    /// Case ids are minted here for a blank one.
+    /// </summary>
+    [Alias("SetEvalCasesAsync")]
+    Task<EvalCasesSaveResult> SetEvalCasesAsync(string agentId, IReadOnlyList<EvalCase> cases);
 }
+
+/// <summary>The outcome of <see cref="IAgentRegistryGrain.SetEvalCasesAsync"/>: the stored cases, or the reason it was refused.</summary>
+[GenerateSerializer]
+[Alias("Agent42.Agents.EvalCasesSaveResult")]
+public sealed record EvalCasesSaveResult(
+    [property: Id(0)] IReadOnlyList<EvalCase> Cases,
+    [property: Id(1)] string? Error);
 
 /// <summary>
 /// The outcome of <see cref="IAgentRegistryGrain.SaveAsync"/>: the stored definition plus the raw API

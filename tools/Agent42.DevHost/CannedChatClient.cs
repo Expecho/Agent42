@@ -221,6 +221,12 @@ public sealed partial class CannedChatClient : IChatClient
     /// </summary>
     public const string PushCapTrigger = "spam notifications";
 
+    /// <summary>
+    /// Drives ONE <c>get_date</c> call (always on), so the agent evals e2e (ADR 0172) has a tool-call trajectory to assert on.
+    /// Collides with none of the branches below ("cancel", "remind", "look up").
+    /// </summary>
+    public const string EvalTrigger = "check today's date";
+
     // The demo link tool registered on the offline MCP group in Program.cs. Its RESULT carries an absolute
     // URL that nobody typed, so it is readable only if the harvest allowlisted it.
     private const string LinkToolName = "demo_find_links";
@@ -334,9 +340,9 @@ public sealed partial class CannedChatClient : IChatClient
             return pushCalls >= PushToolLimits.MaxPushesPerTurn + 1 ? null : BuildPushCall(pushCalls + 1);
         }
 
-        if (text.Contains(PushTrigger, StringComparison.OrdinalIgnoreCase))
+        if (SingleToolCall(text) is { } single)
         {
-            return BuildPushCall(null);
+            return single;
         }
 
         if ((ArtifactCall(list, lastUserIndex, text, options) ?? AppCall(text, options)) is { } artifact)
@@ -498,6 +504,20 @@ public sealed partial class CannedChatClient : IChatClient
 
     // A push call. `ordinal` suffixes the title and varies the CallId for the multi-call cap case; null
     // means the single-call case, where one hardcoded id is fine (every other builder here does that).
+    // The triggers that drive exactly one call: a notification (ADR 0075) and the date lookup the agent evals e2e asserts on
+    // (ADR 0172). Kept out of the main chain so its cognitive complexity stays under S3776.
+    private static FunctionCallContent? SingleToolCall(string text)
+    {
+        if (text.Contains(PushTrigger, StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildPushCall(null);
+        }
+
+        return text.Contains(EvalTrigger, StringComparison.OrdinalIgnoreCase)
+            ? new FunctionCallContent("eval-date-call-1", "get_date", new Dictionary<string, object?>())
+            : null;
+    }
+
     private static FunctionCallContent BuildPushCall(int? ordinal) =>
         new(
             ordinal is null ? "push-call-1" : $"push-call-{ordinal}",

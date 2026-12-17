@@ -198,7 +198,7 @@ writer next to the keyed MCP agents. The seven points below were fixed in that p
   keeps accepting the older `?canvas={id}` that the MCP results use.
 - **P5 - Surfaces.** Allowed: the browser chat, chat-gateway chats (ADR 0111) and background-run children (ADR 0165). Refused: incognito
   chats (nothing may be persisted outside the conversation). Excluded: Copilot chats (their built-in shell runs unasked), fleet agents,
-  and `ask_agent` over the agent MCP server (`ExcludedFromAskAgent` in `AgentMcpRunner`, ADR 0070's surface). `/api/agent-run`
+  and `ask_agent` over the agent MCP server (`ExcludedFromAskAgent` in `AgentToolNarrowing`, ADR 0070's surface). `/api/agent-run`
   keeps the tools, as it does the other selectable tools.
 - **P6 - Per-turn cap.** At most 10 canvas writes a turn (`CanvasToolLimits.MaxPushesPerTurn`), counting successful pushes **and**
   updates, on the `TurnContext` (ADR 0106), identically for an interactive turn and a background run. The 100-widget canvas cap and the

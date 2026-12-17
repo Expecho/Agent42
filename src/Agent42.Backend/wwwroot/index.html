@@ -311,6 +311,8 @@
                 aria-selected="false" aria-controls="panelAgentApi" tabindex="-1">API key</button>
         <button class="agent-form__tab" type="button" role="tab" id="tabAgentWebhook"
                 aria-selected="false" aria-controls="panelAgentWebhook" tabindex="-1">Webhook</button>
+        <button class="agent-form__tab" type="button" role="tab" id="tabAgentEvals"
+                aria-selected="false" aria-controls="panelAgentEvals" tabindex="-1">Evals</button>
       </div>
 
       <!-- General panel: persona fields + the ADR 0022 per-agent API key (an agent-level access
@@ -466,6 +468,25 @@
           </div>
           <span class="agent-form__label">// recent deliveries</span>
           <ul class="agent-webhook__log" id="agentWebhookLog"></ul>
+        </section>
+      </div>
+
+      <!-- Evals (ADR 0172). APPENDED after the webhook tab, like it gated on a SAVED agent (cases are keyed by the agent
+           id). Every button is type="button" so none submits the agent form. The list, editor and results are built by
+           js/agentevals.js with textContent only. -->
+      <div class="agent-form__panel" role="tabpanel" id="panelAgentEvals" aria-labelledby="tabAgentEvals" hidden>
+        <p class="agent-form__note" id="agentEvalsUnsaved">Save the agent first, then add eval cases.</p>
+        <section class="agent-form__section" id="agentEvalsSection" hidden>
+          <p class="agent-form__note">An eval sends one prompt to this agent in a throwaway chat and checks which tools it called and what it answered. Nothing is saved or shown in your chat list. Runs spend model calls on your own provider.</p>
+          <ul class="agent-webhook__log" id="agentEvalsList"></ul>
+          <div id="agentEvalsEditor"></div>
+          <div class="agent-webhook__actions">
+            <button class="agent-form__btn" type="button" id="agentEvalsAddBtn">Add case</button>
+            <button class="agent-form__btn agent-form__btn--primary" type="button" id="agentEvalsRunBtn">Run all</button>
+          </div>
+          <p class="agent-form__note" id="agentEvalsEstimate"></p>
+          <p class="agent-form__note" id="agentEvalsStatus" role="status"></p>
+          <ul class="agent-webhook__log" id="agentEvalsResults"></ul>
         </section>
       </div>
 

@@ -56,7 +56,7 @@ turn (the ADR 0098 shape). No new container, grain state, Bicep or frontend.
 7. **Copilot chats get it** through `CopilotFunctions` → `SelectableTools`. The tools need only the index and a grain
    call on the activation scheduler. Compaction does not reach Copilot's own SessionFs transcript; that is accepted.
    Research agent (`EnabledTools = [web_search]`) and fleet (`FleetToolCatalog`) do not get it.
-8. **`ask_agent` strips it at bind time** (amends ADR 0070). `AgentMcpRunner.WithoutOwnerScopedTools`, formerly
+8. **`ask_agent` strips it at bind time** (amends ADR 0070). `AgentToolNarrowing.WithoutOwnerScopedTools` (moved out of `AgentMcpRunner`, ADR 0172), formerly
    `WithoutMemoryOrPush`, already removed memory because recall "would hand that caller content from the owner's
    unrelated conversations". These tools do that verbatim. The filter only narrows.
 

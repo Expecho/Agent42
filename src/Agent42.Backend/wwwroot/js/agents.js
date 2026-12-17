@@ -12,6 +12,7 @@ import { conversations, renderSidebar } from "./sidebar.js";
 import { clearThread, setEmptyVisible } from "./thread.js";
 import { allToolKeys, readToolChecks, renderToolChecks, toolCatalog } from "./tools.js";
 import { openWebhookPanel } from "./webhooks.js";
+import { openEvalsPanel } from "./agentevals.js";
 
 // Incognito flag for the active chat (ADR 0034). Fixed at chat creation: settable only on a fresh,
 // empty regular chat, then locked once the first message is sent (like the conversation id itself).
@@ -198,6 +199,7 @@ function openAgentDialog(agent) {
   selectModel(agentModelSelect, agent?.model ?? defaultModel);
   // The webhook tab is gated on a saved agent, like the key section (ADR 0094).
   openWebhookPanel(agent?.id ?? null);
+  openEvalsPanel(agent?.id ?? null);
   agentTabs.select(0); // always open on the General tab, never a stale Tools tab
   agentDialog.showModal();
   agentNameInput.focus();
@@ -407,6 +409,7 @@ async function saveAgent() {
     agentKeyCopyBtn.textContent = "Copy";
     // A new agent has its id now, so its webhook tab can open up.
     openWebhookPanel(body.agent.id);
+    openEvalsPanel(body.agent.id);
     void renderEmailAddress(body.agent);
   } else if (body && (payload.regenerateEmail || payload.plainEmail !== undefined)) {
     emailPlainWhenOpened = body.agent.emailPlain === true;

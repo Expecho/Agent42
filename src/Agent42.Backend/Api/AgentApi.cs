@@ -42,6 +42,7 @@ public static partial class AgentApi
         MapGitHubCopilotEndpoints(app);
         MapToolEndpoints(app);
         MapStoredAgentEndpoints(app);
+        MapAgentEvalEndpoints(app);
         MapUserEndpoints(app);
         MapSpeechEndpoints(app);
         MapPushEndpoints(app);

@@ -5,6 +5,114 @@ namespace Agent42.Tests;
 
 public sealed class AgentRegistryGrainTests(SharedClusterFixture fixture) : SharedClusterTests(fixture)
 {
+    private static EvalCase Case(string name, string prompt = "Say hi", params EvalAssertion[] assertions)
+        => new("", name, prompt, assertions.ToList());
+
+    private async Task<string> NewAgentAsync(IAgentRegistryGrain registry)
+        => (await registry.SaveAsync(new AgentDefinition("", "Evaled", "", "gpt-4o", "sys", default, default))).Agent.Id;
+
+    // ADR 0172 AC9: cases persist across reactivation, ids are minted, and deleting the agent drops them in its write.
+    [Fact]
+    public async Task EvalCases_PersistAcrossReactivation_AndDeleteAgent_DropsEvalCases()
+    {
+        const string user = "registry-evalcases-user";
+        var registry = Cluster.GrainFactory.GetGrain<IAgentRegistryGrain>(user);
+        var id = await NewAgentAsync(registry);
+
+        var saved = await registry.SetEvalCasesAsync(id, [Case("one", assertions: new EvalAssertion("answerContains", Value: "hi"))]);
+        Assert.Null(saved.Error);
+        var stored = Assert.Single(saved.Cases);
+        Assert.False(string.IsNullOrEmpty(stored.Id));
+
+        await registry.AsReference<IGrainManagementExtension>().DeactivateOnIdle();
+        var reread = Assert.Single(await Cluster.GrainFactory.GetGrain<IAgentRegistryGrain>(user).GetEvalCasesAsync(id));
+        Assert.Equal((stored.Id, stored.Name, stored.Prompt), (reread.Id, reread.Name, reread.Prompt));
+        Assert.Equal(stored.Assertions, reread.Assertions);
+
+        await registry.DeleteAsync(id);
+        Assert.Empty(await registry.GetEvalCasesAsync(id));
+        // A re-created agent never inherits them (ids are fresh), and the state holds no leftover entry.
+        var again = await NewAgentAsync(registry);
+        Assert.Empty(await registry.GetEvalCasesAsync(again));
+    }
+
+    // A client cannot pick or duplicate a case id: an unknown or repeated id is replaced by a minted one.
+    [Fact]
+    public async Task EvalCases_Ids_AreMintedAndUnique()
+    {
+        var registry = Cluster.GrainFactory.GetGrain<IAgentRegistryGrain>("registry-evalcases-ids");
+        var id = await NewAgentAsync(registry);
+
+        var first = await registry.SetEvalCasesAsync(id, [Case("a") with { Id = "picked" }, Case("b") with { Id = "picked" }]);
+        Assert.Equal(2, first.Cases.Select(c => c.Id).Distinct().Count());
+        Assert.DoesNotContain(first.Cases, c => c.Id == "picked");
+
+        var keep = first.Cases[0].Id;
+        var second = await registry.SetEvalCasesAsync(id, [first.Cases[0], first.Cases[1] with { Id = keep }]);
+        Assert.Equal(keep, second.Cases[0].Id);
+        Assert.NotEqual(keep, second.Cases[1].Id);
+    }
+
+    [Fact]
+    public async Task EvalCases_UnknownAgent_IsRefused()
+    {
+        var registry = Cluster.GrainFactory.GetGrain<IAgentRegistryGrain>("registry-evalcases-unknown");
+
+        Assert.NotNull((await registry.SetEvalCasesAsync("nope", [Case("x")])).Error);
+    }
+
+    // ADR 0172 AC8: the per-agent caps refuse before the write, and a refusal leaves the stored cases untouched.
+    [Fact]
+    public async Task EvalCases_Caps_RefuseWithoutChangingStoredCases()
+    {
+        var registry = Cluster.GrainFactory.GetGrain<IAgentRegistryGrain>("registry-evalcases-caps");
+        var id = await NewAgentAsync(registry);
+        await registry.SetEvalCasesAsync(id, [Case("keep")]);
+
+        var tooMany = Enumerable.Range(0, EvalLimits.MaxCasesPerAgent + 1).Select(i => Case($"c{i}")).ToList();
+        var longPrompt = Case("long", new string('x', EvalLimits.MaxPromptChars + 1));
+        var manyAssertions = Case("many", "p", Enumerable.Range(0, EvalLimits.MaxAssertionsPerCase + 1)
+            .Select(_ => new EvalAssertion("answerIsJson")).ToArray());
+        var badRepeats = Case("rep") with { Repeats = EvalLimits.MaxRepeats + 1 };
+        var badAllow = Case("allow") with { AllowTools = ["memory"] };
+        var badAssertion = Case("kind", "p", new EvalAssertion("nope"));
+
+        foreach (var refused in new IReadOnlyList<EvalCase>[] { tooMany, [longPrompt], [manyAssertions], [badRepeats], [badAllow], [badAssertion] })
+        {
+            Assert.NotNull((await registry.SetEvalCasesAsync(id, refused)).Error);
+        }
+
+        Assert.Equal("keep", Assert.Single(await registry.GetEvalCasesAsync(id)).Name);
+    }
+
+    // ADR 0172 AC8: the per-USER total across agents is what keeps the shared registry document writable.
+    [Fact]
+    public async Task EvalCases_TotalCap_DoesNotBrickRegistry()
+    {
+        var registry = Cluster.GrainFactory.GetGrain<IAgentRegistryGrain>("registry-evalcases-total");
+        var big = Case("big", new string('x', EvalLimits.MaxPromptChars));
+        var perAgent = EvalLimits.MaxCasesPerAgent;
+        var accepted = 0;
+        string? refusal = null;
+        string lastId = "";
+        for (var i = 0; i < 20 && refusal is null; i++)
+        {
+            lastId = await NewAgentAsync(registry);
+            var result = await registry.SetEvalCasesAsync(lastId, Enumerable.Range(0, perAgent).Select(_ => big).ToList());
+            refusal = result.Error;
+            accepted += refusal is null ? 1 : 0;
+        }
+
+        Assert.NotNull(refusal);
+        Assert.True(accepted >= 1);
+        Assert.Empty(await registry.GetEvalCasesAsync(lastId));
+
+        // The registry is still writable for every other operation.
+        Assert.NotNull((await registry.SaveAsync(new AgentDefinition("", "After", "", "gpt-4o", "sys", default, default))).Agent.Id);
+        // And the room freed by trimming a case is usable again.
+        Assert.Null((await registry.SetEvalCasesAsync(lastId, [Case("small")])).Error);
+    }
+
     // AC1: create → list → get → update → delete, and the store survives grain deactivation.
     [Fact]
     public async Task AgentRegistry_CrudRoundTrips_AndSurvivesReactivation()
