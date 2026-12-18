@@ -9,6 +9,9 @@ public static class OfficeIds
 
     public static string CanvasAgent(string agentId) => $"canvas:{agentId}";
 
+    /// <summary>A sub-actor of a canvas key; the label is lower-cased so "Coder" and "coder" are one avatar.</summary>
+    public static string CanvasActor(string agentId, string actor) => $"canvas-actor:{agentId}:{CanvasActors.Key(actor)}";
+
     public static string Background(string runId) => $"bg:{runId}";
 
     public static string FleetAgent(string taskId, string agentId) => $"fleet:{taskId}:{agentId}";
@@ -58,6 +61,14 @@ public static class OfficeRoster
             if (avatars.TryGetValue(signal.AvatarId, out var rostered))
             {
                 avatars[signal.AvatarId] = signal with { Name = rostered.Name };
+            }
+            else if (signal.AvatarKind == OfficeAvatarKinds.CanvasActor)
+            {
+                // A sub-actor lives only under a canvas agent the registry still has; one without a parent never appears.
+                if (signal.Parent is { } parent && avatars.TryGetValue(parent, out var owner) && owner.AvatarKind == OfficeAvatarKinds.Canvas)
+                {
+                    avatars[signal.AvatarId] = signal;
+                }
             }
             else if (signal.AvatarKind is not (OfficeAvatarKinds.Stored or OfficeAvatarKinds.Canvas))
             {

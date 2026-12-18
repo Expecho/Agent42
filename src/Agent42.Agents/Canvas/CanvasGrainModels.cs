@@ -120,12 +120,19 @@ public sealed class CanvasWidgetRecord
     [Id(25)]
     public bool TagsOwnerSet { get; set; }
 
+    /// <summary>
+    /// The creator's display-only sub-actor under the key (ADR 0166 amendment); empty when none. Stamped once at creation like <see cref="AuthorName"/>,
+    /// cleared when the owner restores a revision (the owner becomes the author). Never read by an access or ownership check.
+    /// </summary>
+    [Id(26)]
+    public string Actor { get; set; } = "";
+
     /// <summary>Blob bytes this widget holds: the current content plus every retained revision (a method, so it is not serialised).</summary>
     public long StoredBytes() => ContentBytes + Revisions.Sum(r => (long)r.ContentBytes);
 
     /// <summary>The author as the in-flight value; an unrecognised stored kind reads as <see cref="CanvasAuthorKind.Agent"/>.</summary>
     public CanvasAuthor Author
-        => new(AuthorId, AuthorName, Enum.TryParse<CanvasAuthorKind>(AuthorKind, out var kind) ? kind : CanvasAuthorKind.Agent);
+        => new(AuthorId, AuthorName, Enum.TryParse<CanvasAuthorKind>(AuthorKind, out var kind) ? kind : CanvasAuthorKind.Agent, Actor.Length == 0 ? null : Actor);
 
     /// <summary>Copies the author into the three flat fields.</summary>
     public void SetAuthor(CanvasAuthor author)
@@ -133,6 +140,7 @@ public sealed class CanvasWidgetRecord
         AuthorId = author.Id;
         AuthorName = author.Name;
         AuthorKind = author.Kind.ToString();
+        Actor = author.Actor ?? "";
     }
 }
 

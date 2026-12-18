@@ -149,6 +149,23 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"/api/canvases/{id}", "canvas-api-owner-a")).StatusCode);
     }
 
+    // ADR 0166 amendment (sub-actors): the owner page learns the creator's actor, and a widget without one carries none.
+    [Fact]
+    public async Task WidgetResponse_CarriesTheActor_AndOmitsItWhenThereIsNone()
+    {
+        const string User = "canvas-api-actor";
+        var id = await NewCanvas(User);
+        var agent = await NewAgent(User);
+        await AddWidget(User, id, new CanvasAuthor(agent.Agent.Id, "bot", CanvasAuthorKind.Agent, "reviewer"));
+        await AddWidget(User, id, new CanvasAuthor(agent.Agent.Id, "bot", CanvasAuthorKind.Agent));
+
+        var snapshot = await Json<CanvasSnapshotResponse>(await Send(HttpMethod.Get, $"/api/canvases/{id}", User));
+
+        Assert.Single(snapshot.Widgets, w => w.Actor == "reviewer");
+        Assert.Single(snapshot.Widgets, w => w.Actor is null);
+        Assert.All(snapshot.Widgets, w => Assert.Equal(agent.Agent.Id, w.AuthorId));
+    }
+
     // AC7: the owner may move, retitle, edit and delete a widget an agent authored.
     [Fact]
     public async Task Owner_CanEditAndDelete_AnAgentAuthoredWidget()

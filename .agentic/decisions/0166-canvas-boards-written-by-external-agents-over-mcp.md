@@ -650,3 +650,23 @@ nothing migrates (no new persisted field, cross-cutting rule 2 is not triggered;
 6. **No `sw.js` `CACHE` bump.** Only `wwwroot/canvas/` and `wwwroot/shared/` changed.
 
 Not built: connectors, multi-select, undo, a minimap, snapping toggles, making group-by-tag spatial.
+
+## Amendment: sub-actors under one key (2026-12-18)
+
+A session with sub-agents, or several terminals on one key, was one author and one avatar. An agent may now name a display-only **actor** under its key.
+
+- **A label, never a principal.** `CanvasAuthor` gains a trailing `Actor`; the id stays the key's agent id, so `MayAccessAsync`, widget ownership, the per-key
+  minute limit, the per-user hourly budget, `canvas_get_answer` (author-only) and the answer binding all still key off `author.Id`. All actors of a key share the
+  key's limits, and any actor of a key may change any widget of that key. Rejected: an author id of `{key}/{actor}` (it would break every id comparison above).
+- **Input.** An optional `actor` argument on `canvas_add_widget`, `canvas_update_widget` and `canvas_append_widget` (the only writes that stamp or report an actor),
+  and an optional `X-Canvas-Actor` request header as the connection's default; the argument wins. Read tools, set-tags, set-expiry, remove and create take none. The header
+  is a label like the argument, not a credential: the key stays the only credential (a bad header is an in-band refusal on the tool, never a 401).
+- **One normaliser** (`CanvasActors.Normalize`): trimmed, inner whitespace collapsed, at most 24 characters, letters, digits, space and `- _ .`, control characters
+  refused (not folded); a bad label is REFUSED in band, never truncated. Avatars compare it case-insensitively.
+- **Stored once, like the author name.** `CanvasWidgetRecord.Actor` (`[Id(26)]`, default empty, no migration, proven on the Cosmos JSON path) is the CREATOR's actor; an update never
+  restamps it, and the owner restore clears it (the owner becomes the author). The writer of a change travels on `CanvasEvent.WriterActor` (not persisted) for the office only.
+  The owner API's widget response carries `actor` and the owner page shows `name / actor`. The public share snapshot allowlist is unchanged (it never carried it).
+- **`canvas_retire_actor(actor)`** reports the actor done to the office and touches no widget, canvas or limiter. Accepted cost: it is not rate-limited, so a key holder can fan `done` signals for an actor it just made; the hub caps (8 per key, a refused retire for an actor not shown) and the bounded subscriber queues contain it.
+- **Interface cost.** `CanvasMcpTools` became an instance type with a constructor-injected `IHttpContextAccessor` so `canvas_add_widget` and `canvas_update_widget` stay at the
+  11-parameter ceiling (S107) with the new argument; they now have no headroom left while the gate ratchets down.
+- **Not changed:** key and agent creation (owner only), Bicep, `excludedPaths`, `sw.js`.

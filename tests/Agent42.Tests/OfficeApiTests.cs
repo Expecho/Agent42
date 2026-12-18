@@ -171,6 +171,29 @@ public sealed class OfficeApiTests(OfficeApiFixture fixture) : SharedClusterTest
     }
 
     [Fact]
+    public async Task Snapshot_ShowsAnActorUnderALiveParent_AndDropsOneWithoutAParentOrWhoseAgentIsGone()
+    {
+        const string User = "office-actors";
+        var registry = Fixture.Cluster.GrainFactory.GetGrain<ICanvasAgentRegistryGrain>(User);
+        var live = (await registry.MintAsync(new CanvasAgentSpec { Name = "Claude", AllCanvases = true })).Agent!;
+        var gone = (await registry.MintAsync(new CanvasAgentSpec { Name = "Gone", AllCanvases = true })).Agent!;
+        OfficeSignal Under(string id, string name)
+            => new(OfficeIds.CanvasActor(id, name), OfficeAvatarKinds.CanvasActor, name, OfficeStates.Working, OfficeStations.Whiteboard, "markdown", Parent: OfficeIds.CanvasAgent(id));
+        Hub.Report(User, Under(live.Id, "reviewer"));
+        Hub.Report(User, Under(gone.Id, "orphan"));
+        Hub.Report(User, Under("never-existed", "ghost"));
+        await registry.DeleteAsync(gone.Id);
+
+        using var response = await Get("/api/office/snapshot", User);
+        var ids = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("avatars").EnumerateArray()
+            .Select(a => a.GetProperty("avatarId").GetString()).ToList();
+
+        Assert.Contains(OfficeIds.CanvasActor(live.Id, "reviewer"), ids);
+        Assert.DoesNotContain(OfficeIds.CanvasActor(gone.Id, "orphan"), ids);
+        Assert.DoesNotContain(OfficeIds.CanvasActor("never-existed", "ghost"), ids);
+    }
+
+    [Fact]
     public async Task Snapshot_DoesNotSeedTheResearchAgent()
     {
         const string User = "office-noseed";

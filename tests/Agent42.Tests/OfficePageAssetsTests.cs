@@ -77,6 +77,18 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
         Assert.DoesNotContain("innerHTML", Read("office/office-scene.js"), StringComparison.Ordinal);
     }
 
+    // ADR 0173 amendment (sub-actors): the hub's idle purge sends no signal, so the page must drop a silent canvas-actor avatar itself, and a
+    // retired one (done) fades like a finished fleet avatar. A source-text guard: no C# test can run the page.
+    [Fact]
+    public void Page_DropsSilentCanvasActors_AndFadesRetiredOnes()
+    {
+        var js = Read("office/office.js");
+        Assert.Contains("ACTOR_IDLE_MS", js, StringComparison.Ordinal);
+        Assert.Contains("s.avatarKind === \"canvas-actor\" && s.state !== \"waiting\" && age > ACTOR_IDLE_MS", js, StringComparison.Ordinal);
+        Assert.Contains("sig.avatarKind === \"canvas-actor\") && sig.state === \"done\") fadeOut", js, StringComparison.Ordinal);
+        Assert.Contains("k-canvas-actor", Read("office/office.css"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Page_ClosesTheStreamOnlyThroughReconnect_AndWatchesForStalls()
     {

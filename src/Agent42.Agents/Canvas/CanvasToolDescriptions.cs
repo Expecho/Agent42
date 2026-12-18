@@ -36,6 +36,25 @@ public static class CanvasToolDescriptions
     /// <inheritdoc cref="ListName"/>
     public const string SetWidgetTagsName = "canvas_set_widget_tags";
 
+    /// <inheritdoc cref="ListName"/>
+    public const string RetireActorName = "canvas_retire_actor";
+
+    /// <summary>
+    /// The argument text of <c>actor</c> on the three write tools that can name one (ADR 0166 amendment, sub-actors). A LABEL for the
+    /// person watching, never a permission: your key is still the only identity, and every actor of it may change the widgets of the key.
+    /// </summary>
+    public const string ActorArg =
+        "Optional. A short name for the sub-agent or terminal making this call, so the person sees one avatar per actor under your key " +
+        "(for example reviewer or tests). At most 24 characters: letters, digits, spaces and - _ . only; anything else is refused. " +
+        "Omit it to write as the key itself. It is a label, not a permission: it changes nothing about what you may do. " +
+        "A connection can set a default with the X-Canvas-Actor header; this argument wins over it.";
+
+    /// <summary>The description of <see cref="RetireActorName"/>.</summary>
+    public const string CanvasRetireActor =
+        "Tell the person this actor is finished: its avatar leaves the virtual office after a moment. Pass the same actor label you used on your writes. " +
+        "Optional housekeeping: an actor that stops writing disappears by itself after about ten minutes. It touches no widget and no canvas, " +
+        "and retiring an actor that is not shown does nothing.";
+
     /// <summary>
     /// The argument text of <c>tags</c>, shared by the chat tools and the MCP tag tool (ADR 0166 amendment, tags). Labels the owner can
     /// filter and group the board by; the first one is the primary tag a widget is grouped under.

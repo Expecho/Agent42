@@ -39,7 +39,7 @@ public sealed class OfficePresenceHub(OfficeHubOptions? options = null, TimeProv
             Purge(user, now);
             if (!user.Avatars.TryGetValue(signal.AvatarId, out var entry))
             {
-                if (user.Avatars.Count >= _options.MaxAvatarsPerUser)
+                if (user.Avatars.Count >= _options.MaxAvatarsPerUser || ActorRefused(user, signal))
                 {
                     return;
                 }
@@ -160,12 +160,32 @@ public sealed class OfficePresenceHub(OfficeHubOptions? options = null, TimeProv
                 // A finished background run is a visitor, not staff: it goes when its outcome has been on show as long as an alert is.
                 user.Avatars.Remove(id);
             }
+            else if (entry.Shown.AvatarKind == OfficeAvatarKinds.CanvasActor && ActorExpired(entry.Shown, age))
+            {
+                // A sub-actor is a label, not staff: retired (Done) it fades like a finished fleet avatar, and silent it goes. An open
+                // question keeps it until the question timer sends it back to idle, after which the idle clock runs.
+                user.Avatars.Remove(id);
+            }
             else if (entry.Shown.State == OfficeStates.Alert && age > _options.AlertFor && entry.Turns.Count == 0)
             {
                 entry.Shown = entry.Shown with { State = OfficeStates.Idle, Station = OfficeStations.Desk, Label = null };
             }
         }
     }
+
+    private bool ActorExpired(OfficeSignal shown, TimeSpan age)
+        => shown.State == OfficeStates.Done ? age > _options.DoneFor : shown.State != OfficeStates.Waiting && age > _options.ActorIdleFor;
+
+    /// <summary>
+    /// A NEW sub-actor is refused presence without a parent, when it arrives already retired (a retire for an actor that is not shown), or
+    /// when its parent already has the cap in avatars not yet purged (the write that produced it is never refused: only its avatar is
+    /// withheld). Existing actors keep updating.
+    /// </summary>
+    private bool ActorRefused(UserState user, OfficeSignal signal)
+        => signal.AvatarKind == OfficeAvatarKinds.CanvasActor
+            && (signal.Parent is null
+                || signal.State == OfficeStates.Done
+                || user.Avatars.Values.Count(e => e.Shown.AvatarKind == OfficeAvatarKinds.CanvasActor && e.Shown.Parent == signal.Parent) >= _options.MaxActorsPerAgent);
 
     private UserState UserFor(string userId)
     {

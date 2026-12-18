@@ -12,6 +12,12 @@ public static class OfficeAvatarKinds
     /// <summary>A canvas (external) agent.</summary>
     public const string Canvas = "canvas";
 
+    /// <summary>
+    /// A display-only sub-actor under a canvas agent's key (ADR 0173 amendment): hub-only like a fleet avatar, always carries a
+    /// <see cref="OfficeSignal.Parent"/>, and goes when idle, retired, or when its parent is gone.
+    /// </summary>
+    public const string CanvasActor = "canvas-actor";
+
     /// <summary>A plain chat. Reserved: plain chats get no avatar in v1, so nothing reports it.</summary>
     public const string Chat = "chat";
 
@@ -57,7 +63,7 @@ public static class OfficeStations
 /// <para><b>No content ever travels here</b> (ADR 0013/0173): <see cref="Label"/> is built only from agent names, tool names, fleet
 /// event types, canvas titles and fixed words, never from a prompt, a tool argument or result, or a task text. The mapper tests pin it.</para>
 /// </summary>
-/// <param name="AvatarId">Stable id: <c>agent:{id}</c>, <c>canvas:{id}</c>, <c>bg:{runId}</c>, <c>fleet:{taskId}:{agentId}</c>, <c>room:{teamId}</c>.</param>
+/// <param name="AvatarId">Stable id: <c>agent:{id}</c>, <c>canvas:{id}</c>, <c>canvas-actor:{agentId}:{actor}</c>, <c>bg:{runId}</c>, <c>fleet:{taskId}:{agentId}</c>, <c>room:{teamId}</c>.</param>
 /// <param name="AvatarKind">One of <see cref="OfficeAvatarKinds"/>.</param>
 /// <param name="Name">The display name (an agent or team name the user or planner chose).</param>
 /// <param name="State">One of <see cref="OfficeStates"/>.</param>
@@ -70,6 +76,7 @@ public static class OfficeStations
 /// <param name="Group">Fleet task id (or null): everything of one task shares it, and <see cref="EndsGroup"/> evicts it.</param>
 /// <param name="EndsGroup">With <see cref="Group"/>: the task finished, evict every avatar of the group after this signal.</param>
 /// <param name="ParentRoom">For a <see cref="OfficeAvatarKinds.Room"/>: the parent team's room id; for a fleet avatar: its room id.</param>
+/// <param name="Parent">For a <see cref="OfficeAvatarKinds.CanvasActor"/>: the avatar id of the canvas agent whose key it writes under.</param>
 public sealed record OfficeSignal(
     string AvatarId,
     string AvatarKind,
@@ -83,7 +90,8 @@ public sealed record OfficeSignal(
     bool TurnEnd = false,
     string? Group = null,
     bool EndsGroup = false,
-    string? ParentRoom = null);
+    string? ParentRoom = null,
+    string? Parent = null);
 
 /// <summary>The hub's and the roster's caps and retention. The defaults are the production values; a test passes smaller ones.</summary>
 public sealed record OfficeHubOptions(
@@ -93,8 +101,13 @@ public sealed record OfficeHubOptions(
     int MaxAvatarsPerUser = 200,
     TimeSpan? DoneRetention = null,
     TimeSpan? AlertRetention = null,
-    TimeSpan? PingInterval = null)
+    TimeSpan? PingInterval = null,
+    int MaxActorsPerAgent = 8,
+    TimeSpan? ActorIdleRetention = null)
 {
+    /// <summary>How long a canvas sub-actor avatar stays without a signal before the hub drops it (ADR 0173 amendment).</summary>
+    public TimeSpan ActorIdleFor => ActorIdleRetention ?? TimeSpan.FromMinutes(10);
+
     /// <summary>How long a finished fleet avatar stays in the snapshot (its fade).</summary>
     public TimeSpan DoneFor => DoneRetention ?? TimeSpan.FromSeconds(15);
 

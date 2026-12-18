@@ -143,6 +143,7 @@ public sealed class CanvasGrain(
             widget.AuthorId = update.AuthorId;
             widget.AuthorName = update.AuthorName ?? "";
             widget.AuthorKind = update.AuthorKind ?? "";
+            widget.Actor = ""; // the new author is the owner, who has no sub-actor
         }
 
         return CommitAsync(widget, orphaned, TotalBytes() - before);

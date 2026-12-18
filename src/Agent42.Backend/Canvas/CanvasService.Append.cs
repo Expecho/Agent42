@@ -119,7 +119,7 @@ public sealed partial class CanvasService
                 return CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
             }
 
-            var result = await CommitContentAsync(userId, canvasId, widget, new CanvasWidgetUpdate { ExpectedRev = widget.Rev }, Utf8(composed), image: false, uniqueKey: true);
+            var result = await CommitContentAsync(userId, canvasId, widget, new CanvasWidgetUpdate { ExpectedRev = widget.Rev }, Utf8(composed), image: false, uniqueKey: true, writerActor: author.Actor);
             if (result.Status != CanvasOutcome.Conflict || attempt > 0)
             {
                 return result;

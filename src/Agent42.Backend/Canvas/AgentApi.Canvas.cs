@@ -13,14 +13,15 @@ public sealed record CanvasRetentionRequest(int Days);
 /// answer time (ADR 0168) and are absent for every other kind; never the answer text (the owner GET route serves that). The last two
 /// are the widget's opt-in lifetime and the moment the expiry sweep removes it (ADR 0166 amendment, widget expiry): present only when a
 /// lifetime is set, never on a question. The last three (ADR 0166 amendment, tags and times) are when the widget was added, when its content
-/// last changed (a title edit, a move and a tag edit do not move it) and its tags; each is absent when unknown or empty.
+/// last changed (a title edit, a move and a tag edit do not move it) and its tags; each is absent when unknown or empty. The last one is the
+/// creator's display-only sub-actor under its key (ADR 0166 amendment); absent when none. Never an author id: ownership is the key's agent.
 /// </summary>
 public sealed record CanvasWidgetResponse(
     string Id, string Kind, string Title, string AuthorId, string AuthorName, string AuthorKind,
     int X, int Y, int W, int H, int Z, int Rev, int ContentBytes,
     string? QuestionState = null, DateTimeOffset? ExpiresUtc = null, DateTimeOffset? AnsweredUtc = null,
     int? ExpireAfterHours = null, DateTimeOffset? RemoveAfterUtc = null,
-    DateTimeOffset? CreatedUtc = null, DateTimeOffset? UpdatedUtc = null, IReadOnlyList<string>? Tags = null);
+    DateTimeOffset? CreatedUtc = null, DateTimeOffset? UpdatedUtc = null, IReadOnlyList<string>? Tags = null, string? Actor = null);
 
 /// <summary>One canvas with its widgets and revision (the same shape as the SSE <c>snapshot</c> event data).</summary>
 public sealed record CanvasSnapshotResponse(string Id, string Title, DateTimeOffset Created, int Rev, IReadOnlyList<CanvasWidgetResponse> Widgets);
@@ -494,6 +495,7 @@ public static partial class AgentApi
             CreatedUtc = w.CreatedUtc == default ? null : w.CreatedUtc,
             UpdatedUtc = w.ContentWhenUtc == default ? null : w.ContentWhenUtc,
             Tags = w.Tags.Count == 0 ? null : [.. w.Tags],
+            Actor = w.Actor.Length == 0 ? null : w.Actor,
         };
 
     private static CanvasWidgetResponse ToWidgetCore(CanvasWidgetRecord w)

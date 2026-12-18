@@ -11,6 +11,92 @@ public sealed class OfficePresenceHubTests
         bool end = false, string? group = null, bool endsGroup = false, string? label = null)
         => new(id, kind, id, state, OfficeStations.Desk, label, TurnId: turn, TurnEnd: end, Group: group, EndsGroup: endsGroup);
 
+    private static OfficeSignal Actor(string parent, string name, string state = OfficeStates.Working)
+        => new(OfficeIds.CanvasActor(parent, name), OfficeAvatarKinds.CanvasActor, name, state, OfficeStations.Whiteboard, Parent: OfficeIds.CanvasAgent(parent));
+
+    [Fact]
+    public void Actors_AreCappedPerParent_NewOnesDropped_ExistingKeepUpdating()
+    {
+        var hub = new OfficePresenceHub(new OfficeHubOptions(MaxActorsPerAgent: 2));
+        hub.Report(User, Actor("k1", "a"));
+        hub.Report(User, Actor("k1", "b"));
+        hub.Report(User, Actor("k1", "c"));
+        hub.Report(User, Actor("k2", "c"));
+        hub.Report(User, Actor("k1", "a", OfficeStates.Idle));
+
+        var avatars = hub.Snapshot(User).Avatars;
+        Assert.DoesNotContain(avatars, a => a.AvatarId == OfficeIds.CanvasActor("k1", "c"));
+        Assert.Contains(avatars, a => a.AvatarId == OfficeIds.CanvasActor("k2", "c"));
+        Assert.Equal(OfficeStates.Idle, avatars.Single(a => a.AvatarId == OfficeIds.CanvasActor("k1", "a")).State);
+    }
+
+    [Fact]
+    public void Actor_WithoutAParent_NeverAppears()
+    {
+        var hub = new OfficePresenceHub();
+        hub.Report(User, Actor("k1", "a") with { Parent = null });
+
+        Assert.Empty(hub.Snapshot(User).Avatars);
+    }
+
+    [Fact]
+    public void IdleActors_AreDroppedAfterTheRetention_AndFreeTheirSlot()
+    {
+        var time = new ManualTime();
+        var hub = new OfficePresenceHub(new OfficeHubOptions(MaxActorsPerAgent: 1, ActorIdleRetention: TimeSpan.FromMinutes(10)), time);
+        hub.Report(User, Actor("k1", "a"));
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.Single(hub.Snapshot(User).Avatars);
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty(hub.Snapshot(User).Avatars);
+        hub.Report(User, Actor("k1", "b"));
+        Assert.Single(hub.Snapshot(User).Avatars);
+    }
+
+    [Fact]
+    public void AWaitingActor_Stays_UntilItsQuestionSendsItBack_ThenTheIdleClockRuns()
+    {
+        var time = new ManualTime();
+        var hub = new OfficePresenceHub(new OfficeHubOptions(ActorIdleRetention: TimeSpan.FromMinutes(10)), time);
+        hub.Report(User, Actor("k1", "a", OfficeStates.Waiting));
+        time.Advance(TimeSpan.FromMinutes(30));
+        Assert.Single(hub.Snapshot(User).Avatars);
+
+        hub.Report(User, Actor("k1", "a", OfficeStates.Idle));
+        time.Advance(TimeSpan.FromMinutes(9));
+        Assert.Single(hub.Snapshot(User).Avatars);
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Empty(hub.Snapshot(User).Avatars);
+    }
+
+    [Fact]
+    public void ARetireForAnActorThatIsNotShown_IsDropped()
+    {
+        var hub = new OfficePresenceHub();
+        using var subscription = hub.Subscribe(User)!;
+        hub.Report(User, Actor("k1", "ghost", OfficeStates.Done));
+
+        Assert.Empty(hub.Snapshot(User).Avatars);
+        Assert.False(subscription.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public void ARetiredActor_FadesLikeAFinishedFleetAvatar()
+    {
+        var time = new ManualTime();
+        var hub = new OfficePresenceHub(new OfficeHubOptions(DoneRetention: TimeSpan.FromSeconds(15)), time);
+        hub.Report(User, Actor("k1", "a"));
+        using var subscription = hub.Subscribe(User)!;
+        hub.Report(User, Actor("k1", "a", OfficeStates.Done));
+
+        Assert.True(subscription.Reader.TryRead(out var signal));
+        Assert.Equal(OfficeStates.Done, signal!.State);
+        Assert.Single(hub.Snapshot(User).Avatars);
+        time.Advance(TimeSpan.FromSeconds(16));
+        Assert.Empty(hub.Snapshot(User).Avatars);
+    }
+
     [Fact]
     public void Report_KeepsLastStatePerAvatar_AndSeqIncreases()
     {

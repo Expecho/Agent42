@@ -354,7 +354,7 @@ public sealed partial class CanvasService
             () => canvas.AddWidgetAsync(widget),
             widget.ContentBlobKey,
             StreamKey(userId, canvasId),
-            r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetAdded, r.Widget));
+            r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetAdded, r.Widget, WriterActor: author.Actor));
         if (added.Ok)
         {
             await ApplyBytesAsync(userId, bytes.Length);
@@ -388,13 +388,13 @@ public sealed partial class CanvasService
         var update = new CanvasWidgetUpdate { ExpectedRev = expectedRev, Title = title };
         if (content is null && image is null)
         {
-            return await CommitContentAsync(userId, canvasId, widget!, update, null, false);
+            return await CommitContentAsync(userId, canvasId, widget!, update, null, false, writerActor: author.Actor);
         }
 
         content = NormalizeContent(widget!.Kind, content);
         var invalid = ValidateUpdateContent(widget!, content, image);
         return invalid.IsValid
-            ? await CommitContentAsync(userId, canvasId, widget!, update, image?.Bytes ?? Utf8(content!), image is not null)
+            ? await CommitContentAsync(userId, canvasId, widget!, update, image?.Bytes ?? Utf8(content!), image is not null, writerActor: author.Actor)
             : CanvasResult<CanvasChange>.Fail(CanvasOutcome.Invalid, invalid.Refusal!);
     }
 
@@ -405,7 +405,7 @@ public sealed partial class CanvasService
     /// <paramref name="uniqueKey"/> adds a random suffix to the blob key (an append, which can race another replica for the same revision).
     /// </summary>
     private async Task<CanvasResult<CanvasChange>> CommitContentAsync(
-        string userId, string canvasId, CanvasWidgetRecord widget, CanvasWidgetUpdate update, byte[]? bytes, bool image, bool uniqueKey = false)
+        string userId, string canvasId, CanvasWidgetRecord widget, CanvasWidgetUpdate update, byte[]? bytes, bool image, bool uniqueKey = false, string? writerActor = null)
     {
         string? newKey = null;
         if (bytes is not null)
@@ -439,7 +439,7 @@ public sealed partial class CanvasService
             () => grains.Canvas(userId, canvasId).UpdateWidgetAsync(widget.Id, update),
             newKey,
             StreamKey(userId, canvasId),
-            r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget));
+            r => new CanvasEvent(r.CanvasRev, CanvasEventTypes.WidgetUpdated, r.Widget, WriterActor: writerActor));
         if (updated.Ok)
         {
             await ApplyBytesAsync(userId, updated.Data!.BytesDelta);
