@@ -12,7 +12,7 @@
   "use strict";
   var NS = "http://www.w3.org/2000/svg";
   var TW = 64, TH = 32;
-  var COLS = 20, DESKS_PER_ROW = 6, ROOM_W = 4.4, ROOM_D = 3.6, MAX_ROOMS = 3, SEATS = 6;
+  var COLS = 26, DESKS_PER_ROW = 6, ROOM_W = 4.4, ROOM_D = 3.6, MAX_ROOMS = 3, SEATS = 6;
   var BUBBLES = { waiting: "?", alert: "!", thinking: "\u2026", reviewing: "\u25CE", done: "\u2713" };
 
   var STATIONS = {
@@ -24,8 +24,15 @@
     user: { gx: 16.6, gy: 9.4, w: 2.2, d: 1.4, h: 12, label: "You", sx: 16, sy: 10.6 },
     coffee: { gx: 1, gy: 5, w: 1, d: 1, h: 20, label: "Coffee", sx: 2.5, sy: 5.5 },
     window: { gx: 0, gy: 0, w: 0, d: 0, h: 0, label: "", sx: 9, sy: 4.4, hidden: true },
-    door: { gx: 19, gy: 14, w: 0.6, d: 1.6, h: 3, label: "Door", sx: 18.2, sy: 14.8 }
+    lounge: { gx: 0, gy: 0, w: 0, d: 0, h: 0, label: "", sx: 22.5, sy: 6.8, hidden: true },
+    door: { gx: 25.2, gy: 14, w: 0.6, d: 1.6, h: 3, label: "Door", sx: 24.4, sy: 14.8 }
   };
+  // Where an idle agent sits or stands in the lounge: sofa, armchairs, the coffee counter, the rug.
+  var LOUNGE_SPOTS = [
+    { gx: 21.9, gy: 6.1 }, { gx: 22.9, gy: 6.1 }, { gx: 23.9, gy: 6.1 },
+    { gx: 21.0, gy: 8.5 }, { gx: 25.0, gy: 8.5 }, { gx: 24.6, gy: 5.0 },
+    { gx: 22.4, gy: 8.9 }, { gx: 23.6, gy: 8.9 }
+  ];
 
   function iso(gx, gy) { return { x: (gx - gy) * TW / 2, y: (gx + gy) * TH / 2 }; }
   function el(tag, attrs, parent) {
@@ -51,6 +58,82 @@
     el("polygon", { "class": "top", points: pts([[gx, gy], [gx + w, gy], [gx + w, gy + d], [gx, gy + d]], h) }, g);
     return g;
   }
+  /* A flat rectangle on the back wall (x1..x2 along the wall, lifted from l1 to l2). */
+  function wallRect(parent, cls, x1, x2, l1, l2) {
+    var a = iso(x1, 0), b = iso(x2, 0);
+    return el("polygon", { "class": cls, points: [[a.x, a.y - l1], [b.x, b.y - l1], [b.x, b.y - l2], [a.x, a.y - l2]].map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ") }, parent);
+  }
+  function steam(parent, gx, gy, lift) {
+    var q = iso(gx, gy);
+    var g = el("g", { transform: "translate(" + q.x.toFixed(1) + "," + (q.y - lift).toFixed(1) + ")" }, parent);
+    el("path", { "class": "steam", d: "M0,0 q-3,-5 0,-9 q3,-4 0,-8" }, g);
+    el("path", { "class": "steam s2", d: "M4,0 q-3,-5 0,-9 q3,-4 0,-8" }, g);
+  }
+  function mug(parent, gx, gy, lift) {
+    var q = iso(gx, gy);
+    var g = el("g", { "class": "mug-prop", transform: "translate(" + q.x.toFixed(1) + "," + (q.y - lift).toFixed(1) + ")" }, parent);
+    el("rect", { "class": "mug-body", x: -3, y: -5, width: 6, height: 5, rx: 1 }, g);
+    el("path", { "class": "mug-handle", d: "M3,-4 q3,0 0,3" }, g);
+  }
+  function plant(parent, gx, gy, big) {
+    var q = iso(gx, gy), k = big ? 1.35 : 1;
+    box(parent, "prop plant-pot", gx - 0.25, gy - 0.25, 0.5, 0.5, big ? 11 : 8);
+    var g = el("g", { "class": "plant", transform: "translate(" + q.x.toFixed(1) + "," + (q.y - (big ? 11 : 8)).toFixed(1) + ") scale(" + k + ")" }, parent);
+    [-58, -30, 0, 30, 58, -15, 16].forEach(function (a, i) {
+      el("path", { "class": "leaf l" + (i % 3), d: "M0,0 Q-7,-13 0,-" + (22 + (i % 3) * 5) + " Q7,-13 0,0", transform: "rotate(" + a + ")" }, g);
+    });
+  }
+  function lamp(parent, gx, gy) {
+    var q = iso(gx, gy);
+    var g = el("g", { "class": "lamp", transform: "translate(" + q.x.toFixed(1) + "," + q.y.toFixed(1) + ")" }, parent);
+    el("circle", { "class": "lamp-glow", cx: 0, cy: -52, r: 26 }, g);
+    el("ellipse", { "class": "lamp-base", cx: 0, cy: 0, rx: 6, ry: 3 }, g);
+    el("line", { "class": "lamp-pole", x1: 0, y1: 0, x2: 0, y2: -46 }, g);
+    el("polygon", { "class": "lamp-shade", points: "-9,-44 9,-44 5,-58 -5,-58" }, g);
+  }
+  /* The back wall: windows, framed pictures and a clock, drawn once behind everything. */
+  function drawWall(parent) {
+    wallRect(parent, "wall", 0, COLS, 0, 62);
+    wallRect(parent, "wall-trim", 0, COLS, 0, 5);
+    [3.2, 8.2, 13.2, 18.2].forEach(function (x) {
+      wallRect(parent, "win-frame", x - 0.1, x + 2.1, 20, 54);
+      wallRect(parent, "win-glass", x, x + 2, 22, 52);
+      wallRect(parent, "win-bar", x + 0.97, x + 1.03, 22, 52);
+      wallRect(parent, "win-bar", x, x + 2, 36.6, 37.4);
+    });
+    wallRect(parent, "pic-frame", 21.0, 22.4, 26, 48);
+    wallRect(parent, "pic-art a", 21.12, 22.28, 28, 46);
+    wallRect(parent, "pic-frame", 23.0, 24.6, 30, 46);
+    wallRect(parent, "pic-art b", 23.12, 24.48, 32, 44);
+    var c = iso(25.1, 0);
+    el("circle", { "class": "clock", cx: c.x.toFixed(1), cy: (c.y - 44).toFixed(1), r: 7 }, parent);
+    el("path", { "class": "clock-hand", d: "M" + c.x.toFixed(1) + "," + (c.y - 44).toFixed(1) + " l0,-4.5 M" + c.x.toFixed(1) + "," + (c.y - 44).toFixed(1) + " l3.5,1.5" }, parent);
+  }
+  /* The lounge: a rug, a sofa, two armchairs, a coffee table with mugs, a coffee counter, a lamp and plants. */
+  function drawLounge(parent) {
+    var rug = [[20.5, 4.3], [25.6, 4.3], [25.6, 9.6], [20.5, 9.6]];
+    el("polygon", { "class": "rug", points: pts(rug) }, parent);
+    el("polygon", { "class": "rug-inner", points: pts([[20.9, 4.7], [25.2, 4.7], [25.2, 9.2], [20.9, 9.2]]) }, parent);
+    text(parent, "prop-label", "Lounge", 23.05, 9.9, -4);
+    box(parent, "prop counter", 24.3, 3.0, 1.4, 0.9, 20);
+    box(parent, "prop machine", 24.55, 3.15, 0.5, 0.5, 31);
+    steam(parent, 24.8, 3.4, 33);
+    mug(parent, 25.35, 3.35, 20);
+    box(parent, "prop sofa", 21.2, 4.5, 3.0, 1.0, 11);
+    box(parent, "prop sofa-back", 21.2, 4.5, 3.0, 0.35, 22);
+    box(parent, "prop sofa-arm", 21.0, 4.5, 0.25, 1.0, 16);
+    box(parent, "prop sofa-arm", 24.2, 4.5, 0.25, 1.0, 16);
+    box(parent, "prop armchair", 20.6, 7.7, 0.9, 0.9, 11);
+    box(parent, "prop armchair", 24.7, 7.7, 0.9, 0.9, 11);
+    box(parent, "prop table", 22.3, 7.1, 1.4, 0.8, 7);
+    mug(parent, 22.7, 7.4, 7); steam(parent, 22.7, 7.4, 13);
+    mug(parent, 23.3, 7.5, 7);
+    box(parent, "prop shelf", 20.3, 3.0, 1.0, 0.5, 36);
+    plant(parent, 20.55, 3.7, true);
+    plant(parent, 25.6, 6.6, false);
+    plant(parent, 20.5, 9.9, false);
+    lamp(parent, 20.7, 6.6);
+  }
   function hue(id) {
     var h = 0;
     for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -75,6 +158,9 @@
       el("polygon", { "class": "floor", points: pts([[0, 0], [COLS, 0], [COLS, rows], [0, rows]]) }, floorLayer);
       for (var x = 1; x < COLS; x++) el("polyline", { "class": "grid", points: pts([[x, 0], [x, rows]]) }, floorLayer);
       for (var y = 1; y < rows; y++) el("polyline", { "class": "grid", points: pts([[0, y], [COLS, y]]) }, floorLayer);
+      drawWall(floorLayer);
+      drawLounge(propLayer);
+      [[0.5, 4], [0.5, 8.4], [19.4, 1.7], [19.2, 9.4], [19.4, 13], [8.8, 9.2]].forEach(function (p) { plant(propLayer, p[0], p[1], p[0] < 1); });
       Object.keys(STATIONS).forEach(function (key) {
         var s = STATIONS[key];
         if (s.hidden) return;
@@ -108,12 +194,26 @@
     function target(a, station) {
       if (station === "desk" || !station) return a.kind === "fleet" ? seatTarget(a) : { gx: a.home.gx + 0.8, gy: a.home.gy + 1.7 };
       if (station === "room") return seatTarget(a);
+      if (station === "lounge") return loungeSpot(a);
       if (station === "review") {
         var r = roomOf(a);
         return r ? { gx: r.gx + ROOM_W / 2, gy: r.gy + ROOM_D - 0.4 } : { gx: 9, gy: 6 };
       }
       var s = STATIONS[station];
       return s ? { gx: s.sx, gy: s.sy } : { gx: a.home.gx + 0.8, gy: a.home.gy + 1.7 };
+    }
+    function loungeSpot(a) {
+      var used = {};
+      Object.keys(avatars).forEach(function (id) {
+        var o = avatars[id];
+        if (o !== a && o.station === "lounge" && o.spot !== undefined) used[o.spot] = true;
+      });
+      if (a.spot === undefined || used[a.spot]) {
+        a.spot = undefined;
+        for (var i = 0; i < LOUNGE_SPOTS.length && a.spot === undefined; i++) if (!used[i]) a.spot = i;
+      }
+      var p = LOUNGE_SPOTS[a.spot === undefined ? hue(a.id) % LOUNGE_SPOTS.length : a.spot];
+      return { gx: p.gx + (a.spot === undefined ? Math.random() - 0.5 : 0), gy: p.gy };
     }
     function seatTarget(a) {
       var r = roomOf(a);
@@ -144,6 +244,9 @@
       el("ellipse", { "class": "shadow", cx: 0, cy: 0, rx: 13, ry: 6 }, inner);
       el("rect", { "class": "body", x: -9, y: -30, width: 18, height: 26, rx: 8 }, inner);
       el("circle", { "class": "head", cx: 0, cy: -38, r: 8 }, inner);
+      var cup = el("g", { "class": "mug", transform: "translate(11,-18)" }, inner);
+      el("rect", { "class": "mug-body", x: -3, y: -5, width: 6, height: 5, rx: 1 }, cup);
+      el("path", { "class": "steam", d: "M0,-7 q-2,-4 0,-7" }, cup);
       var bubble = el("g", { "class": "bubble", transform: "translate(0,-58)" }, inner);
       el("circle", { r: 9 }, bubble);
       var glyph = el("text", { y: 4, "text-anchor": "middle" }, bubble);
@@ -178,6 +281,8 @@
       clearTimeout(a.hideTimer);
       a.g.classList.remove("gone");
       a.station = station;
+      if (station !== "lounge") a.spot = undefined;
+      a.g.classList.toggle("sipping", station === "lounge" || station === "coffee");
       position(a, target(a, station));
       sortDepth();
       if (station === "door") a.hideTimer = setTimeout(function () { a.g.classList.add("gone"); }, 1600);

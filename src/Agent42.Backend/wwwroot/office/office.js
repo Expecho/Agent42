@@ -5,7 +5,7 @@
   "use strict";
   var WATCHDOG_MS = 45000;      // the server pings every 15 s; three missed pings means the socket is dead
   var RETRY_MS = 3000;
-  var WANDER_MS = 14000;
+  var WANDER_MS = 6000;
   var FLEET_FADE_MS = 4000;
   var STALE_WORK_MS = 3 * 60000;   // a working avatar nobody has heard from for this long is shown idle again
   var STALE_ALERT_MS = 10 * 60000; // an alert clears on its own after this long (the server does the same on a snapshot)
@@ -25,6 +25,7 @@
   var model = {};        // id -> the last signal of that avatar
   var heard = {};        // id -> when it was last heard from
   var rooms = {};        // id -> the last signal of that room
+  var wander = {};       // id -> a counter, so an older walk home never cuts a newer wander short
   var seq = 0;
   var source = null, watchdog = null, retry = null, failures = 0, listDirty = false;
 
@@ -191,8 +192,13 @@
     });
     if (!idle.length) return;
     var id = idle[Math.floor(Math.random() * idle.length)];
-    scene.moveTo(id, Math.random() < 0.5 ? "coffee" : "window");
-    setTimeout(function () { if (model[id] && model[id].state === "idle") scene.moveTo(id, "desk"); }, 6000);
+    // Mostly to the lounge, to stay a while with a coffee; sometimes a quick stop at the coffee corner or the window.
+    var r = Math.random(), spot = r < 0.65 ? "lounge" : r < 0.85 ? "coffee" : "window";
+    var token = (wander[id] = (wander[id] || 0) + 1);
+    scene.moveTo(id, spot);
+    setTimeout(function () {
+      if (wander[id] === token && model[id] && model[id].state === "idle") scene.moveTo(id, "desk");
+    }, spot === "lounge" ? 24000 : 6000);
   }, WANDER_MS);
   document.addEventListener("visibilitychange", function () { stage.classList.toggle("paused", document.hidden); });
 

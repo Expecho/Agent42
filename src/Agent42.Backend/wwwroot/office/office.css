@@ -27,6 +27,47 @@
 .room[data-state="done"] { opacity: .45; transition: opacity 1.5s ease; }
 .review-table .top { fill: var(--bg-raised); }
 
+/* the back wall */
+.wall { fill: var(--bg-raised); stroke: var(--line); }
+.wall-trim { fill: var(--line-soft); stroke: var(--line); }
+.win-frame { fill: var(--line); }
+.win-glass { fill: color-mix(in srgb, var(--accent) 14%, var(--bg-inset)); }
+.win-bar { fill: var(--line); }
+.pic-frame { fill: var(--amber-deep); }
+.pic-art { fill: var(--amber-glow); stroke: var(--line); }
+.pic-art.b { fill: color-mix(in srgb, var(--green) 30%, var(--bg-inset)); }
+.clock { fill: var(--bg-inset); stroke: var(--amber-deep); stroke-width: 2; }
+.clock-hand { fill: none; stroke: var(--ink); stroke-width: 1.2; stroke-linecap: round; }
+
+/* the lounge */
+.rug { fill: color-mix(in srgb, var(--accent) 22%, var(--bg-inset)); stroke: var(--amber-deep); stroke-width: 1.5; }
+.rug-inner { fill: none; stroke: var(--amber-deep); stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
+.prop.sofa .top, .prop.armchair .top, .prop.sofa-back .top, .prop.sofa-arm .top { fill: color-mix(in srgb, var(--accent) 38%, var(--bg-raised)); }
+.prop.sofa .left, .prop.armchair .left, .prop.sofa-back .left, .prop.sofa-arm .left { fill: color-mix(in srgb, var(--accent) 24%, var(--bg-inset)); }
+.prop.sofa .right, .prop.armchair .right, .prop.sofa-back .right, .prop.sofa-arm .right { fill: color-mix(in srgb, var(--accent) 16%, var(--line-soft)); }
+.prop.table .top { fill: color-mix(in srgb, var(--amber-deep) 30%, var(--bg-raised)); }
+.prop.counter .top, .prop.shelf .top { fill: color-mix(in srgb, var(--amber-deep) 24%, var(--bg-raised)); }
+.prop.machine .top { fill: var(--ink); }
+.prop.machine .left, .prop.machine .right { fill: var(--muted); }
+.prop.plant-pot .top { fill: var(--amber-deep); }
+.prop.plant-pot .left { fill: color-mix(in srgb, var(--amber-deep) 70%, var(--bg-inset)); }
+.prop.plant-pot .right { fill: color-mix(in srgb, var(--amber-deep) 50%, var(--bg-inset)); }
+.leaf { stroke: var(--bg); stroke-width: .6; }
+.leaf.l0 { fill: var(--green); }
+.leaf.l1 { fill: color-mix(in srgb, var(--green) 78%, var(--bg-inset)); }
+.leaf.l2 { fill: color-mix(in srgb, var(--green) 58%, var(--bg-inset)); }
+.lamp-glow { fill: var(--amber-glow); }
+.lamp-base { fill: var(--muted); }
+.lamp-pole { stroke: var(--muted); stroke-width: 2; }
+.lamp-shade { fill: var(--amber); stroke: var(--amber-deep); }
+.mug-body { fill: var(--bg-raised); stroke: var(--amber-deep); stroke-width: 1; }
+.mug-handle { fill: none; stroke: var(--amber-deep); stroke-width: 1; }
+.steam { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; opacity: 0; animation: office-steam 2.6s ease-in-out infinite; }
+.steam.s2 { animation-delay: 1.2s; }
+.av .mug { opacity: 0; transition: opacity .4s ease; }
+.av.sipping .mug { opacity: 1; }
+@keyframes office-steam { 0% { opacity: 0; transform: translateY(2px); } 40% { opacity: .8; } 100% { opacity: 0; transform: translateY(-6px); } }
+
 /* avatars: position by a CSS transform (set by the scene), so the walk is a transition */
 .av { transition: transform .9s cubic-bezier(.45, 0, .25, 1), opacity .6s ease; cursor: pointer; }
 .av.gone { opacity: 0; pointer-events: none; }
@@ -66,5 +107,6 @@
 /* reduced motion: avatars move without transitions, nothing bobs or types, and the page does not wander (office.js checks the query too) */
 @media (prefers-reduced-motion: reduce) {
   .av, .av.fading, .bubble, .room { transition: none; }
-  .av *, .bubble { animation: none !important; }
+  .av *, .bubble, .steam { animation: none !important; }
+  .steam { opacity: .5; }
 }
