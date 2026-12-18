@@ -22,6 +22,17 @@
   var stage = document.getElementById("stage");
   var viewScene = document.getElementById("viewScene");
   var viewList = document.getElementById("viewList");
+
+  // The sidebar is a flyout drawer on a narrow screen, like /fleet/ and /canvas/ (shell.css .nav-open).
+  var menuBtn = document.getElementById("menuBtn");
+  var navBackdrop = document.getElementById("navBackdrop");
+  function setNav(open) {
+    document.body.classList.toggle("nav-open", open);
+    navBackdrop.hidden = !open;
+    menuBtn.setAttribute("aria-expanded", String(open));
+  }
+  menuBtn.addEventListener("click", function () { setNav(!document.body.classList.contains("nav-open")); });
+  navBackdrop.addEventListener("click", function () { setNav(false); });
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   var model = {};        // id -> the last signal of that avatar

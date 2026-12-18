@@ -222,4 +222,13 @@ export function wireUsage() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !usageView.hidden) closeUsage();
   });
+
+  // /fleet/, /canvas/ and /office/ link here with ?usage=1 (their account menu).
+  const params = new URLSearchParams(location.search);
+  if (params.has("usage")) {
+    params.delete("usage");
+    const rest = params.toString();
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+    void openUsage();
+  }
 }

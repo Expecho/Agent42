@@ -1,6 +1,6 @@
 /* Agent 42 — the account avatar for /canvas/ and /fleet/ (ADR 0169 carried over to the other shells). A classic script, like the
    pages that load it: it fills <span id="account"> with the same avatar the chat topbar shows (initials from /.auth/me) and a small
-   menu with Settings (the chat's dialog, opened by /?settings=1) and Sign out. Sign out stays hidden when the host has no sign-in
+   menu with Settings (the chat's dialog, opened by /?settings=1), Usage (the chat's dashboard, /?usage=1) and Sign out. Sign out stays hidden when the host has no sign-in
    (provider_name "none": DevHost, self-host). */
 (function () {
   var host = document.getElementById("account");
@@ -50,11 +50,14 @@
   var settings = el("a", "account__item", "Settings");
   settings.href = "/?settings=1";
   settings.setAttribute("role", "menuitem");
+  var usage = el("a", "account__item", "Usage");
+  usage.href = "/?usage=1";
+  usage.setAttribute("role", "menuitem");
   var signOut = el("a", "account__item", "Sign out");
   signOut.href = "/.auth/logout?post_logout_redirect_uri=/";
   signOut.setAttribute("role", "menuitem");
   signOut.hidden = true;
-  list.append(who, settings, signOut);
+  list.append(who, settings, usage, signOut);
   host.append(btn, list);
 
   function setOpen(open) {

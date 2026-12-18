@@ -40,17 +40,38 @@
   <div id="signInBanner" class="banner" hidden>
     Your session has expired or the server can't be reached. <a href="/">Sign in again</a>
   </div>
-  <header id="officeBar">
-    <a id="chatLink" class="sb-btn" href="/" title="Back to the chat" aria-label="Back to the chat"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></a>
-    <span class="fleet__mark">42</span>
-    <h1 class="office-title">Virtual office</h1>
-    <span id="conn" class="conn" title="Not connected"></span>
-    <span class="view-toggle" role="group" aria-label="View">
-      <button id="viewScene" class="btn" type="button" aria-pressed="true">Office</button>
-      <button id="viewList" class="btn" type="button" aria-pressed="false">List</button>
-    </span>
-    <span id="account" class="account"></span>
+  <header id="mobileBar">
+    <button id="menuBtn" class="sb-btn" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    <span id="mobileTitle" class="mobile-title">Virtual office</span>
   </header>
+  <div id="navBackdrop" hidden></div>
+  <main>
+    <aside id="sidebar">
+      <div class="sb-brand">
+        <span class="fleet__mark">42</span>
+        <span class="sb-brand-text"><b>AGENT 42</b><small>virtual office</small></span>
+        <span id="conn" class="conn" title="Not connected"></span>
+        <span id="account" class="account"></span>
+      </div>
+      <div class="sb-scroll"></div>
+      <footer class="sb-foot">
+        <div class="sb-foot__actions">
+          <a class="sb-btn" id="chatLink" href="/" title="Chat" aria-label="Chat"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3h11v7.5H7.2L4.2 13v-2.5H2.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></a>
+          <a class="sb-btn" id="fleetLink" href="/fleet/" title="Agent42 agent fleet" aria-label="Agent42 agent fleet"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.4" r="1.8" stroke="currentColor" stroke-width="1.3"/><circle cx="3.4" cy="12.2" r="1.8" stroke="currentColor" stroke-width="1.3"/><circle cx="12.6" cy="12.2" r="1.8" stroke="currentColor" stroke-width="1.3"/><path d="M7.1 5 4.3 10.6M8.9 5l2.8 5.6M5.2 12.2h5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></a>
+          <a class="sb-btn" id="canvasLink" href="/canvas/" title="Canvas" aria-label="Canvas"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="2.5" width="5" height="3" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="2" y="9.5" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/><rect x="9" y="7.5" width="5" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/></svg></a>
+          <a class="sb-btn active" id="officeLink" href="/office/" title="Virtual office" aria-label="Virtual office" aria-current="page"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2 14 5.2 8 8.4 2 5.2 8 2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M2 5.2v4.6L8 13l6-3.2V5.2" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></a>
+        </div>
+        <span class="dont-panic">DON'T&nbsp;PANIC</span>
+      </footer>
+    </aside>
+    <div id="center">
+      <header id="officeBar">
+        <h1 class="office-title">Virtual office</h1>
+        <span class="view-toggle" role="group" aria-label="View">
+          <button id="viewScene" class="btn" type="button" aria-pressed="true">Office</button>
+          <button id="viewList" class="btn" type="button" aria-pressed="false">List</button>
+        </span>
+      </header>
   <div id="stage">
     <div id="sceneWrap">
       <svg id="scene" role="img" aria-label="An isometric office. The same state is in the List view."></svg>
@@ -66,6 +87,8 @@
     <div id="card" class="card" role="dialog" aria-label="Agent details" hidden></div>
     <div id="live" class="visually-hidden" role="status" aria-live="polite"></div>
   </div>
+    </div>
+  </main>
   <script src="/shared/account.js"></script>
   <script src="office-scene.js"></script>
   <script src="office.js"></script>
