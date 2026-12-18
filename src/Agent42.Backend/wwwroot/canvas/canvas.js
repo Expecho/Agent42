@@ -523,7 +523,6 @@
       rec.w = busy ? { ...w, x: rec.w.x, y: rec.w.y, w: rec.w.w, h: rec.w.h } : w;
     }
     rec.parts.title.textContent = w.title || w.kind;
-    rec.parts.kind.textContent = w.kind;
     renderExpiry(rec);
     renderTimes(rec);
     if (isNew || refetch) refreshContent(rec);
@@ -545,7 +544,6 @@
 
   function buildWidget(rec) {
     const title = h("span", { class: "w-title" });
-    const kind = h("span", { class: "w-kind" });
     const badge = h("span", { class: "w-badge" });
     const expiry = h("span", { class: "w-expiry", hidden: true });
     const expire = h("select", { class: "w-exp", "aria-label": "Remove this widget automatically after", title: "Remove after" });
@@ -554,11 +552,12 @@
     const tagBtn = h("button", { class: "w-tag-btn", type: "button", "aria-label": "Edit tags", title: "Edit tags", text: "#" });
     const hist = h("button", { class: "w-hist", type: "button", "aria-label": "Widget history", title: "History", text: "⟲" });
     const del = h("button", { class: "w-del", type: "button", "aria-label": "Delete widget", title: "Delete widget", text: "×" });
-    const head = h("div", { class: "w-head" }, title, kind, tags, times, badge, expiry, expire, tagBtn, hist, del);
+    const head = h("div", { class: "w-head" }, title, badge, hist, del);
+    const foot = h("div", { class: "w-foot" }, tags, times, expiry, expire, tagBtn);
     const body = h("div", { class: "w-body" });
     const grip = h("div", { class: "w-grip", title: "Resize" });
-    rec.el = h("section", { class: "widget", "data-widget": rec.w.id, "data-kind": rec.w.kind }, head, body, grip);
-    rec.parts = { title, kind, badge, body, head, expiry, expire, tags, times };
+    rec.el = h("section", { class: "widget", "data-widget": rec.w.id, "data-kind": rec.w.kind }, head, body, foot, grip);
+    rec.parts = { title, badge, body, head, foot, expiry, expire, tags, times };
     tagBtn.addEventListener("pointerdown", ev => ev.stopPropagation());
     tagBtn.addEventListener("click", () => editTags(rec));
 
