@@ -36,13 +36,11 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 
 /* ————— viewport and world ————— */
 #viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
-#bg { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+#bg { position: absolute; inset: 0; touch-action: none; cursor: grab;
+  /* the dot grid (one dot per cell corner), sized and positioned by paintGrid() so it follows pan and zoom */
+  background-image: radial-gradient(circle, var(--line) 1px, transparent 1.5px); background-size: 72px 36px; }
 #bg.panning { cursor: grabbing; }
-#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; will-change: transform;
-  /* the 12-column grid, faint: one dot per cell corner */
-  background-image: radial-gradient(circle, var(--line) 1px, transparent 1.5px);
-  background-size: 72px 36px; background-position: -1px -1px;
-  border-left: 1px dashed var(--line); border-right: 1px dashed var(--line); }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; will-change: transform; }
 .empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); pointer-events: none; }
 .empty .btn { pointer-events: auto; }
 

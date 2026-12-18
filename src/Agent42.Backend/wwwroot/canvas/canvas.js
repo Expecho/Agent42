@@ -12,7 +12,7 @@
   // and one row ROW px tall at zoom 1. INSET keeps a visible gutter between neighbouring widgets.
   const COLUMNS = 12, MAX_H = 40, MAX_Y = 10000;
   const COL = 72, ROW = 36, INSET = 4;
-  const MIN_ZOOM = 0.25, MAX_ZOOM = 2;
+  const MIN_ZOOM = 0.1, MAX_ZOOM = 4;
   const LAST_KEY = "agent42.canvas.last";
   const VIEW_KEY = "agent42.canvas.view.";   // + canvas id: { mode: "board" | "tag", collapsed: [group keys] }
   const HEAD_ROWS = 2;                       // height of a group header band, in grid rows
@@ -120,6 +120,19 @@
     const { x, y, k } = S.view;
     $("#world").style.transform = `translate(${x}px, ${y}px) scale(${k})`;
     $("#zoomLevel").textContent = Math.round(k * 100) + "%";
+    paintGrid();
+  }
+
+  // The dot grid is painted on the full-size #bg and follows the view, so it covers the whole viewport at any pan or
+  // zoom (the board has no visible edge). Cells are doubled while they would be denser than ~14 px, so a far zoom-out
+  // stays a faint texture instead of a grey wash.
+  function paintGrid() {
+    const { x, y, k } = S.view;
+    let n = 1;
+    while (COL * k * n < 14 && n < 64) n *= 2;
+    const bg = $("#bg").style;
+    bg.backgroundSize = `${COL * k * n}px ${ROW * k * n}px`;
+    bg.backgroundPosition = `${x - 1}px ${y - 1}px`;
   }
 
   function zoomAt(factor, cx, cy) {
@@ -139,11 +152,29 @@
     applyView();
   }
 
+  // Zoom and pan so every shown widget is in view (a board with none falls back to fit-to-width).
+  function fitAll() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const rec of S.widgets.values()) {
+      if (!isShown(rec)) continue;
+      const g = effective(rec);
+      x0 = Math.min(x0, g.x); y0 = Math.min(y0, g.y);
+      x1 = Math.max(x1, g.x + g.w); y1 = Math.max(y1, g.y + g.h);
+    }
+    if (!isFinite(x0)) return fitWidth();
+    const vp = $("#viewport").getBoundingClientRect(), pad = 24;
+    const bw = (x1 - x0) * COL, bh = (y1 - y0) * ROW;
+    const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((vp.width - pad * 2) / bw, (vp.height - pad * 2) / bh)));
+    S.view = { k, x: (vp.width - bw * k) / 2 - x0 * COL * k, y: (vp.height - bh * k) / 2 - y0 * ROW * k };
+    applyView();
+  }
+
   function initViewport() {
     const vp = $("#viewport"), bg = $("#bg");
     $("#zoomIn").onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(1.2, r.width / 2, r.height / 2); };
     $("#zoomOut").onclick = () => { const r = vp.getBoundingClientRect(); zoomAt(1 / 1.2, r.width / 2, r.height / 2); };
     $("#zoomLevel").onclick = fitWidth;
+    $("#zoomFit").onclick = fitAll;
 
     vp.addEventListener("wheel", ev => {
       const body = ev.target.closest && ev.target.closest(".w-body");
