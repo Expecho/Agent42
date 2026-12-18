@@ -18,6 +18,15 @@ test("the office draws the demo agents, a waiting bubble, and the same state as 
   await expect(waiting).toBeVisible({ timeout: 30_000 });
   await expect(waiting.locator(".bubble text")).toHaveText("?");
 
+  // A click on an avatar opens its card (not a navigation), with a link from ids; the cat and the day/night tint are there too.
+  await expect(page.locator('.av[data-id="pet:cat"]')).toHaveCount(1);
+  await expect(page.locator("#scene")).toHaveAttribute("data-tod", /day|dusk|night/);
+  await waiting.locator(".body").click({ force: true });
+  await expect(page.locator("#card")).toBeVisible();
+  await expect(page.locator("#card strong")).not.toHaveText("");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#card")).toBeHidden();
+
   // The List view is the same data, with links built from ids.
   await page.locator("#viewList").click();
   await expect(page.locator("#listView")).toBeVisible();

@@ -26,6 +26,7 @@ public sealed class OfficeSignalMapperTests
     [InlineData("generate_image", OfficeStations.Studio)]
     [InlineData("canvas_push", OfficeStations.Whiteboard)]
     [InlineData("canvas_add_widget", OfficeStations.Whiteboard)]
+    [InlineData("ask_agent", OfficeStations.Meeting)]
     [InlineData("get_date", OfficeStations.Desk)]
     [InlineData("list_fleet_tasks", OfficeStations.Desk)]
     [InlineData("calendar_create_event", OfficeStations.Phone)]
