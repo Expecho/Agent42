@@ -53,3 +53,20 @@ that place: the user's agents as avatars in an isometric office, driven by real 
 - **Android measurement not done in this change.** The page was smoke-tested on desktop Chromium against the DevHost demo feed (`Office:DemoFeed`) only; the CPU and smoothness check on
   the companion app's WebView with about 20 avatars is an open follow-up. If it is unacceptable the fallback is teleport-with-fade, not Three.js.
 - An expired canvas question returns its asker to idle through a per-process timer; a restart drops the timer.
+
+## Amendment: canvas sub-actors (2026-12-18)
+
+A canvas key's sub-actors (ADR 0166 amendment) each get an avatar under the key's own.
+
+- **A new kind, `canvas-actor`** (`canvas-actor:{agentId}:{actor lower-cased}`), hub-only like a fleet avatar, with a trailing `OfficeSignal.Parent` (the key's `canvas:{agentId}`). The roster keeps one
+  only while its parent is still a rostered canvas agent; a missing or unknown parent never appears (so deleting the key's agent removes its actors).
+- **Which avatar a change lights.** The widget's `Actor` is its creator's, so a `working` signal targets the actor that made THIS change (`CanvasEvent.WriterActor`), while `waiting`, the
+  answer and the expiry always target the creator's (the actor that asked). No actor means the key's own avatar, exactly as before.
+- **Hub rules.** At most 8 actor avatars per parent (`MaxActorsPerAgent`), counted over avatars not yet purged: a NEW one over the cap, without a parent, or arriving already retired is dropped
+  from presence (its write is never refused); existing ones keep updating. An actor silent for `ActorIdleFor` (10 minutes) is purged, except while `waiting`; a `done` one (a retire) fades after
+  `DoneFor` like a finished fleet avatar.
+- **`Purge` sends no signal**, so a connected page would keep a silent actor: `office.js` also drops a `canvas-actor` avatar after 11 minutes without one (`ACTOR_IDLE_MS`, not while waiting),
+  and fades a `done` one. That page logic has only source-text guards (`OfficePageAssetsTests`), plus the DevHost demo feed.
+- **No content (ADR 0013), with one decision.** The avatar `Name` is `"{agent name} / {actor}"`. The actor is agent-supplied text, allowed here only because it is the identity label the agent chose
+  (like its name), 24 characters of letters, digits and a few separators, shown to the owner who owns the key; the caption stays the widget KIND. A canary in `CanvasActorServiceTests` feeds title and content.
+- Derived and in-process (rule 12): a restart empties them, an actor reappears on its next write.

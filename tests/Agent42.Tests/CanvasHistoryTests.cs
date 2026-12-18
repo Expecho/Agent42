@@ -200,6 +200,21 @@ public sealed class CanvasHistoryTests(CanvasMcpFixture fixture) : SharedCluster
     }
 
     [Fact]
+    public async Task Restore_ClearsTheStoredActor_BecauseTheOwnerBecomesTheAuthor()
+    {
+        var h = NewHarness();
+        var canvas = await h.NewCanvasAsync();
+        var scout = await h.NewAgentAsync("Scout");
+        var widget = await h.AddAsync(canvas, "first", scout with { Actor = "planner" });
+        Assert.True((await h.UpdateAsync(canvas, widget, "second", scout)).Ok);
+        Assert.Equal("planner", (await h.WidgetAsync(canvas, widget)).Actor);
+
+        Assert.True((await h.Service.RestoreRevisionAsync(h.User, Owner, canvas, widget, 1)).Ok);
+
+        Assert.Equal("", (await h.WidgetAsync(canvas, widget)).Actor);
+    }
+
+    [Fact]
     public async Task Restore_OfAChecklist_BringsTheEarlierListBack()
     {
         var h = NewHarness();

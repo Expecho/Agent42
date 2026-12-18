@@ -16,9 +16,13 @@ public sealed class CanvasMcpFixture : SharedApiFixture
     /// <summary>The canvas writer the host serves from, so a test can arrange state as the owner.</summary>
     public CanvasService Canvases => App.Services.GetRequiredService<CanvasService>();
 
+    /// <summary>The presence hub the host reports to (ADR 0173), so a test can see which avatars a write or a retire produced.</summary>
+    public OfficePresenceHub Hub { get; } = new();
+
     protected override void Configure(WebApplicationBuilder builder)
     {
         builder.Services.AddSingleton<ICanvasBlobs, InMemoryCanvasBlobs>();
+        builder.Services.AddSingleton<IOfficeActivity>(Hub);
         builder.Services.AddCanvasService();
         builder.Services.AddAgentMcpServer();
     }

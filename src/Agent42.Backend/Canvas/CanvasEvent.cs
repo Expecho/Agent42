@@ -20,9 +20,10 @@ public static class CanvasEventTypes
 /// One live change to a canvas. <see cref="Rev"/> is the canvas revision the grain returned for the write
 /// (<see cref="CanvasWriteResult.CanvasRev"/>); a client drops any event whose Rev is at or below its snapshot's.
 /// Exactly one of the payload members is set: <see cref="Widget"/> for added/updated/moved, <see cref="WidgetId"/> for
-/// removed, <see cref="Title"/> for renamed, none for deleted.
+/// removed, <see cref="Title"/> for renamed, none for deleted. <see cref="WriterActor"/> is the sub-actor that made THIS change (never persisted;
+/// the widget's own <c>Actor</c> is its creator's): only the office reads it.
 /// </summary>
-public sealed record CanvasEvent(int Rev, string Type, CanvasWidgetRecord? Widget = null, string? WidgetId = null, string? Title = null);
+public sealed record CanvasEvent(int Rev, string Type, CanvasWidgetRecord? Widget = null, string? WidgetId = null, string? Title = null, string? WriterActor = null);
 
 /// <summary>What one item of a canvas live stream is.</summary>
 public enum CanvasStreamItemKind

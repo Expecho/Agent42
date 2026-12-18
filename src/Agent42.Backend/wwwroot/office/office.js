@@ -9,6 +9,8 @@
   var FLEET_FADE_MS = 4000;
   var STALE_WORK_MS = 3 * 60000;   // a working avatar nobody has heard from for this long is shown idle again
   var STALE_ALERT_MS = 10 * 60000; // an alert clears on its own after this long (the server does the same on a snapshot)
+  var ACTOR_IDLE_MS = 11 * 60000;  // a canvas sub-actor nobody has heard from leaves (a minute past the server's purge, which sends no signal)
+  var STAFF = { stored: true, canvas: true, "canvas-actor": true }; // avatars that idle at a desk, wander and make small talk
 
   var scene = window.OfficeScene(document.getElementById("scene"));
   var conn = document.getElementById("conn");
@@ -48,7 +50,7 @@
     scene.moveTo(sig.avatarId, sig.station);
     if (announce && (!before || before.state !== sig.state)) announceChange(sig);
     if (announce && before && before.state !== sig.state) react(sig, before);
-    if (sig.avatarKind === "fleet" && sig.state === "done") fadeOut(sig.avatarId);
+    if ((sig.avatarKind === "fleet" || sig.avatarKind === "canvas-actor") && sig.state === "done") fadeOut(sig.avatarId);
     markList();
   }
   var BUSY = { working: true, thinking: true, reviewing: true };
@@ -225,8 +227,9 @@
     var now = Date.now();
     Object.keys(model).forEach(function (id) {
       var s = model[id];
-      if (s.avatarKind !== "stored" && s.avatarKind !== "canvas") return;
+      if (!STAFF[s.avatarKind]) return;
       var age = now - (heard[id] || now);
+      if (s.avatarKind === "canvas-actor" && s.state !== "waiting" && age > ACTOR_IDLE_MS) { drop(id); return; }
       var stale = ((s.state === "working" || s.state === "thinking") && age > STALE_WORK_MS) || (s.state === "alert" && age > STALE_ALERT_MS);
       if (!stale) return;
       model[id] = Object.assign({}, s, { state: "idle", station: "desk", label: "" });
@@ -241,7 +244,7 @@
     if (document.hidden || reduced.matches) return;
     var idle = Object.keys(model).filter(function (id) {
       var s = model[id];
-      return s.state === "idle" && (s.avatarKind === "stored" || s.avatarKind === "canvas");
+      return s.state === "idle" && STAFF[s.avatarKind];
     });
     if (!idle.length) return;
     var id = idle[Math.floor(Math.random() * idle.length)];
@@ -287,7 +290,7 @@
       if (s.avatarKind === "room" || scene.saying(id)) return;
       if (s.state === "working" || s.state === "thinking" || s.state === "reviewing") {
         if (Math.random() < 0.22) scene.say(id, pick(WORK_TALK[s.station] || WORK_TALK.desk), 4200);
-      } else if (s.state === "idle" && (s.avatarKind === "stored" || s.avatarKind === "canvas")) {
+      } else if (s.state === "idle" && STAFF[s.avatarKind]) {
         idleHere.push(id);
       }
     });

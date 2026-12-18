@@ -876,7 +876,7 @@
   function refreshBadges() {
     const idsByName = new Map();
     for (const { w } of S.widgets.values()) {
-      const key = `${kindOf(w)}:${w.authorName}`;
+      const key = `${kindOf(w)}:${w.authorName}`; // the actor is a label under one key, so it never splits a name
       if (!idsByName.has(key)) idsByName.set(key, new Set());
       idsByName.get(key).add(w.authorId);
     }
@@ -884,8 +884,9 @@
       const kind = kindOf(w);
       const dup = idsByName.get(`${kind}:${w.authorName}`).size > 1;
       const label = kind === "owner" ? "you" : kind;
-      parts.badge.textContent = `${label} · ${w.authorName}${dup ? " #" + w.authorId.slice(-4) : ""}`;
-      parts.badge.title = `Written by ${kind} "${w.authorName}" (${w.authorId})`;
+      const actor = w.actor ? ` / ${w.actor}` : "";
+      parts.badge.textContent = `${label} · ${w.authorName}${actor}${dup ? " #" + w.authorId.slice(-4) : ""}`;
+      parts.badge.title = `Written by ${kind} "${w.authorName}"${w.actor ? ` as "${w.actor}"` : ""} (${w.authorId})`;
       parts.badge.dataset.kind = kind;
       parts.badge.style.setProperty("--hue", kind === "owner" ? "" : String(hueOf(w.authorId)));
     }

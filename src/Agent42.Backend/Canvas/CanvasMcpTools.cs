@@ -21,13 +21,13 @@ namespace Agent42.Backend;
 /// <see cref="CanvasMcpLimits.RoutePrefix"/> (see <see cref="McpSurfaceScope"/>).</para>
 /// </summary>
 [McpServerToolType]
-public sealed class CanvasMcpTools
+public sealed class CanvasMcpTools(IHttpContextAccessor http)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [McpServerTool(Name = CanvasToolDescriptions.ListName)]
     [Description(CanvasToolDescriptions.CanvasList)]
-    public static async Task<CallToolResult> ListAsync(IHttpContextAccessor http)
+    public async Task<CallToolResult> ListAsync()
     {
         var (caller, service) = Resolve(http);
         var result = await service.ListCanvasesAsync(caller.UserId, caller.Author);
@@ -38,8 +38,7 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.GetName)]
     [Description(CanvasToolDescriptions.CanvasGet)]
-    public static async Task<CallToolResult> GetAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> GetAsync(
         [Description("The canvasId from canvas_list or canvas_create.")] string canvasId,
         [Description("Optional: only widgets carrying ANY of these tags (normalised like canvas_set_widget_tags; an invalid tag is refused).")] string[]? tags = null)
     {
@@ -69,8 +68,7 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.CreateName)]
     [Description(CanvasToolDescriptions.CanvasCreate)]
-    public static async Task<CallToolResult> CreateAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> CreateAsync(
         [Description("The canvas title, at most 100 characters.")] string title)
     {
         var (caller, service) = Resolve(http);
@@ -82,8 +80,7 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.AddWidgetName)]
     [Description(CanvasToolDescriptions.CanvasAddWidget)]
-    public static async Task<CallToolResult> AddWidgetAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> AddWidgetAsync(
         [Description("The canvas to add the widget to.")] string canvasId,
         [Description("markdown, text, status, url, table, chart, diagram, metric, checklist, log, code, map, question, image or html.")] string kind,
         [Description("The widget title, at most 100 characters.")] string title,
@@ -93,18 +90,23 @@ public sealed class CanvasMcpTools
         [Description("Optional grid row; may be negative. Omit x and y to auto-place.")] int? y = null,
         [Description("Optional width in grid units (1-60).")] int? w = null,
         [Description("Optional height in grid units (1-60).")] int? h = null,
-        [Description(CanvasToolDescriptions.ExpireAfterHoursArg)] int expireAfterHours = 0)
+        [Description(CanvasToolDescriptions.ExpireAfterHoursArg)] int expireAfterHours = 0,
+        [Description(CanvasToolDescriptions.ActorArg)] string? actor = null)
     {
         var (caller, service) = Resolve(http);
+        if (caller.AuthorFor(actor, out var refusal) is not { } author)
+        {
+            return Refuse(refusal!);
+        }
+
         var result = await service.AddWidgetAsync(
-            caller.UserId, caller.Author, canvasId, kind, title, content, Placement(x, y, w, h), imageBase64, expireAfterHours);
+            caller.UserId, author, canvasId, kind, title, content, Placement(x, y, w, h), imageBase64, expireAfterHours);
         return Written(http, canvasId, result);
     }
 
     [McpServerTool(Name = CanvasToolDescriptions.SetWidgetExpiryName)]
     [Description(CanvasToolDescriptions.CanvasSetWidgetExpiry)]
-    public static async Task<CallToolResult> SetWidgetExpiryAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> SetWidgetExpiryAsync(
         [Description("The canvas the widget is on.")] string canvasId,
         [Description("The widgetId of a widget you created.")] string widgetId,
         [Description("Hours until removal (1 to 8760), counted from now and from each later content write; 0 clears it.")] int expireAfterHours)
@@ -115,8 +117,7 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.SetWidgetTagsName)]
     [Description(CanvasToolDescriptions.CanvasSetWidgetTags)]
-    public static async Task<CallToolResult> SetWidgetTagsAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> SetWidgetTagsAsync(
         [Description("The canvas the widget is on.")] string canvasId,
         [Description("The widgetId of a widget you created.")] string widgetId,
         [Description("The complete tag list; [] clears. " + CanvasToolDescriptions.TagsArg)] string[] tags)
@@ -127,8 +128,7 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.UpdateWidgetName)]
     [Description(CanvasToolDescriptions.CanvasUpdateWidget)]
-    public static async Task<CallToolResult> UpdateWidgetAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> UpdateWidgetAsync(
         [Description("The canvas the widget is on.")] string canvasId,
         [Description("The widgetId to change.")] string widgetId,
         [Description("The complete new content, same shape as canvas_add_widget. Omit to keep the content.")] string? content = null,
@@ -138,15 +138,21 @@ public sealed class CanvasMcpTools
         [Description("Optional new grid row; may be negative.")] int? y = null,
         [Description("Optional new width in grid units (1-60).")] int? w = null,
         [Description("Optional new height in grid units (1-60).")] int? h = null,
-        [Description("An image widget only: a replacement image as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content.")] string? imageBase64 = null)
+        [Description("An image widget only: a replacement image as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content.")] string? imageBase64 = null,
+        [Description(CanvasToolDescriptions.ActorArg)] string? actor = null)
     {
         var (caller, service) = Resolve(http);
+        if (caller.AuthorFor(actor, out var refusal) is not { } author)
+        {
+            return Refuse(refusal!);
+        }
+
         var placement = Placement(x, y, w, h);
         CanvasResult<CanvasChange>? result = null;
 
         if (content is not null || title is not null || imageBase64 is not null || placement is null)
         {
-            result = await service.UpdateWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, title, content, expectedRev, imageBase64);
+            result = await service.UpdateWidgetAsync(caller.UserId, author, canvasId, widgetId, title, content, expectedRev, imageBase64);
             if (!result.Ok)
             {
                 return Refuse(result.Message);
@@ -155,7 +161,7 @@ public sealed class CanvasMcpTools
 
         if (placement is not null)
         {
-            result = await service.MoveWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, placement);
+            result = await service.MoveWidgetAsync(caller.UserId, author, canvasId, widgetId, placement);
         }
 
         return Written(http, canvasId, result!);
@@ -163,20 +169,55 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.AppendWidgetName)]
     [Description(CanvasToolDescriptions.CanvasAppendWidget)]
-    public static async Task<CallToolResult> AppendWidgetAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> AppendWidgetAsync(
         [Description("The canvas the log widget is on.")] string canvasId,
         [Description("The widgetId of a log widget you created.")] string widgetId,
-        [Description("The new lines to add at the end, one entry per line.")] string text)
+        [Description("The new lines to add at the end, one entry per line.")] string text,
+        [Description(CanvasToolDescriptions.ActorArg)] string? actor = null)
     {
         var (caller, service) = Resolve(http);
-        return Written(http, canvasId, await service.AppendWidgetAsync(caller.UserId, caller.Author, canvasId, widgetId, text));
+        if (caller.AuthorFor(actor, out var refusal) is not { } author)
+        {
+            return Refuse(refusal!);
+        }
+
+        return Written(http, canvasId, await service.AppendWidgetAsync(caller.UserId, author, canvasId, widgetId, text));
+    }
+
+    [McpServerTool(Name = CanvasToolDescriptions.RetireActorName)]
+    [Description(CanvasToolDescriptions.CanvasRetireActor)]
+    public CallToolResult RetireActor([Description("The actor label you used on your writes.")] string actor)
+    {
+        var caller = ResolveCaller(http);
+        var label = CanvasActors.Normalize(actor, out var refusal);
+        if (label is null)
+        {
+            return Refuse(refusal!);
+        }
+
+        if (label.Length == 0)
+        {
+            return Refuse("Say which actor to retire.");
+        }
+
+        // Presence only: no canvas, widget or limiter is touched. A retire for an actor the office is not showing is dropped by the hub.
+        try
+        {
+            http.HttpContext!.RequestServices.GetService<IOfficeActivity>()?.Report(caller.UserId,
+                new OfficeSignal(OfficeIds.CanvasActor(caller.Agent.Id, label), OfficeAvatarKinds.CanvasActor, $"{caller.Agent.Name} / {label}",
+                    OfficeStates.Done, OfficeStations.Desk, Parent: OfficeIds.CanvasAgent(caller.Agent.Id)));
+        }
+        catch (Exception)
+        {
+            // Never a failure of the call: the office is a view.
+        }
+
+        return Reply(new { retired = label });
     }
 
     [McpServerTool(Name = CanvasToolDescriptions.GetAnswerName)]
     [Description(CanvasToolDescriptions.CanvasGetAnswer)]
-    public static async Task<CallToolResult> GetAnswerAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> GetAnswerAsync(
         [Description("The canvas the question is on.")] string canvasId,
         [Description("The widgetId of a question you created.")] string widgetId,
         CancellationToken cancellationToken,
@@ -208,8 +249,7 @@ public sealed class CanvasMcpTools
 
     [McpServerTool(Name = CanvasToolDescriptions.RemoveWidgetName)]
     [Description(CanvasToolDescriptions.CanvasRemoveWidget)]
-    public static async Task<CallToolResult> RemoveWidgetAsync(
-        IHttpContextAccessor http,
+    public async Task<CallToolResult> RemoveWidgetAsync(
         [Description("The canvas the widget is on.")] string canvasId,
         [Description("The widgetId to remove.")] string widgetId)
     {
@@ -222,6 +262,9 @@ public sealed class CanvasMcpTools
 
     /// <summary>The caller the gate resolved and the service. A missing caller is a wiring fault (defence in depth), not a refusal.</summary>
     private static (CanvasMcpCaller Caller, CanvasService Service) Resolve(IHttpContextAccessor http)
+        => (ResolveCaller(http), http.HttpContext!.RequestServices.GetRequiredService<CanvasService>());
+
+    private static CanvasMcpCaller ResolveCaller(IHttpContextAccessor http)
     {
         if (http.HttpContext is not { } context || context.Items[CanvasMcpKeyGate.CallerItemKey] is not CanvasMcpCaller caller)
         {
@@ -229,7 +272,7 @@ public sealed class CanvasMcpTools
             throw new ModelContextProtocol.McpException(CanvasMcpKeyGate.RejectionBody);
         }
 
-        return (caller, context.RequestServices.GetRequiredService<CanvasService>());
+        return caller;
     }
 
     private static CanvasPlacement? Placement(int? x, int? y, int? w, int? h)

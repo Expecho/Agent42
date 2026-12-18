@@ -55,6 +55,11 @@ public sealed class OfficeDemoSource(IOfficeActivity office, IGrainFactory grain
         string? turn = null, string? group = null, string? room = null)
         => new(id, kind, name, state, station, label, link, TurnId: turn, Group: group, ParentRoom: room);
 
+    /// <summary>A canvas sub-actor under the demo plotter (ADR 0173 amendment): hub-only, with its parent, so the snapshot keeps it while the plotter is rostered.</summary>
+    private static OfficeSignal Actor(string plotter, string name, string state, string station, string? label = null)
+        => new(OfficeIds.CanvasActor(plotter["canvas:".Length..], name), OfficeAvatarKinds.CanvasActor, "Plotter / " + name, state, station, label,
+            OfficeIds.CanvasRef("demo"), Parent: plotter);
+
     private static OfficeSignal TurnEnds(OfficeSignal signal) => signal with { TurnEnd = true };
 
     private static OfficeSignal GroupEnds(OfficeSignal signal) => signal with { EndsGroup = true };
@@ -100,6 +105,9 @@ public sealed class OfficeDemoSource(IOfficeActivity office, IGrainFactory grain
         yield return [S(OfficeIds.Background("demo-run"), OfficeAvatarKinds.Background, "Background run", OfficeStates.Idle, OfficeStations.Desk, "completed", OfficeIds.ChatRef)];
         yield return [S(plotter, OfficeAvatarKinds.Canvas, "Plotter", OfficeStates.Working, OfficeStations.Whiteboard, "Sales · chart", OfficeIds.CanvasRef("demo", "w1"))];
         yield return [S(plotter, OfficeAvatarKinds.Canvas, "Plotter", OfficeStates.Idle, OfficeStations.Desk, null, OfficeIds.CanvasRef("demo"))];
+        yield return [Actor(plotter, "reviewer", OfficeStates.Working, OfficeStations.Whiteboard, "markdown"), Actor(plotter, "tests", OfficeStates.Working, OfficeStations.Whiteboard, "log")];
+        yield return [Actor(plotter, "tests", OfficeStates.Idle, OfficeStations.Desk)];
+        yield return [Actor(plotter, "reviewer", OfficeStates.Done, OfficeStations.Desk)];
         yield return [S(plotter, OfficeAvatarKinds.Canvas, "Plotter", OfficeStates.Waiting, OfficeStations.UserDesk, "Waiting for you", OfficeIds.CanvasRef("demo", "q2"))];
         for (var i = 0; i < 4; i++)
         {

@@ -55,14 +55,26 @@ public static class CanvasMcpKeyGate
             return;
         }
 
-        context.Items[CallerItemKey] = caller;
+        // The connection's default actor label (ADR 0166 amendment): kept raw here and normalised by the tool, so a bad header is an in-band
+        // refusal on the tool that wrote, never a 401 that hides a working key.
+        context.Items[CallerItemKey] = caller with { ActorHeader = context.Request.Headers[CanvasActors.HeaderName].ToString() };
         await next(context);
     }
 }
 
 /// <summary>An authenticated Canvas MCP caller: the owning user and the canvas agent their key authenticates. Never crosses a grain.</summary>
-public sealed record CanvasMcpCaller(string UserId, CanvasAgent Agent)
+public sealed record CanvasMcpCaller(string UserId, CanvasAgent Agent, string? ActorHeader = null)
 {
-    /// <summary>The author every write by this caller carries: the key's agent, never an argument.</summary>
+    /// <summary>The author every write by this caller carries: the key's agent, never an argument. No actor.</summary>
     public CanvasAuthor Author => new(Agent.Id, Agent.Name, CanvasAuthorKind.Agent);
+
+    /// <summary>
+    /// The author with its display-only sub-actor: the per-call argument when given, else the <c>X-Canvas-Actor</c> header, else none. The
+    /// id stays the key's agent, so no access, ownership or rate-limit decision can see the actor. <c>null</c> with a refusal for a bad label.
+    /// </summary>
+    public CanvasAuthor? AuthorFor(string? actor, out string? refusal)
+    {
+        var label = CanvasActors.Normalize(string.IsNullOrWhiteSpace(actor) ? ActorHeader : actor, out refusal);
+        return label is null ? null : Author with { Actor = label.Length == 0 ? null : label };
+    }
 }

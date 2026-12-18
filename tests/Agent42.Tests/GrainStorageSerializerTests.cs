@@ -469,6 +469,22 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(default, legacy.CreatedUtc);
     }
 
+    // ADR 0166 amendment (sub-actors): the creator's actor survives the Cosmos JSON path, and a document stored before it reads as no actor.
+    [Fact]
+    public void CanvasWidgetRecord_Actor_RoundTrip()
+    {
+        var state = new CanvasState { Title = "Board", Widgets = [new CanvasWidgetRecord { Id = "w1", Kind = "markdown", Rev = 1, Actor = "reviewer" }] };
+
+        var bytes = Serializer().Serialize(state);
+
+        Assert.Equal("reviewer", Serializer().Deserialize<CanvasState>(bytes).Widgets.Single().Actor);
+        var document = System.Text.Json.Nodes.JsonNode.Parse(bytes.ToString())!;
+        var widgets = document["Widgets"]!;
+        var widget = (widgets["$values"] ?? widgets).AsArray()[0]!.AsObject();
+        Assert.True(widget.Remove("Actor"));
+        Assert.Equal("", Serializer().Deserialize<CanvasState>(new BinaryData(document.ToJsonString())).Widgets.Single().Actor);
+    }
+
     // ADR 0166 amendment (widget expiry): the TTL, its deadline, the index row's earliest deadline and the registered sweep period survive
     // the Cosmos JSON path, and a document stored before them reads as "never expires" with `default`, never MinValue.
     [Fact]

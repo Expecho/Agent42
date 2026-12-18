@@ -17,7 +17,7 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
 {
     private static readonly string[] CanvasToolNames =
     [
-        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_set_widget_expiry", "canvas_set_widget_tags", "canvas_update_widget",
+        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_retire_actor", "canvas_set_widget_expiry", "canvas_set_widget_tags", "canvas_update_widget",
     ];
 
     private HttpClient Client => Fixture.Client;
@@ -417,6 +417,90 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
         Assert.NotEmpty(widgetId);
     }
 
+    // ---- Sub-actors (ADR 0166 / 0173 amendments) ----------------------------------------------------
+
+    private async Task<CanvasWidgetRecord[]> WidgetsAsync(Seeded seeded)
+        => [.. (await Cluster.GrainFactory.GetGrain<ICanvasGrain>(CanvasKeys.GrainKey(seeded.User, seeded.CanvasId)).GetAsync()).Widgets];
+
+    private async Task<(string Text, bool IsError)> AddAsActorAsync(Seeded seeded, string? actorArg, string? header)
+        => await CallAsync(CanvasMcpLimits.RoutePrefix, seeded.Key, "canvas_add_widget",
+            actorArg is null
+                ? Args(new { canvasId = seeded.CanvasId, kind = "markdown", title = "w", content = "x" })
+                : Args(new { canvasId = seeded.CanvasId, kind = "markdown", title = "w", content = "x", actor = actorArg }), header);
+
+    [Fact]
+    public async Task Actor_IsAnOptionalArgumentOnTheThreeWriteToolsOnly_AndRequiredOnRetire()
+    {
+        var seeded = await SeedAsync();
+
+        var (_, result) = await ListToolsAsync(CanvasMcpLimits.RoutePrefix, seeded.Key);
+
+        var schemas = result.GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("inputSchema"));
+        string[] withActor = ["canvas_add_widget", "canvas_update_widget", "canvas_append_widget", "canvas_retire_actor"];
+        foreach (var (name, schema) in schemas)
+        {
+            Assert.Equal(withActor.Contains(name), schema.GetProperty("properties").TryGetProperty("actor", out _));
+            var required = schema.TryGetProperty("required", out var r) ? r.EnumerateArray().Select(e => e.GetString()).ToList() : [];
+            Assert.Equal(name == "canvas_retire_actor", required.Contains("actor"));
+        }
+    }
+
+    [Fact]
+    public async Task Actor_HeaderIsTheDefault_AndThePerCallArgumentWins()
+    {
+        var seeded = await SeedAsync();
+
+        Assert.False((await AddAsActorAsync(seeded, null, "Scout")).IsError);
+        Assert.False((await AddAsActorAsync(seeded, "coder", "Scout")).IsError);
+        Assert.False((await AddAsActorAsync(seeded, null, null)).IsError);
+
+        Assert.Equal(["Scout", "coder", ""], (await WidgetsAsync(seeded)).Select(w => w.Actor));
+        Assert.All(await WidgetsAsync(seeded), w => Assert.Equal(seeded.Agent.Id, w.AuthorId));
+    }
+
+    [Theory]
+    [InlineData("a/b", null)]
+    [InlineData(null, "<script>")]
+    [InlineData("this label is far too long to be ok", null)]
+    public async Task Actor_Invalid_IsRefusedInBand_AndNothingIsWritten(string? arg, string? header)
+    {
+        var seeded = await SeedAsync();
+
+        var (text, isError) = await AddAsActorAsync(seeded, arg, header);
+
+        Assert.True(isError);
+        Assert.Contains("actor label", text);
+        Assert.Empty(await WidgetsAsync(seeded));
+    }
+
+    [Fact]
+    public async Task RetireActor_FadesItsAvatar_TouchesNoWidget_AndAnUnknownActorIsANoOp()
+    {
+        var seeded = await SeedAsync();
+        var avatar = OfficeIds.CanvasActor(seeded.Agent.Id, "tester");
+        Assert.False((await AddAsActorAsync(seeded, "tester", null)).IsError);
+        Assert.Equal(OfficeStates.Working, Fixture.Hub.Snapshot(seeded.User).Avatars.Single(a => a.AvatarId == avatar).State);
+
+        var (text, isError) = await CallAsync(CanvasMcpLimits.RoutePrefix, seeded.Key, "canvas_retire_actor", Args(new { actor = "Tester" }));
+        var (_, unknownError) = await CallAsync(CanvasMcpLimits.RoutePrefix, seeded.Key, "canvas_retire_actor", Args(new { actor = "nobody" }));
+
+        Assert.False(isError, text);
+        Assert.False(unknownError);
+        Assert.Equal(OfficeStates.Done, Fixture.Hub.Snapshot(seeded.User).Avatars.Single(a => a.AvatarId == avatar).State);
+        Assert.DoesNotContain(Fixture.Hub.Snapshot(seeded.User).Avatars, a => a.AvatarId == OfficeIds.CanvasActor(seeded.Agent.Id, "nobody"));
+        Assert.Single(await WidgetsAsync(seeded));
+    }
+
+    [Fact]
+    public async Task RetireActor_WithoutALabel_IsRefused()
+    {
+        var seeded = await SeedAsync();
+
+        var (_, isError) = await CallAsync(CanvasMcpLimits.RoutePrefix, seeded.Key, "canvas_retire_actor", Args(new { actor = "  " }));
+
+        Assert.True(isError);
+    }
+
     // ---- Helpers ----------------------------------------------------------------------------------
 
     private static string NewUser() => "cmcp-" + Guid.NewGuid().ToString("N");
@@ -453,7 +537,7 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
         => "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":"
             + JsonSerializer.Serialize(tool) + ",\"arguments\":" + arguments + "}}";
 
-    private async Task<HttpResponseMessage> PostAsync(string path, string? apiKey, string json)
+    private async Task<HttpResponseMessage> PostAsync(string path, string? apiKey, string json, string? actorHeader = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
@@ -465,13 +549,18 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
             request.Headers.Add("X-Api-Key", apiKey);
         }
 
+        if (actorHeader is not null)
+        {
+            request.Headers.Add(CanvasActors.HeaderName, actorHeader);
+        }
+
         return await Client.SendAsync(request);
     }
 
     // The transport answers 200 text/event-stream with one `data:` line carrying the JSON-RPC envelope.
-    private async Task<JsonElement> RpcAsync(string path, string key, string json)
+    private async Task<JsonElement> RpcAsync(string path, string key, string json, string? actorHeader = null)
     {
-        using var response = await PostAsync(path, key, json);
+        using var response = await PostAsync(path, key, json, actorHeader);
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadAsStringAsync();
         var marker = body.IndexOf("data:", StringComparison.Ordinal);
@@ -486,9 +575,9 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
         return ([.. result.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!)], result);
     }
 
-    private async Task<(string Text, bool IsError)> CallAsync(string path, string key, string tool, string arguments)
+    private async Task<(string Text, bool IsError)> CallAsync(string path, string key, string tool, string arguments, string? actorHeader = null)
     {
-        var root = await RpcAsync(path, key, ToolCallRpc(tool, arguments));
+        var root = await RpcAsync(path, key, ToolCallRpc(tool, arguments), actorHeader);
         if (root.TryGetProperty("error", out var error))
         {
             return (error.GetProperty("message").GetString() ?? "", true);
