@@ -259,6 +259,7 @@ public sealed class PwaAssetsTests
         var menu = html[html.IndexOf("id=\"userMenu\"", StringComparison.Ordinal)..html.IndexOf("</header>", html.IndexOf("id=\"userMenu\"", StringComparison.Ordinal), StringComparison.Ordinal)];
         Assert.Contains("id=\"openProfileBtn\"", menu, StringComparison.Ordinal);
         Assert.Contains("id=\"signOutLink\"", menu, StringComparison.Ordinal);
+        Assert.Contains("id=\"openUsageBtn\"", menu, StringComparison.Ordinal);
 
         var footer = html[html.IndexOf("class=\"sidebar__footer\"", StringComparison.Ordinal)..html.IndexOf("</aside>", StringComparison.Ordinal)];
         Assert.Contains("id=\"canvasLink\"", footer, StringComparison.Ordinal);
@@ -266,6 +267,8 @@ public sealed class PwaAssetsTests
         Assert.Contains("id=\"officeLink\"", footer, StringComparison.Ordinal);
         Assert.Contains("href=\"/office/\"", footer, StringComparison.Ordinal);
         Assert.DoesNotContain("openProfileBtn", footer, StringComparison.Ordinal);
+        Assert.DoesNotContain("openUsageBtn", footer, StringComparison.Ordinal);
+        Assert.Contains("id=\"chatLink\"", footer, StringComparison.Ordinal);
         Assert.DoesNotContain("signOutLink", footer, StringComparison.Ordinal);
 
         var main = await _client.GetStringAsync("/js/main.js");
@@ -309,7 +312,7 @@ public sealed class PwaAssetsTests
         // SKEWED module graph, and a renamed export then throws "does not provide an export named X" —
         // a blank app, not a degraded one. Every MR touching wwwroot/js/ must bump this.
         var sw = await _client.GetStringAsync("/sw.js");
-        Assert.Contains("agent42-shell-v116", sw);
+        Assert.Contains("agent42-shell-v117", sw);
     }
 
     // Operator consoles (ADR 0054/0062/0121): the links to /logs and the Orleans dashboard sit INSIDE the

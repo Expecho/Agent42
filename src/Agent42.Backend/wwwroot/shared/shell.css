@@ -81,8 +81,14 @@ main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-
 .sb-search { width: 100%; margin: 0 0 8px; padding: 9px 12px; border: 1px solid transparent; border-radius: 10px; background: var(--bg-inset); font-size: 12px; }
 .sb-search::placeholder { color: var(--faint); }
 .sb-tasks { display: grid; gap: 4px; }
-/* Back, Lessons, System prompts and Advanced: one row of equal icon-only buttons, like the chat sidebar's. The name is the tooltip. */
-.sb-foot { display: flex; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line-soft); }
+/* Page tools (fleet: Lessons, System prompts, Advanced; canvas: Canvas agents): one row of equal icon-only buttons above the footer. The name is the tooltip. */
+.sb-tools { display: flex; gap: 8px; padding: 10px 16px 0; border-top: 1px solid var(--line-soft); }
+/* The footer is the chat sidebar's, on every page: Chat, Fleet, Canvas and Office as icon-only links (the current one lit), then DON'T PANIC. */
+.sb-foot { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 20px; text-align: center; }
+.sb-foot { border-top: 1px dashed var(--line); }
+.sb-tools + .sb-foot { padding-top: 10px; border-top: 0; }
+.sb-foot__actions { display: flex; gap: 8px; width: 100%; }
+.dont-panic { font-size: 11px; font-weight: 600; letter-spacing: 0.42em; color: var(--amber-deep); text-shadow: 0 0 12px color-mix(in srgb, var(--amber) 35%, transparent); user-select: none; }
 .sb-btn { position: relative; flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 8px 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; text-decoration: none; transition: color .15s ease, border-color .15s ease, background .15s ease; }
 .sb-btn:hover, .sb-btn.active { color: var(--accent); border-color: var(--amber-deep); background: var(--amber-glow); }
 
@@ -103,5 +109,6 @@ main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-
   #navBackdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .5); }
   body.nav-open { overflow: hidden; }
   .sb-brand { padding: 10px 16px 8px; }
-  .sb-foot { padding: 8px 16px; }
+  .sb-foot { padding: 10px 16px; }
+  .sb-tools { padding: 8px 16px 0; }
 }

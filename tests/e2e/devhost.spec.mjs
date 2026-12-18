@@ -302,7 +302,7 @@ test("the sidebar's Canvas button opens /canvas/ and the Canvas page links back 
   await page.goto("/");
   await page.locator("#canvasLink").click();
   await expect(page).toHaveURL(/\/canvas\/(\?.*)?$/);
-  await page.getByRole("link", { name: "Back to the chat" }).click();
+  await page.getByRole("link", { name: "Chat", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("#userMenuBtn")).toBeVisible();
 });
