@@ -10,7 +10,7 @@ public static class OfficeStationMap
     private static readonly string[] Cabinets = ["search_documents", "read_document", "attachments", "read_past_chat", "search_past_chats", "recall_memory"];
     private static readonly string[] DeskPrefixes =
     [
-        "get_", "list_", "read_fleet", "read_skill", "read_recent", "load_skill", "ask_agent", "run_in_background", "start_fleet",
+        "get_", "list_", "read_fleet", "read_skill", "read_recent", "load_skill", "run_in_background", "start_fleet",
         "stop_fleet", "rerun_fleet", "analyze_fleet", "send_push", "reminders", "lease", "skill", "update_shared_state",
     ];
 
@@ -26,6 +26,11 @@ public static class OfficeStationMap
         if (Cabinets.Contains(name, StringComparer.Ordinal))
         {
             return OfficeStations.Cabinets;
+        }
+
+        if (name == "ask_agent")
+        {
+            return OfficeStations.Meeting;
         }
 
         if (name == "generate_image")

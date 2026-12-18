@@ -5,6 +5,10 @@
      moveTo(id, station)    walk it to a station ("desk", "library", "room", "user", "door", ...)
      setState(id, state, label)   the state class, the bubble and the caption
      say(id, text, ms)      a speech balloon over the avatar for ms (null/"" clears it); saying(id) tells whether one is up
+     react(id, kind)        a one-off effect: "confetti", "sparkle" or "shake"
+     setHeat(id, level)     how busy an agent has been (0..3): its desk glows
+     setTimeOfDay(tod)      "day", "dusk" or "night": the window light and a tint over the floor
+     coffeeBroken(on)       the coffee machine's out-of-order gag
      remove(id)
      setRoom(room) / removeRoom(id)   fleet team rooms
    It draws no colour of its own: every fill is a class, and office.css maps the classes to the palette variables of themes.css. A classic
@@ -14,6 +18,7 @@
   var NS = "http://www.w3.org/2000/svg";
   var TW = 64, TH = 32;
   var COLS = 26, DESKS_PER_ROW = 6, ROOM_W = 4.4, ROOM_D = 3.6, MAX_ROOMS = 3, SEATS = 6;
+  var SEASON_PARAM = new URLSearchParams(window.location.search).get("season");
   var BUBBLES = { waiting: "?", alert: "!", thinking: "\u2026", reviewing: "\u25CE", done: "\u2713" };
 
   var STATIONS = {
@@ -26,6 +31,7 @@
     coffee: { gx: 1, gy: 5, w: 1, d: 1, h: 20, label: "Coffee", sx: 2.5, sy: 5.5 },
     window: { gx: 0, gy: 0, w: 0, d: 0, h: 0, label: "", sx: 9, sy: 4.4, hidden: true },
     lounge: { gx: 0, gy: 0, w: 0, d: 0, h: 0, label: "", sx: 22.5, sy: 6.8, hidden: true },
+    meeting: { gx: 17.8, gy: 4.9, w: 1.8, d: 1.2, h: 9, label: "Meeting", sx: 18.7, sy: 6.4 },
     door: { gx: 25.2, gy: 14, w: 0.6, d: 1.6, h: 3, label: "Door", sx: 24.4, sy: 14.8 }
   };
   // Where an idle agent sits or stands in the lounge: sofa, armchairs, the coffee counter, the rug.
@@ -64,9 +70,9 @@
     var a = iso(x1, 0), b = iso(x2, 0);
     return el("polygon", { "class": cls, points: [[a.x, a.y - l1], [b.x, b.y - l1], [b.x, b.y - l2], [a.x, a.y - l2]].map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ") }, parent);
   }
-  function steam(parent, gx, gy, lift) {
+  function steam(parent, gx, gy, lift, cls) {
     var q = iso(gx, gy);
-    var g = el("g", { transform: "translate(" + q.x.toFixed(1) + "," + (q.y - lift).toFixed(1) + ")" }, parent);
+    var g = el("g", { "class": cls || "", transform: "translate(" + q.x.toFixed(1) + "," + (q.y - lift).toFixed(1) + ")" }, parent);
     el("path", { "class": "steam", d: "M0,0 q-3,-5 0,-9 q3,-4 0,-8" }, g);
     el("path", { "class": "steam s2", d: "M4,0 q-3,-5 0,-9 q3,-4 0,-8" }, g);
   }
@@ -118,7 +124,7 @@
     text(parent, "prop-label", "Lounge", 23.05, 9.9, -4);
     box(parent, "prop counter", 24.3, 3.0, 1.4, 0.9, 20);
     box(parent, "prop machine", 24.55, 3.15, 0.5, 0.5, 31);
-    steam(parent, 24.8, 3.4, 33);
+    steam(parent, 24.8, 3.4, 33, "machine-steam");
     mug(parent, 25.35, 3.35, 20);
     box(parent, "prop sofa", 21.2, 4.5, 3.0, 1.0, 11);
     box(parent, "prop sofa-back", 21.2, 4.5, 3.0, 0.35, 22);
@@ -135,6 +141,36 @@
     plant(parent, 20.5, 9.9, false);
     lamp(parent, 20.7, 6.6);
   }
+  /* Seasonal decor: a tree in December, pumpkins in October (?season=december|october forces one, for a look). */
+  function season() {
+    var forced = SEASON_PARAM && SEASON_PARAM.toLowerCase();
+    if (forced === "december" || forced === "october" || forced === "none") return forced;
+    var m = new Date().getMonth();
+    return m === 11 ? "december" : m === 9 ? "october" : "none";
+  }
+  function drawSeason(parent) {
+    var which = season();
+    if (which === "december") {
+      var q = iso(21.5, 12.4);
+      box(parent, "prop tree-pot", 21.25, 12.15, 0.5, 0.5, 5);
+      var g = el("g", { "class": "xmas-tree", transform: "translate(" + q.x.toFixed(1) + "," + (q.y - 5).toFixed(1) + ")" }, parent);
+      el("polygon", { "class": "tree-a", points: "-17,0 17,0 0,-26" }, g);
+      el("polygon", { "class": "tree-a", points: "-14,-17 14,-17 0,-40" }, g);
+      el("polygon", { "class": "tree-a", points: "-10,-32 10,-32 0,-54" }, g);
+      el("polygon", { "class": "tree-star", points: "0,-62 2,-56 8,-56 3,-52 5,-46 0,-50 -5,-46 -3,-52 -8,-56 -2,-56" }, g);
+      [[-8, -8], [7, -12], [-4, -24], [6, -30], [0, -42], [-3, -14], [3, -38]].forEach(function (p, i) {
+        el("circle", { "class": "tree-light l" + (i % 3), cx: p[0], cy: p[1], r: 2 }, g);
+      });
+    } else if (which === "october") {
+      [[21.3, 11.8, 1], [22.1, 12.4, 0.8], [20.7, 12.5, 0.7]].forEach(function (p) {
+        var c = iso(p[0], p[1]);
+        var g = el("g", { "class": "pumpkin", transform: "translate(" + c.x.toFixed(1) + "," + c.y.toFixed(1) + ") scale(" + p[2] + ")" }, parent);
+        el("ellipse", { "class": "pumpkin-body", cx: 0, cy: -7, rx: 9, ry: 7 }, g);
+        el("path", { "class": "pumpkin-stem", d: "M0,-14 l1,-5" }, g);
+        el("path", { "class": "pumpkin-face", d: "M-4,-9 l2,-2 l2,2 M2,-9 l2,-2 l2,2 M-4,-4 q4,3 8,0" }, g);
+      });
+    }
+  }
   function hue(id) {
     var h = 0;
     for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
@@ -145,6 +181,7 @@
     var floorLayer = el("g", { "class": "layer-floor" }, svg);
     var propLayer = el("g", { "class": "layer-props" }, svg);
     var roomLayer = el("g", { "class": "layer-rooms" }, svg);
+    var tintLayer = el("g", { "class": "layer-tint", "pointer-events": "none" }, svg);
     var avatarLayer = el("g", { "class": "layer-avatars" }, svg);
     var avatars = {};   // id -> { g, kind, home:{gx,gy}, room, seat, station, hideTimer }
     var rooms = [];     // { id, parent, name, state, gx, gy, g, badge }
@@ -156,11 +193,13 @@
       var rows = 11 + deskRows * 2.2 + 1;
       while (floorLayer.firstChild) floorLayer.removeChild(floorLayer.firstChild);
       while (propLayer.firstChild) propLayer.removeChild(propLayer.firstChild);
+      while (tintLayer.firstChild) tintLayer.removeChild(tintLayer.firstChild);
       el("polygon", { "class": "floor", points: pts([[0, 0], [COLS, 0], [COLS, rows], [0, rows]]) }, floorLayer);
       for (var x = 1; x < COLS; x++) el("polyline", { "class": "grid", points: pts([[x, 0], [x, rows]]) }, floorLayer);
       for (var y = 1; y < rows; y++) el("polyline", { "class": "grid", points: pts([[0, y], [COLS, y]]) }, floorLayer);
       drawWall(floorLayer);
       drawLounge(propLayer);
+      drawSeason(propLayer);
       [[0.5, 4], [0.5, 8.4], [19.4, 1.7], [19.2, 9.4], [19.4, 13], [8.8, 9.2]].forEach(function (p) { plant(propLayer, p[0], p[1], p[0] < 1); });
       Object.keys(STATIONS).forEach(function (key) {
         var s = STATIONS[key];
@@ -170,8 +209,10 @@
       });
       desks.forEach(function (id, i) {
         var p = deskPoint(i);
-        box(propLayer, "prop desk", p.gx, p.gy, 1.6, 1, 10);
+        var dk = box(propLayer, "prop desk heat-" + ((avatars[id] && avatars[id].heat) || 0), p.gx, p.gy, 1.6, 1, 10);
+        dk.setAttribute("data-desk", id);
       });
+      el("polygon", { "class": "tint", points: pts([[0, 0], [COLS, 0], [COLS, rows], [0, rows]]) }, tintLayer);
       var vb = bounds(rows);
       svg.setAttribute("viewBox", [vb.x, vb.y, vb.w, vb.h].join(" "));
     }
@@ -245,17 +286,19 @@
       el("ellipse", { "class": "shadow", cx: 0, cy: 0, rx: 13, ry: 6 }, inner);
       el("rect", { "class": "body", x: -9, y: -30, width: 18, height: 26, rx: 8 }, inner);
       el("circle", { "class": "head", cx: 0, cy: -38, r: 8 }, inner);
+      heldProps(inner);
       var cup = el("g", { "class": "mug", transform: "translate(11,-18)" }, inner);
       el("rect", { "class": "mug-body", x: -3, y: -5, width: 6, height: 5, rx: 1 }, cup);
       el("path", { "class": "steam", d: "M0,-7 q-2,-4 0,-7" }, cup);
       var bubble = el("g", { "class": "bubble", transform: "translate(0,-58)" }, inner);
       el("circle", { r: 9 }, bubble);
       var glyph = el("text", { y: 4, "text-anchor": "middle" }, bubble);
+      var fx = el("g", { "class": "fx", transform: "translate(0,-44)" }, inner);
       var speech = el("g", { "class": "speech", transform: "translate(0,-72)" }, inner);
       var name = el("text", { "class": "av-name", y: 14, "text-anchor": "middle" }, g);
       name.textContent = av.name;
       var cap = el("text", { "class": "av-label", y: 25, "text-anchor": "middle" }, g);
-      var a = { id: av.id, g: g, kind: av.kind, glyph: glyph, speech: speech, name: name, cap: cap, room: av.room || null, seat: 0, home: { gx: 1, gy: 10 }, at: null, depth: 0 };
+      var a = { id: av.id, g: g, kind: av.kind, glyph: glyph, fx: fx, heat: 0, speech: speech, name: name, cap: cap, room: av.room || null, seat: 0, home: { gx: 1, gy: 10 }, at: null, depth: 0 };
       avatars[av.id] = a;
       if (av.kind === "fleet") {
         var r = roomOf(a);
@@ -271,6 +314,22 @@
       sortDepth();
       return a;
     }
+    // What an agent holds at a station (shown by CSS on data-station): a magnifier at the library, a folder, a brush, a marker, a phone.
+    function heldProps(inner) {
+      var h = el("g", { "class": "held", transform: "translate(-11,-17)" }, inner);
+      var lib = el("g", { "class": "hold hold-library" }, h);
+      el("circle", { cx: 0, cy: -3, r: 3.3 }, lib); el("line", { x1: 2.3, y1: -0.6, x2: 5, y2: 2.4 }, lib);
+      var cab = el("g", { "class": "hold hold-cabinets" }, h);
+      el("rect", { x: -4, y: -5, width: 8, height: 6, rx: 1 }, cab); el("rect", { x: -4, y: -6.6, width: 4, height: 2, rx: 0.8 }, cab);
+      var stu = el("g", { "class": "hold hold-studio" }, h);
+      el("line", { x1: -1, y1: 2, x2: 3, y2: -6 }, stu); el("circle", { cx: 3.4, cy: -6.6, r: 1.8 }, stu);
+      var wb = el("g", { "class": "hold hold-whiteboard" }, h);
+      el("rect", { x: -1.5, y: -7, width: 3, height: 9, rx: 1 }, wb);
+      var ph = el("g", { "class": "hold hold-phone" }, h);
+      el("rect", { x: -2.5, y: -8, width: 5, height: 9, rx: 1.4 }, ph);
+      var mt = el("g", { "class": "hold hold-meeting" }, h);
+      el("rect", { x: -4, y: -6, width: 8, height: 6, rx: 0.8 }, mt); el("line", { x1: -2.4, y1: -3.6, x2: 2.4, y2: -3.6 }, mt);
+    }
     function updateBadge(room) {
       if (!room) return;
       var extra = 0;
@@ -283,6 +342,7 @@
       clearTimeout(a.hideTimer);
       a.g.classList.remove("gone");
       a.station = station;
+      a.g.setAttribute("data-station", station || "desk");
       if (station !== "lounge") a.spot = undefined;
       a.g.classList.toggle("sipping", station === "lounge" || station === "coffee");
       position(a, target(a, station));
@@ -316,6 +376,32 @@
       a.g.classList.add("talking");
       a.sayTimer = setTimeout(function () { say(id, ""); }, ms || 4500);
     }
+    function setHeat(id, level) {
+      var a = avatars[id];
+      if (!a || a.heat === level) return;
+      a.heat = level;
+      var d = propLayer.querySelector('[data-desk="' + id.replace(/"/g, "") + '"]');
+      if (d) d.setAttribute("class", "prop desk heat-" + level);
+    }
+    function react(id, kind) {
+      var a = avatars[id];
+      if (!a) return;
+      if (kind === "shake") {
+        a.g.classList.add("shaking");
+        setTimeout(function () { a.g.classList.remove("shaking"); }, 700);
+        return;
+      }
+      var n = kind === "confetti" ? 16 : 6;
+      for (var i = 0; i < n; i++) {
+        var r = el("rect", { "class": "confetti c" + (i % 5), x: -2, y: -2, width: 4, height: 4 }, a.fx);
+        var ang = (i / n) * Math.PI * 2 + Math.random() * 0.4, dist = (kind === "confetti" ? 26 : 16) + Math.random() * 14;
+        r.style.setProperty("--dx", (Math.cos(ang) * dist).toFixed(1) + "px");
+        r.style.setProperty("--dy", (Math.sin(ang) * dist - 12).toFixed(1) + "px");
+        (function (node) { setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 1700); })(r);
+      }
+    }
+    function setTimeOfDay(tod) { svg.setAttribute("data-tod", tod); }
+    function coffeeBroken(on) { propLayer.classList.toggle("broken", !!on); }
     function saying(id) { var a = avatars[id]; return !!(a && a.saying); }
     function rename(id, name) { var a = avatars[id]; if (a) a.name.textContent = name; }
     function remove(id) {
@@ -352,8 +438,44 @@
     }
     function ids() { return Object.keys(avatars); }
 
+    /* The office cat. It is an avatar of kind "pet" (so it sorts by depth and can have a balloon) but never comes from the stream. */
+    function makePet() {
+      var id = "pet:cat";
+      var g = el("g", { "class": "av k-pet", "data-id": id, "data-state": "idle" }, avatarLayer);
+      var inner = el("g", { "class": "av-in" }, g);
+      el("ellipse", { "class": "shadow", cx: 0, cy: 0, rx: 10, ry: 4 }, inner);
+      el("path", { "class": "cat-tail", d: "M-9,-6 q-9,-2 -7,-12" }, inner);
+      el("ellipse", { "class": "cat-body", cx: 0, cy: -6, rx: 10, ry: 5.5 }, inner);
+      el("circle", { "class": "cat-body", cx: 9, cy: -10, r: 5 }, inner);
+      el("polygon", { "class": "cat-body", points: "5.5,-13 6.5,-19 9,-14" }, inner);
+      el("polygon", { "class": "cat-body", points: "9.5,-14 12.5,-19 13,-12" }, inner);
+      var z = el("text", { "class": "zzz", x: 8, y: -22 }, inner); z.textContent = "z";
+      var speech = el("g", { "class": "speech", transform: "translate(6,-34)" }, inner);
+      avatars[id] = { id: id, g: g, kind: "pet", speech: speech, home: { gx: 22.4, gy: 5.5 }, at: null, depth: 0, station: "pet" };
+      petTo({ gx: 22.4, gy: 5.7 }, true);
+    }
+    var PET_SPOTS = [{ gx: 22.4, gy: 5.7, sleep: true }, { gx: 23.4, gy: 8.2, sleep: true }, { gx: 24.2, gy: 4.7 }, { gx: 9, gy: 5.6 },
+      { gx: 14, gy: 9.2 }, { gx: 18.5, gy: 8 }, { gx: 6, gy: 8.8 }, { gx: 11, gy: 3.6 }, { gx: 2.5, gy: 6.5 }];
+    function petTo(spot, quiet) {
+      var a = avatars["pet:cat"];
+      if (!a) return;
+      var left = !a.at || spot.gx < a.at.gx;
+      a.g.classList.toggle("sleeping", !!spot.sleep);
+      a.g.classList.toggle("flip", left);
+      position(a, { gx: spot.gx, gy: spot.gy });
+      sortDepth();
+      if (!quiet && !spot.sleep && Math.random() < 0.3) { say(a.id, "Meow", 2200); }
+    }
+    makePet();
+    var petReduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setInterval(function () {
+      if (document.hidden || petReduced.matches) return;
+      var spot = PET_SPOTS[Math.floor(Math.random() * PET_SPOTS.length)];
+      petTo({ gx: spot.gx + (spot.sleep ? 0 : Math.random() - 0.5), gy: spot.gy + (spot.sleep ? 0 : Math.random() - 0.5), sleep: spot.sleep });
+    }, 9000);
+
     draw();
-    return { place: place, moveTo: moveTo, setState: setState, rename: rename, say: say, saying: saying, station: function (id) { return avatars[id] ? avatars[id].station : null; }, remove: remove, setRoom: setRoom, removeRoom: removeRoom, ids: ids };
+    return { place: place, moveTo: moveTo, setState: setState, rename: rename, say: say, react: react, setHeat: setHeat, setTimeOfDay: setTimeOfDay, coffeeBroken: coffeeBroken, saying: saying, station: function (id) { return avatars[id] ? avatars[id].station : null; }, remove: remove, setRoom: setRoom, removeRoom: removeRoom, ids: ids };
   }
 
   window.OfficeScene = OfficeScene;

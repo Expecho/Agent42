@@ -48,6 +48,7 @@ public static class OfficeStations
     public const string UserDesk = "user";
     public const string Door = "door";
     public const string TeamRoom = "room";
+    public const string Meeting = "meeting";
 }
 
 /// <summary>

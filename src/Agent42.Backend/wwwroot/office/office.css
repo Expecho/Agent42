@@ -81,11 +81,74 @@
 .av.k-canvas .body { rx: 3; }
 .av-name { fill: var(--ink); font: 600 11px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .av-label { fill: var(--muted); font: 400 9.5px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+/* speech balloons (client-side flavour: fixed phrases only) */
 .speech-box { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
 .speech-tail { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
 .speech-text { fill: var(--ink); font: 400 10px var(--mono); pointer-events: none; }
 .av.talking .speech { animation: office-pop .25s ease-out; }
 @keyframes office-pop { from { opacity: 0; } to { opacity: 1; } }
+
+/* what an agent holds at a station */
+.hold { opacity: 0; fill: var(--bg-raised); stroke: var(--ink); stroke-width: 1.3; stroke-linecap: round; transition: opacity .3s ease; }
+.av[data-station="library"] .hold-library, .av[data-station="cabinets"] .hold-cabinets, .av[data-station="studio"] .hold-studio,
+.av[data-station="whiteboard"] .hold-whiteboard, .av[data-station="phone"] .hold-phone, .av[data-station="meeting"] .hold-meeting { opacity: 1; }
+.hold-studio circle { fill: var(--accent); }
+.hold-whiteboard rect { fill: var(--accent); }
+
+/* reactions */
+.confetti { animation: office-confetti 1.5s ease-out forwards; }
+.confetti.c0 { fill: var(--accent); } .confetti.c1 { fill: var(--green); } .confetti.c2 { fill: var(--bad); }
+.confetti.c3 { fill: var(--amber-deep); } .confetti.c4 { fill: var(--ink); }
+@keyframes office-confetti { from { transform: translate(0, 0) rotate(0); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(260deg); opacity: 0; } }
+.av.shaking .av-in { animation: office-shake .12s linear 5; }
+@keyframes office-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* a busy agent's desk glows (turns since the page opened: 1, 3, 6) */
+.prop.desk.heat-1 .top { fill: color-mix(in srgb, var(--accent) 22%, var(--bg-raised)); }
+.prop.desk.heat-2 .top { fill: color-mix(in srgb, var(--accent) 42%, var(--bg-raised)); }
+.prop.desk.heat-3 .top { fill: color-mix(in srgb, var(--accent) 65%, var(--bg-raised)); }
+
+/* time of day: the window light and a tint over the floor */
+.tint { fill: transparent; transition: fill 2s ease; }
+#scene[data-tod="dusk"] .tint { fill: hsl(25 100% 62% / .10); }
+#scene[data-tod="night"] .tint { fill: hsl(225 75% 15% / .30); }
+#scene[data-tod="dusk"] .win-glass { fill: hsl(28 70% 68%); }
+#scene[data-tod="night"] .win-glass { fill: hsl(222 45% 20%); }
+.lamp-glow { opacity: .15; }
+#scene[data-tod="dusk"] .lamp-glow { opacity: .45; }
+#scene[data-tod="night"] .lamp-glow { opacity: .9; }
+
+/* the coffee machine gag */
+.layer-props.broken .machine-steam { display: none; }
+.layer-props.broken .machine .top, .layer-props.broken .machine .left, .layer-props.broken .machine .right { fill: var(--bad); }
+
+/* the cat */
+.av.k-pet { cursor: pointer; }
+.cat-body { fill: hsl(35 25% 62%); stroke: var(--bg); stroke-width: 1; }
+.cat-tail { fill: none; stroke: hsl(35 25% 62%); stroke-width: 3; stroke-linecap: round; }
+.av.k-pet.flip .av-in { transform: scaleX(-1); }
+.zzz { fill: var(--muted); font: 600 9px var(--mono); opacity: 0; }
+.av.k-pet.sleeping .zzz { opacity: 1; animation: office-bob 2s ease-in-out infinite; }
+.av.k-pet.sleeping .cat-tail { stroke-dasharray: none; }
+
+/* seasons */
+.tree-a { fill: hsl(140 45% 32%); stroke: var(--bg); stroke-width: 1; }
+.tree-star { fill: hsl(45 100% 65%); }
+.tree-pot { }
+.tree-light { fill: hsl(0 100% 68%); animation: office-twinkle 1.6s ease-in-out infinite alternate; }
+.tree-light.l1 { fill: hsl(48 100% 65%); animation-delay: .5s; } .tree-light.l2 { fill: hsl(208 100% 71%); animation-delay: 1s; }
+@keyframes office-twinkle { from { opacity: .35; } to { opacity: 1; } }
+.pumpkin-body { fill: hsl(26 82% 50%); stroke: hsl(24 90% 35%); stroke-width: 1; }
+.pumpkin-stem { stroke: hsl(105 40% 28%); stroke-width: 2; fill: none; stroke-linecap: round; }
+.pumpkin-face { stroke: hsl(25 85% 18%); stroke-width: 1.3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the click card */
+.card { position: absolute; z-index: 5; min-width: 180px; max-width: 260px; padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); font-size: 12px; }
+.card[hidden] { display: none; }
+.card strong { font-family: var(--serif); font-size: 14px; }
+.card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 8px; }
+.card dt { color: var(--muted); } .card dd { margin: 0; overflow-wrap: anywhere; }
+.card a { color: var(--accent); font-weight: 600; }
 .bubble { opacity: 0; transition: opacity .2s ease; }
 .bubble circle { fill: var(--bg-raised); stroke: var(--amber-deep); }
 .bubble text { fill: var(--accent); font: 700 12px var(--mono); }
@@ -112,6 +175,6 @@
 /* reduced motion: avatars move without transitions, nothing bobs or types, and the page does not wander (office.js checks the query too) */
 @media (prefers-reduced-motion: reduce) {
   .av, .av.fading, .bubble, .room { transition: none; }
-  .av *, .bubble, .steam { animation: none !important; }
+  .av *, .bubble, .steam, .tree-light { animation: none !important; }
   .steam { opacity: .5; }
 }

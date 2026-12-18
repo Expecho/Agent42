@@ -26,6 +26,7 @@
   var heard = {};        // id -> when it was last heard from
   var rooms = {};        // id -> the last signal of that room
   var wander = {};       // id -> a counter, so an older walk home never cuts a newer wander short
+  var turns = {};        // id -> how many times it started working since this page opened (the desk glow and the card)
   var seq = 0;
   var source = null, watchdog = null, retry = null, failures = 0, listDirty = false;
 
@@ -46,8 +47,22 @@
     scene.setState(sig.avatarId, sig.state, sig.label);
     scene.moveTo(sig.avatarId, sig.station);
     if (announce && (!before || before.state !== sig.state)) announceChange(sig);
+    if (announce && before && before.state !== sig.state) react(sig, before);
     if (sig.avatarKind === "fleet" && sig.state === "done") fadeOut(sig.avatarId);
     markList();
+  }
+  var BUSY = { working: true, thinking: true, reviewing: true };
+  /* One-off effects on a state change, and the desk glow: confetti when a fleet agent finishes, a sparkle when a turn ends, a shake on a failure. */
+  function react(sig, before) {
+    var id = sig.avatarId;
+    if (!BUSY[before.state] && BUSY[sig.state]) {
+      turns[id] = (turns[id] || 0) + 1;
+      scene.setHeat(id, turns[id] >= 6 ? 3 : turns[id] >= 3 ? 2 : 1);
+    }
+    if (reduced.matches) return;
+    if (sig.state === "alert") scene.react(id, "shake");
+    else if (sig.state === "done") { scene.react(id, "confetti"); scene.say(id, "Done! \uD83C\uDF89", 3500); }
+    else if (BUSY[before.state] && sig.state === "idle") { scene.react(id, "sparkle"); scene.say(id, pick(DONE_TALK), 3000); }
   }
   function applyRoom(sig) {
     rooms[sig.avatarId] = sig;
@@ -160,12 +175,50 @@
   viewScene.addEventListener("click", function () { showList(false); });
   showList(window.matchMedia("(max-width: 640px)").matches);
 
-  /* ---- an avatar clicked in the scene opens what it is doing (a same-origin link from ids) ---- */
+  /* ---- an avatar clicked in the scene opens a small card: what it is doing, how busy it has been, and a same-origin link from ids ---- */
+  var card = document.getElementById("card");
+  function ago(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    return s < 60 ? s + " s ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago";
+  }
+  function row(dl, k, v) {
+    var dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v;
+    dl.appendChild(dt); dl.appendChild(dd);
+  }
+  function hideCard() { card.hidden = true; }
+  function showCard(sig, x, y) {
+    card.textContent = "";
+    var title = document.createElement("strong");
+    title.textContent = sig.name;
+    var dl = document.createElement("dl");
+    row(dl, "Kind", sig.avatarKind);
+    row(dl, "State", sig.state);
+    if (sig.label) row(dl, "Doing", sig.label);
+    row(dl, "Last heard", ago(Date.now() - (heard[sig.avatarId] || Date.now())));
+    row(dl, "Busy since you opened this page", (turns[sig.avatarId] || 0) + (turns[sig.avatarId] === 1 ? " turn" : " turns"));
+    card.appendChild(title);
+    card.appendChild(dl);
+    if (sig.ref && sig.ref.charAt(0) === "/" && sig.ref.charAt(1) !== "/") {
+      var a = document.createElement("a");
+      a.href = sig.ref;
+      a.textContent = "Open";
+      card.appendChild(a);
+    }
+    var box = stage.getBoundingClientRect();
+    card.hidden = false;
+    card.style.left = Math.max(4, Math.min(x - box.left + stage.scrollLeft + 12, stage.scrollLeft + box.width - card.offsetWidth - 8)) + "px";
+    card.style.top = Math.max(4, Math.min(y - box.top + stage.scrollTop + 12, stage.scrollTop + box.height - card.offsetHeight - 8)) + "px";
+  }
   document.getElementById("scene").addEventListener("click", function (e) {
     var node = e.target.closest ? e.target.closest(".av") : null;
-    var sig = node && model[node.getAttribute("data-id")];
-    if (sig && sig.ref && sig.ref.charAt(0) === "/" && sig.ref.charAt(1) !== "/") window.location.href = sig.ref;
+    var id = node && node.getAttribute("data-id");
+    if (id === "pet:cat") { scene.say(id, "Purr\u2026", 2500); hideCard(); return; }
+    var sig = id && model[id];
+    if (sig) { e.stopPropagation(); showCard(sig, e.clientX, e.clientY); } else hideCard();
   });
+  document.addEventListener("click", function (e) { if (!card.hidden && !card.contains(e.target) && !(e.target.closest && e.target.closest(".av"))) hideCard(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCard(); });
 
   /* ---- no signal for a while: back to idle (client-side only; the server keeps the last state it was told) ---- */
   setInterval(function () {
@@ -202,6 +255,7 @@
   }, WANDER_MS);
   /* ---- speech balloons: client-side flavour, fixed phrases only (no agent content ever reaches a balloon, ADR 0013/0173) ---- */
   var WORK_TALK = {
+    meeting: ["Calling a colleague", "Got a minute?", "Let's sync up"],
     desk: ["Typing away\u2026", "On it!", "Almost there\u2026", "Let me think\u2026", "Crunching\u2026"],
     library: ["Looking this up\u2026", "Checking the books", "Hmm, where was that?"],
     cabinets: ["Digging through files", "Found a folder!", "Filing this away"],
@@ -211,7 +265,8 @@
     room: ["Team's on it", "Brainstorming\u2026", "Good point!"],
     review: ["Checking the work", "Looks fine\u2026", "One more look"]
   };
-  var IDLE_TALK = ["Mmm, coffee \u2615", "Nice weather today", "Did the build pass?", "What a quiet day", "I should tidy my desk",
+  var DONE_TALK = ["All done!", "Nailed it", "That went well", "Next!", "Phew"];
+  var IDLE_TALK = ["Coffee machine acting up again\u2026", "Where did the cat go?", "Mmm, coffee \u2615", "Nice weather today", "Did the build pass?", "What a quiet day", "I should tidy my desk",
     "Is it Friday yet?", "That plant needs water", "Was that a bug\u2026?", "Time for a stretch", "*hums a tune*",
     "Heh, good one \uD83D\uDE04", "Remember that joke?", "Daydreaming\u2026", "Anyone for a biscuit?"];
   var SMALL_TALK = [
@@ -247,6 +302,33 @@
       scene.say(pick(idleHere), pick(IDLE_TALK), 4200);
     }
   }, 4000);
+  /* ---- the light follows the viewer's clock; the coffee machine now and then breaks; someone notices the cat ---- */
+  function timeOfDay() {
+    var h = new Date().getHours(), forced = new URLSearchParams(window.location.search).get("tod");
+    if (forced === "day" || forced === "dusk" || forced === "night") return forced;
+    return h >= 8 && h < 17 ? "day" : (h >= 17 && h < 21) || (h >= 6 && h < 8) ? "dusk" : "night";
+  }
+  scene.setTimeOfDay(timeOfDay());
+  setInterval(function () { scene.setTimeOfDay(timeOfDay()); }, 60000);
+  var coffeeTimer = null;
+  setInterval(function () {
+    if (document.hidden || coffeeTimer || Math.random() > 0.06) return;
+    var idle = Object.keys(model).filter(function (id) { return model[id].state === "idle" && !scene.saying(id) && model[id].avatarKind !== "room"; });
+    if (!idle.length) return;
+    var who = pick(idle);
+    scene.coffeeBroken(true);
+    scene.say(who, "The coffee machine broke!", 4500);
+    coffeeTimer = setTimeout(function () {
+      scene.coffeeBroken(false);
+      coffeeTimer = null;
+      if (model[who]) scene.say(who, "Fixed it. Coffee!", 3500);
+    }, 25000);
+  }, 5000);
+  setInterval(function () {
+    if (document.hidden || Math.random() > 0.08) return;
+    var idle = Object.keys(model).filter(function (id) { return model[id].state === "idle" && !scene.saying(id) && model[id].avatarKind !== "room"; });
+    if (idle.length) scene.say(pick(idle), pick(["Aww, the cat! \uD83D\uDC08", "Who's a good kitty?", "Look, it's asleep"]), 3500);
+  }, 7000);
   document.addEventListener("visibilitychange", function () { stage.classList.toggle("paused", document.hidden); });
 
   setConn(false);
