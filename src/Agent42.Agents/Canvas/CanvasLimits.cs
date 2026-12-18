@@ -264,13 +264,19 @@ public static class CanvasLimits
     /// <summary>One frame write may block this long, in seconds, before the stream is dropped (a client that stops reading, the slow-loris case).</summary>
     public const int ShareLiveWriteTimeoutSeconds = 10;
 
-    /// <summary>Grid width in columns. Positions and sizes are in grid units.</summary>
+    /// <summary>
+    /// Flow columns: the strip automatic placement fills (columns 0..11, rows downward). Not a boundary: an explicit
+    /// position may lie anywhere within <see cref="MaxCoordinate"/> (ADR 0166 amendment, infinite board).
+    /// </summary>
     public const int GridColumns = 12;
 
-    /// <summary>Maximum widget height in grid units.</summary>
-    public const int MaxWidgetHeight = 40;
+    /// <summary>Maximum widget width in grid units.</summary>
+    public const int MaxWidgetWidth = 60;
 
-    /// <summary>Maximum Y coordinate accepted for an explicit position.</summary>
+    /// <summary>Maximum widget height in grid units.</summary>
+    public const int MaxWidgetHeight = 60;
+
+    /// <summary>Largest absolute X or Y accepted for a position (the range is symmetric, negative allowed).</summary>
     public const int MaxCoordinate = 10_000;
 
     /// <summary>Live-event (SSE) subscribers per canvas.</summary>

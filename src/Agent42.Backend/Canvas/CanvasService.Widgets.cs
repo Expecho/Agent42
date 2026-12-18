@@ -537,23 +537,17 @@ public sealed partial class CanvasService
         return widget;
     }
 
-    /// <summary>An explicit position when both X and Y are given (null when it falls outside the grid), else the server's placement.</summary>
+    /// <summary>An explicit position when both X and Y are given (null when it falls outside the limits; an auto-placed rect is range-checked too), else the server's placement.</summary>
     private static CanvasRect? ResolveRect(CanvasSnapshot snapshot, CanvasWidgetKind kind, CanvasPlacement? p)
     {
         if (p is { X: { } x, Y: { } y })
         {
             var (dw, dh) = CanvasWidgetKinds.DefaultSize(kind);
             var rect = new CanvasRect(x, y, p.W ?? dw, p.H ?? dh);
-            return FitsGrid(rect) ? rect : null;
+            return rect.IsWithinLimits() ? rect : null;
         }
 
         var existing = snapshot.Widgets.Select(w => new CanvasRect(w.X, w.Y, w.W, w.H)).ToList();
         return CanvasLayout.AutoPlace(existing, kind, p?.W, p?.H);
     }
-
-    // The same rule the grain applies to a move.
-    private static bool FitsGrid(CanvasRect r)
-        => r.X >= 0 && r.W >= 1 && r.Right <= CanvasLimits.GridColumns
-           && r.Y is >= 0 and <= CanvasLimits.MaxCoordinate
-           && r.H is >= 1 and <= CanvasLimits.MaxWidgetHeight;
 }

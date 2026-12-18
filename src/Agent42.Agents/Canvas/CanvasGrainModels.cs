@@ -211,7 +211,7 @@ public enum CanvasWriteStatus
     /// <summary><see cref="CanvasLimits.MaxTotalBlobBytesPerCanvas"/> would be exceeded.</summary>
     BytesLimit,
 
-    /// <summary>A position or size outside the grid.</summary>
+    /// <summary>A position or size outside the limits.</summary>
     Invalid,
 
     /// <summary>The question already holds a different answer (or a decline): its content and its answer are final.</summary>

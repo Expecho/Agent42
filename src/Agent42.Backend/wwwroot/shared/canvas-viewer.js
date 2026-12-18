@@ -16,12 +16,14 @@
   "use strict";
 
   const COLUMNS = 12, COL = 72, ROW = 36, INSET = 4;
+  const MIN_SCALE = 0.25;   // the smallest the world is shrunk to; a wider board scrolls horizontally instead
   const POLL_MS = 5000, MAX_BACKOFF_MS = 60000, RATE_LIMITED_MS = 30000;
   const LIVE_FIRST_EVENT_MS = 10000, LIVE_STALL_MS = 40000, LIVE_MAX_FAILURES = 2, LIVE_QUICK_CLOSE_MS = 5000;
 
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
   const world = $("world");
+  const sizer = $("sizer");
   const stateEl = $("viewerState");
   const head = $("viewerHead");
   const titleEl = $("viewerTitle");
@@ -46,6 +48,7 @@
     rev: -1,
     includes: null,
     widgets: new Map(),   // widget id -> { w, el, body, contentRev, token }
+    origin: { x: 0, y: 0 },   // grid position of the bounding box's top-left corner (set by layout())
     failures: 0,
     stopped: false,
     polling: false,
@@ -289,24 +292,44 @@
     const authorKind = String(w.authorKind || "agent").toLowerCase();
     rec.badge.textContent = `${authorKind} · ${w.authorName}`;
     rec.badge.dataset.kind = authorKind;
-    const s = rec.el.style;
-    s.left = w.x * COL + INSET + "px";
-    s.top = w.y * ROW + INSET + "px";
-    s.width = w.w * COL - INSET * 2 + "px";
-    s.height = w.h * ROW - INSET * 2 + "px";
-    s.zIndex = String(1 + (w.z || 0));
+    position(rec);
     if (refetch) refreshContent(rec);
   }
 
-  // The world is a fixed 12-column grid, scaled down to fit a narrow screen (never up).
+  // Widgets sit anywhere on an unbounded board (negative x/y included), so every widget is drawn relative to the bounding
+  // box's top-left corner (S.origin, set by layout()): nothing ends up at a negative offset inside the stage.
+  function position(rec) {
+    const w = rec.w, s = rec.el.style;
+    s.left = (w.x - S.origin.x) * COL + INSET + "px";
+    s.top = (w.y - S.origin.y) * ROW + INSET + "px";
+    s.width = w.w * COL - INSET * 2 + "px";
+    s.height = w.h * ROW - INSET * 2 + "px";
+    s.zIndex = String(1 + (w.z || 0));
+  }
+
+  // The world is the bounding box of the widgets (at least the 12-column strip wide), scaled to fit the stage (never up, never
+  // below MIN_SCALE): beyond that floor the stage scrolls horizontally, so a far-away widget stays reachable and readable.
   function layout() {
-    let bottom = 4;
-    for (const { w } of S.widgets.values()) bottom = Math.max(bottom, w.y + w.h + 1);
-    const k = Math.min(1, stage.clientWidth / (COLUMNS * COL));
-    world.style.width = COLUMNS * COL + "px";
-    world.style.height = bottom * ROW + "px";
+    let x0 = 0, y0 = 0, x1 = COLUMNS, y1 = 4;
+    if (S.widgets.size) {
+      x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity;
+      for (const { w } of S.widgets.values()) {
+        x0 = Math.min(x0, w.x); y0 = Math.min(y0, w.y);
+        x1 = Math.max(x1, w.x + w.w); y1 = Math.max(y1, w.y + w.h + 1);
+      }
+      x1 = Math.max(x1, x0 + COLUMNS);
+    }
+    S.origin = { x: x0, y: y0 };
+    for (const rec of S.widgets.values()) position(rec);
+    const width = (x1 - x0) * COL, height = (y1 - y0) * ROW;
+    const k = Math.min(1, Math.max(MIN_SCALE, stage.clientWidth / width));
+    world.style.width = width + "px";
+    world.style.height = height + "px";
     world.style.transform = `scale(${k})`;
-    stage.style.height = Math.ceil(bottom * ROW * k) + "px";
+    // The sizer is the scaled box: a transform does not shrink a scroll container's extent, so the sizer defines it (and clips the world).
+    sizer.style.width = Math.ceil(width * k) + "px";
+    sizer.style.height = Math.ceil(height * k) + "px";
+    stage.style.height = Math.ceil(height * k) + (width * k > stage.clientWidth ? 16 : 0) + "px";
   }
   window.addEventListener("resize", layout);
 

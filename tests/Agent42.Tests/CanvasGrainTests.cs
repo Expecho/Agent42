@@ -189,17 +189,34 @@ public sealed class CanvasGrainTests(SharedClusterFixture fixture) : SharedClust
         var rev = (await grain.GetAsync()).Rev;
         foreach (var bad in new[]
         {
-            new CanvasPlacement { X = -1 },
-            new CanvasPlacement { X = 10 },
+            new CanvasPlacement { X = -CanvasLimits.MaxCoordinate - 1 },
+            new CanvasPlacement { X = CanvasLimits.MaxCoordinate + 1 },
             new CanvasPlacement { W = 0 },
+            new CanvasPlacement { W = CanvasLimits.MaxWidgetWidth + 1 },
             new CanvasPlacement { H = CanvasLimits.MaxWidgetHeight + 1 },
             new CanvasPlacement { Y = CanvasLimits.MaxCoordinate + 1 },
+            new CanvasPlacement { Y = -CanvasLimits.MaxCoordinate - 1 },
         })
         {
             Assert.Equal(CanvasWriteStatus.Invalid, (await grain.MoveWidgetAsync("w1", bad)).Status);
         }
 
         Assert.Equal(rev, (await grain.GetAsync()).Rev);
+    }
+
+    [Fact]
+    public async Task Move_AllowsNegativeAndWideCoordinates()
+    {
+        var grain = Canvas("cg-neg", "c1");
+        await grain.CreateAsync("Board");
+        await grain.AddWidgetAsync(Widget("w1"));
+
+        var moved = await grain.MoveWidgetAsync("w1", new CanvasPlacement { X = -25, Y = -300, W = CanvasLimits.MaxWidgetWidth, H = CanvasLimits.MaxWidgetHeight });
+
+        Assert.True(moved.Ok);
+        Assert.Equal((-25, -300, CanvasLimits.MaxWidgetWidth, CanvasLimits.MaxWidgetHeight), (moved.Widget!.X, moved.Widget.Y, moved.Widget.W, moved.Widget.H));
+        var far = await grain.MoveWidgetAsync("w1", new CanvasPlacement { X = CanvasLimits.MaxCoordinate, Y = CanvasLimits.MaxCoordinate });
+        Assert.True(far.Ok);
     }
 
     [Fact]

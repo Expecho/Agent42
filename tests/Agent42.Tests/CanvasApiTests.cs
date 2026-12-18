@@ -285,7 +285,8 @@ public sealed class CanvasApiTests(CanvasApiFixture fixture) : SharedClusterTest
         var widget = await AddWidget(User, id);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { x = -5 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { x = -CanvasLimits.MaxCoordinate - 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/{widget}", User, new { x = -5, y = -7 })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Patch, $"/api/canvases/{id}/widgets/nope", User, new { x = 1 })).StatusCode);
     }
 

@@ -415,7 +415,7 @@ public sealed partial class CanvasService(
     public const string TagsLockedMessage = "The owner set this widget's tags; only they can change them.";
 
     private static string GridRefusal
-        => $"The position or size is outside the grid ({CanvasLimits.GridColumns} columns wide, height 1 to {CanvasLimits.MaxWidgetHeight}).";
+        => $"The position or size is out of range (x and y from -{CanvasLimits.MaxCoordinate} to {CanvasLimits.MaxCoordinate}, width 1 to {CanvasLimits.MaxWidgetWidth}, height 1 to {CanvasLimits.MaxWidgetHeight} grid units). If you passed no x and y, auto-placement has no free room: pass an explicit x and y.";
 
     private async Task<bool> TryPutAsync(string key, byte[] content)
     {
