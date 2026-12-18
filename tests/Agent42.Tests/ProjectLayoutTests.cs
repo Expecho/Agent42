@@ -103,7 +103,7 @@ public sealed class ProjectLayoutTests
             "Agent42.Backend",
             [
                 "Access", "Api", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "Canvas", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
-                "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Mcp", "Memory", "Models", "Orleans", "Properties", "Push",
+                "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Mcp", "Memory", "Models", "Office", "Orleans", "Properties", "Push",
                 "Search", "SharedState", "Sharing", "Speech", "Storage", "StoredAgents", "Telemetry", "Tools", "UserSkills",
                 "Users", "Web", "Webhooks", "wwwroot",
             ]
@@ -170,6 +170,7 @@ public sealed class ProjectLayoutTests
         { "Attachments/AgentApi.Attachments.cs", "MapAttachmentEndpoints" },
         { "Sharing/AgentApi.Sharing.cs", "MapSharingEndpoints" },
         { "Models/AgentApi.Models.cs", "MapModelEndpoints" },
+        { "Office/AgentApi.Office.cs", "MapOfficeEndpoints" },
         { "Tools/AgentApi.Tools.cs", "MapToolEndpoints" },
         { "StoredAgents/AgentApi.StoredAgents.cs", "MapStoredAgentEndpoints" },
         { "StoredAgents/AgentApi.AgentEvals.cs", "MapAgentEvalEndpoints" },

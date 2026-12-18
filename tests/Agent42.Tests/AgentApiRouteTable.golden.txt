@@ -82,6 +82,8 @@ GET /api/mcp-servers [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosti
 GET /api/mcp/oauth/callback [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/mcp/oauth/start [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/models [DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,ProducesResponseTypeMetadata,RouteDiagnosticsMetadata]
+GET /api/office/snapshot [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+GET /api/office/stream [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/profile [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/providers [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 GET /api/providers/github/callback [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
