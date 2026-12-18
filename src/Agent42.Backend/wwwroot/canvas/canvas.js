@@ -8,9 +8,11 @@
 (function () {
   const $ = s => document.querySelector(s);
 
-  // Grid geometry. Widget x/y/w/h are GRID units (12 columns, height 1-40, y up to 10000); one column is COL px wide
-  // and one row ROW px tall at zoom 1. INSET keeps a visible gutter between neighbouring widgets.
-  const COLUMNS = 12, MAX_H = 40, MAX_Y = 10000;
+  // Grid geometry. Widget x/y/w/h are GRID units on an unbounded board: x and y within +/-MAX_COORD, width 1-MAX_W,
+  // height 1-MAX_H (mirrors CanvasLimits.MaxCoordinate / MaxWidgetWidth / MaxWidgetHeight, which the server enforces).
+  // COLUMNS is only the flow strip: where auto-placement fills and where the group-by-tag view wraps. One column is COL px
+  // wide and one row ROW px tall at zoom 1. INSET keeps a visible gutter between neighbouring widgets.
+  const COLUMNS = 12, MAX_W = 60, MAX_H = 60, MAX_COORD = 10000;
   const COL = 72, ROW = 36, INSET = 4;
   const MIN_ZOOM = 0.1, MAX_ZOOM = 4;
   const LAST_KEY = "agent42.canvas.last";
@@ -206,6 +208,8 @@
     });
   }
 
+  // The world box only sizes the group view (the viewport clips and the transform pans, so no scroll extent comes from it);
+  // a widget at a negative position still renders, because #world does not clip its children.
   function growWorld() {
     let bottom = 20;
     for (const rec of S.widgets.values()) {
@@ -505,8 +509,8 @@
   }
 
   // A chat link (/canvas/?c={canvas}&w={widget}): pan the widget into view and highlight it once. A widget that is gone
-  // (deleted since the link was written) is a notice, not an error: the canvas stays open. fitWidth already fits all 12
-  // columns, so only the vertical position changes.
+  // (deleted since the link was written) is a notice, not an error: the canvas stays open. The widget can sit anywhere on
+  // the unbounded board, so the view pans on both axes to centre it (or pin its top-left corner when it is larger than the view).
   function focusLinked() {
     const id = S.focusId;
     if (!id) return;
@@ -521,9 +525,9 @@
     const vp = $("#viewport").getBoundingClientRect();
     const k = S.view.k;
     const g = effective(rec);
-    const top = g.y * ROW, height = g.h * ROW;
-    const target = height * k > vp.height ? 12 - top * k : vp.height / 2 - (top + height / 2) * k;
-    S.view.y = Math.min(8, target);
+    const left = g.x * COL, width = g.w * COL, top = g.y * ROW, height = g.h * ROW;
+    S.view.x = width * k > vp.width ? 12 - left * k : vp.width / 2 - (left + width / 2) * k;
+    S.view.y = height * k > vp.height ? 12 - top * k : vp.height / 2 - (top + height / 2) * k;
     applyView();
     rec.el.classList.add("focus");
     setTimeout(() => rec.el.classList.remove("focus"), 3500);
@@ -638,9 +642,11 @@
   function flowGroup(list, top, rects) {
     let x = 0, rowTop = top, rowH = 0;
     for (const w of list) {
-      if (x + w.w > COLUMNS) { x = 0; rowTop += rowH; rowH = 0; }
-      rects.set(w.id, { x, y: rowTop, w: w.w, h: w.h });
-      x += w.w;
+      // Display only (never written back): a widget wider than the strip is shown at the strip's width in this view.
+      const ww = Math.min(w.w, COLUMNS);
+      if (x + ww > COLUMNS) { x = 0; rowTop += rowH; rowH = 0; }
+      rects.set(w.id, { x, y: rowTop, w: ww, h: w.h });
+      x += ww;
       rowH = Math.max(rowH, w.h);
     }
     return rowTop + rowH;
@@ -923,8 +929,8 @@
   }
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  const moved = (f, gx, gy) => ({ x: clamp(f.x + gx, 0, COLUMNS - f.w), y: clamp(f.y + gy, 0, MAX_Y) });
-  const resized = (f, gx, gy) => ({ w: clamp(f.w + gx, 1, COLUMNS - f.x), h: clamp(f.h + gy, 1, MAX_H) });
+  const moved = (f, gx, gy) => ({ x: clamp(f.x + gx, -MAX_COORD, MAX_COORD), y: clamp(f.y + gy, -MAX_COORD, MAX_COORD) });
+  const resized = (f, gx, gy) => ({ w: clamp(f.w + gx, 1, MAX_W), h: clamp(f.h + gy, 1, MAX_H) });
 
   // Optimistic: the widget already shows the new place. A refused write puts it back.
   async function commitPlacement(rec, before, after) {

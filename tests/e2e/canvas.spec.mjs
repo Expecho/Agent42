@@ -966,3 +966,88 @@ test("tags filter the board, By tag groups it read-only, and the owner's tag edi
 
   expect(consoleErrors, "page errors").toEqual([]);
 });
+
+// ADR 0166 amendment (infinite board): positions are no longer confined to the 12-column strip.
+async function infiniteBoard(request, stamp) {
+  const minted = await request.post("/api/canvas-agents", {
+    data: { name: `e2e-inf-${stamp}`, allCanvases: true, canvasIds: [], canCreate: true },
+  });
+  const { apiKey } = await minted.json();
+  const call = await mcpSession(request, apiKey);
+  const { canvasId } = await call("canvas_create", { title: `Infinite ${stamp}` });
+  return { call, canvasId };
+}
+
+test("a widget can be dragged left of the origin and above row 0, and resized past the old strip; both survive a reload", async ({ page, request }) => {
+  const { call, canvasId } = await infiniteBoard(request, Date.now());
+  const added = await call("canvas_add_widget", { canvasId, kind: "markdown", title: "Roamer", content: "# roam", x: 2, y: 2, w: 6, h: 6 });
+  const widget = page.locator(`.widget[data-widget="${added.widgetId}"]`);
+  const stored = async () => {
+    const res = await request.get(`/api/canvases/${canvasId}`);
+    return (await res.json()).widgets.find((w) => w.id === added.widgetId);
+  };
+
+  await page.goto(`/canvas/?canvas=${canvasId}`);
+  await expect(widget).toContainText("roam");
+
+  // Drag five columns left and four rows up: x = -3, y = -2 (the old clamp would have pinned both at 0).
+  const hb = await widget.locator(".w-head").boundingBox();
+  const sx = hb.x + 40, sy = hb.y + hb.height / 2;
+  let patched = page.waitForResponse((r) => r.request().method() === "PATCH" && /\/widgets\//.test(r.url()));
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx - 100, sy - 40, { steps: 5 });
+  await page.mouse.move(sx - 5 * 72, sy - 4 * 36, { steps: 5 });
+  await page.mouse.up();
+  expect((await patched).ok()).toBeTruthy();
+  const afterMove = await stored();
+  expect([afterMove.x, afterMove.y]).toEqual([-3, -2]);
+
+  // Resize by dragging the grip eight columns right: w = 14, wider than the 12-column strip.
+  const gb = await widget.locator(".w-grip").boundingBox();
+  const gx = gb.x + gb.width / 2, gy = gb.y + gb.height / 2;
+  patched = page.waitForResponse((r) => r.request().method() === "PATCH" && /\/widgets\//.test(r.url()));
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx + 100, gy, { steps: 5 });
+  await page.mouse.move(gx + 8 * 72, gy, { steps: 5 });
+  await page.mouse.up();
+  expect((await patched).ok()).toBeTruthy();
+  expect((await stored()).w).toBe(14);
+
+  await page.reload();
+  await expect(widget).toContainText("roam");
+  const reloaded = await stored();
+  expect([reloaded.x, reloaded.y, reloaded.w]).toEqual([-3, -2, 14]);
+});
+
+test("a share link keeps a negative-x widget and a far-right widget reachable, at a readable scale", async ({ request, browser }) => {
+  const { call, canvasId } = await infiniteBoard(request, Date.now());
+  await call("canvas_add_widget", { canvasId, kind: "text", title: "Left", content: "left note", x: -5, y: 0, w: 4, h: 3 });
+  await call("canvas_add_widget", { canvasId, kind: "text", title: "Right", content: "right note", x: 200, y: 0, w: 4, h: 3 });
+  const shared = await request.put(`/api/canvases/${canvasId}/share`, { data: { enabled: true, includeHtmlAndImages: false } });
+  const url = (await shared.json()).url;
+
+  const ctx = await browser.newContext();
+  try {
+    const viewer = await ctx.newPage();
+    await viewer.goto(url);
+    const left = viewer.locator('.widget[data-kind="text"]', { hasText: "left note" });
+    const right = viewer.locator('.widget[data-kind="text"]', { hasText: "right note" });
+    await expect(left).toBeVisible();
+
+    // The negative-x widget sits inside the stage (offset by the bounding box), not clipped off its left edge.
+    const stage = await viewer.locator("#stage").boundingBox();
+    const lb = await left.boundingBox();
+    expect(lb.x).toBeGreaterThanOrEqual(stage.x - 1);
+
+    // The scale never drops below the 0.25 floor: a 4-column widget stays at least a quarter of 4 * 72 px wide.
+    expect(lb.width).toBeGreaterThanOrEqual(0.25 * (4 * 72 - 8) - 1);
+
+    // The far widget is reachable by scrolling the stage sideways rather than shrunk out of sight.
+    await viewer.locator("#stage").evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await expect(right).toBeInViewport();
+  } finally {
+    await ctx.close();
+  }
+});

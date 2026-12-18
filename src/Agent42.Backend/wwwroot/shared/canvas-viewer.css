@@ -37,9 +37,10 @@ a { color: var(--accent); }
 .cv-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
 .cv-state { max-width: 864px; margin: 24px auto; color: var(--muted); text-align: center; }
 
-/* The 12-column world (72 x 36 px cells), scaled to fit by canvas-viewer.js. */
-#stage { max-width: 864px; margin: 0 auto; overflow: hidden; position: relative; }
-#world { position: relative; transform-origin: 0 0; }
+/* The world (72 x 36 px cells, the widgets' bounding box, at least 12 columns wide), scaled to fit by canvas-viewer.js; scrolls sideways below its minimum scale. */
+#stage { max-width: 864px; margin: 0 auto; overflow-x: auto; overflow-y: hidden; position: relative; }
+#sizer { position: relative; overflow: hidden; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
 /* ————— widgets (read-only twin of /canvas/) ————— */
 .widget { position: absolute; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 0 var(--line-soft); }

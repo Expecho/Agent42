@@ -72,8 +72,8 @@ adds widgets over MCP at `/api/canvas-mcp`. Every widget records its author, tak
 - **Shape.** `wwwroot/canvas/{index.html,canvas.js,canvas.css}`, classic scripts like `/fleet/` (no ES modules, no `wwwroot/js`
   change), Easy Auth default-deny, `sw.js` bypasses `/canvas` and `CACHE` moved to v108. `<meta name="referrer" content="same-origin">`,
   not `no-referrer`: the page PATCHes and DELETEs, and `Origin: null` makes Easy Auth answer a bare 403.
-- **Grid to pixels.** Widget x/y/w/h are grid units; the page draws one column as 72 px and one row as 36 px inside a 12-column
-  world (864 px wide) that is panned and scaled with one CSS transform. Drag and resize snap to the grid live and write one `PATCH`
+- **Grid to pixels.** Widget x/y/w/h are grid units; the page draws one column as 72 px and one row as 36 px on an unbounded
+  board (see "Amendment: infinite board" below; the 12-column strip is only where auto-placement flows) that is panned and scaled with one CSS transform. Drag and resize snap to the grid live and write one `PATCH`
   on release (optimistic; a refused write puts the widget back). While a gesture or a placement write is in flight, a stream delta
   never moves that widget; the `PATCH` response is applied last.
 - **Live view.** `EventSource` on `/api/canvases/{id}/events`; the snapshot is the initial load (no separate GET), any delta at or
@@ -623,3 +623,30 @@ optional **tags** and **created / updated times**, the owner page can **filter**
 
 Not built: a tag listing or filter on `canvas_list`, a tag rename or merge tool, a vocabulary or suggestions, colours, nested tags, filtering
 or grouping on the share viewer, a widget under every tag, drag between groups.
+
+## Amendment: infinite board (2026-12-18)
+
+The board was a bounded strip: `x` was clamped to `0..12-w`, `y` to `0..10000`, and a widget could not be wider than the strip. The owner wanted a
+Miro-like board, so positions and sizes are no longer confined. The new range is a strict superset of the old one, so stored widgets stay valid and
+nothing migrates (no new persisted field, cross-cutting rule 2 is not triggered; a negative `x` round-trips on the Cosmos JSON path,
+`GrainStorageSerializerTests`).
+
+1. **One range rule.** `CanvasRect.IsWithinLimits()` is the only check: `x` and `y` within +/-`CanvasLimits.MaxCoordinate` (10 000, symmetric: at 72 x 36 px
+   a cell that is 720 k x 360 k px on the page, well under Chrome's layout limit; 100 000 was rejected as risky), width 1 to `MaxWidgetWidth` (60), height 1
+   to `MaxWidgetHeight` (60, was 40). The grain's move and the service's add both call it, so they cannot drift (they were two copies of the strip rule).
+   The refusal text an MCP agent reads names the ranges.
+2. **Auto-placement keeps flowing in the strip.** An agent that omits `x`/`y` sees no change: first fit in columns 0 to 11, rows downward, never negative
+   (candidates are filtered at `>= 0`, so a widget at a negative position cannot drag the flow out of the strip). A widget wider than the strip falls back to
+   column 0 below the lowest widget. `AutoPlace` now returns null when the result lies outside the range, and the service refuses it (an auto-placed
+   rect used to skip the range check). `GridColumns` keeps its name but means "flow columns".
+3. **Owner page.** Drag and resize clamp only to the limits above (constants mirrored in `canvas.js` with a pointer at `CanvasLimits`). A chat link pans the
+   widget into view on both axes. Fit all and the dot grid are from the client-only polish (#398). The group-by-tag view stays a read-only 12-column strip:
+   a wider widget is shown at the strip's width there, never written back.
+4. **Share viewer.** The world is the widgets' bounding box (at least 12 columns wide), every widget is drawn relative to its top-left corner, and the scale
+   never drops below 0.25; beyond that the stage scrolls sideways. A transform does not shrink a scroll container's extent (measured: `scrollWidth` stayed at
+   the unscaled width), so a `#sizer` box of the scaled size defines the extent and clips the world. Which widgets are shown is still decided by kind only
+   (`IsShown`), so geometry cannot reveal an html widget (`Share_HidesHtml_AtUnusualGeometry`).
+5. **Agent-facing text.** The tool descriptions, the MCP parameter descriptions and the agent guide ("Position and size") no longer say "12-column grid".
+6. **No `sw.js` `CACHE` bump.** Only `wwwroot/canvas/` and `wwwroot/shared/` changed.
+
+Not built: connectors, multi-select, undo, a minimap, snapping toggles, making group-by-tag spatial.

@@ -281,8 +281,10 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
             ("table", "t", "not json", null),
             ("image", "t", "{\"url\":\"http://insecure.example/x.png\"}", null),
             ("image", "t", "{\"blobId\":\"abcdefgh12345678\"}", null),
-            ("text", "t", "c", new CanvasPlacement { X = 11, Y = 0, W = 4 }),
-            ("text", "t", "c", new CanvasPlacement { X = -1, Y = 0 }),
+            ("text", "t", "c", new CanvasPlacement { X = CanvasLimits.MaxCoordinate + 1, Y = 0 }),
+            ("text", "t", "c", new CanvasPlacement { X = -CanvasLimits.MaxCoordinate - 1, Y = 0 }),
+            ("text", "t", "c", new CanvasPlacement { X = 0, Y = 0, W = CanvasLimits.MaxWidgetWidth + 1 }),
+            ("text", "t", "c", new CanvasPlacement { X = 0, Y = 0, H = CanvasLimits.MaxWidgetHeight + 1 }),
         ];
 
         var events = await h.EventsAsync(id, async () =>
@@ -298,6 +300,32 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
         Assert.Empty(events);
         Assert.Empty(h.Blobs.Keys);
         Assert.Empty((await h.Service.GetCanvasAsync(h.User, Owner, id)).Data!.Widgets);
+    }
+
+    [Fact]
+    public async Task AddWidget_ExplicitNegativePosition_IsStored()
+    {
+        var h = NewHarness();
+        var id = await h.NewCanvasAsync();
+
+        var result = await h.Service.AddWidgetAsync(h.User, Owner, id, "text", "t", "c", new CanvasPlacement { X = -5, Y = -8, W = 40 });
+
+        Assert.True(result.Ok);
+        Assert.Equal((-5, -8, 40), (result.Data!.Widget!.X, result.Data.Widget.Y, result.Data.Widget.W));
+    }
+
+    [Fact]
+    public async Task AddWidget_AutoPlaceOutOfRange_IsRefused()
+    {
+        var h = NewHarness();
+        var id = await h.NewCanvasAsync();
+        Assert.True((await h.Service.AddWidgetAsync(h.User, Owner, id, "text", "t", "c", new CanvasPlacement { X = 0, Y = CanvasLimits.MaxCoordinate, H = 4 })).Ok);
+
+        // Wider than the flow strip, so the fallback lands below the lowest widget: past the coordinate limit.
+        var result = await h.Service.AddWidgetAsync(h.User, Owner, id, "text", "t", "c", new CanvasPlacement { W = 40 });
+
+        Assert.Equal(CanvasOutcome.Invalid, result.Status);
+        Assert.Single((await h.Service.GetCanvasAsync(h.User, Owner, id)).Data!.Widgets);
     }
 
     [Fact]
@@ -465,7 +493,8 @@ public sealed class CanvasServiceTests(SharedClusterFixture fixture) : SharedClu
 
         Assert.Equal((3, 4, 9), (moved!.Data!.Widget!.X, moved.Data.Widget.Y, moved.Data.Widget.Z));
         Assert.Equal(CanvasEventTypes.WidgetMoved, Assert.Single(events).Type);
-        Assert.Equal(CanvasOutcome.Invalid, (await h.Service.MoveWidgetAsync(h.User, Owner, id, widget, new CanvasPlacement { X = 12 })).Status);
+        Assert.Equal(CanvasOutcome.Invalid, (await h.Service.MoveWidgetAsync(h.User, Owner, id, widget, new CanvasPlacement { X = CanvasLimits.MaxCoordinate + 1 })).Status);
+        Assert.True((await h.Service.MoveWidgetAsync(h.User, Owner, id, widget, new CanvasPlacement { X = -40, Y = -9 })).Ok);
         Assert.Equal(CanvasOutcome.NotFound, (await h.Service.MoveWidgetAsync(h.User, Owner, id, "missing", new CanvasPlacement { X = 1 })).Status);
     }
 

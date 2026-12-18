@@ -116,6 +116,29 @@ public sealed class CanvasPageAssetsTests(StaticAssetsServerFixture fixture)
         Assert.DoesNotMatch(@"(?<![\w.])(alert|confirm|prompt)\(", script);
     }
 
+    // ADR 0166 amendment (infinite board): the strip clamps are gone from the owner page and the viewer draws from a bounding box.
+    [Fact]
+    public async Task CanvasJs_NoLongerClampsGesturesToTheStrip()
+    {
+        var script = await _client.GetStringAsync("/canvas/canvas.js");
+
+        Assert.DoesNotContain("MAX_Y", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("COLUMNS - f.w", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("COLUMNS - f.x", script, StringComparison.Ordinal);
+        Assert.Contains("MAX_COORD", script, StringComparison.Ordinal);
+        Assert.Contains("MAX_W", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CanvasViewerJs_DrawsFromTheBoundingBox_WithAScaleFloor()
+    {
+        var script = await _client.GetStringAsync("/shared/canvas-viewer.js");
+
+        Assert.Contains("S.origin", script, StringComparison.Ordinal);
+        Assert.Contains("MIN_SCALE", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("w.x * COL + INSET", script, StringComparison.Ordinal);
+    }
+
     // The stream rule: a delta at or below the snapshot revision is already in the snapshot.
     [Fact]
     public async Task CanvasJs_DropsDeltasAtOrBelowTheSnapshotRevision()

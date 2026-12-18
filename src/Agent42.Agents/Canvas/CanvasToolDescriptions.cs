@@ -61,7 +61,7 @@ public static class CanvasToolDescriptions
 
     /// <summary>Reads one canvas with its widgets.</summary>
     public const string CanvasGet =
-        "Read one canvas: its title and every widget (widgetId, kind, title, author, position x/y/w/h on a 12-column grid, " +
+        "Read one canvas: its title and every widget (widgetId, kind, title, author, position x/y/w/h in grid units on an unbounded board (x and y may be negative), " +
         "revision, tags, created and updated times, and content). Read before updating a widget so you change the current content, not a guess. " +
         "Pass tags to read only the widgets that carry any of those tags (match any).";
 
@@ -126,7 +126,7 @@ public static class CanvasToolDescriptions
     /// <summary>Adds a widget. Carries one JSON example per kind.</summary>
     public const string CanvasAddWidget =
         "Add one widget to a canvas and return its widgetId. The author is taken from the API key you call with, never from an argument. " +
-        "Position (x, y) and size (w, h, in 12-column grid units) are optional: omit them and the widget is auto-placed without overlap. " +
+        "Position (x, y) and size (w, h, in grid units) are optional: x and y may be negative and the board has no edge (within +/-10000), and omitting them auto-places the widget without overlap in columns 0-11. " +
         LimitsText +
         "A canvas holds at most 100 widgets. kind is one of markdown, text, status, url, table, chart, diagram, metric, checklist, log, code, map, question, image, html, " +
         "and content is a string whose shape depends on kind. Examples of content, one per kind: " +

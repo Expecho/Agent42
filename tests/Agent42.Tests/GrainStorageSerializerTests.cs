@@ -378,6 +378,19 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(default, empty.Created);
     }
 
+    // ADR 0166 amendment (infinite board): a widget at negative coordinates and past the old strip round-trips on the Cosmos JSON path.
+    [Fact]
+    public void CanvasWidget_AtNegativeAndFarCoordinates_RoundTrips()
+    {
+        var restored = Serializer().Deserialize<CanvasState>(Serializer().Serialize(new CanvasState
+        {
+            Widgets = [new CanvasWidgetRecord { Id = "w1", Kind = "text", X = -5, Y = -9_000, W = 60, H = 60 }],
+        }));
+
+        var w = Assert.Single(restored.Widgets);
+        Assert.Equal((-5, -9_000, 60, 60), (w.X, w.Y, w.W, w.H));
+    }
+
     // ADR 0166 amendment (history): the retained revisions round-trip on the Cosmos JSON path, in order, and a widget stored before
     // the fields existed reads as having none (trailing fields with defaults need no migration).
     [Fact]

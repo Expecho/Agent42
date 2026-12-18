@@ -259,6 +259,24 @@ public sealed class CanvasShareApiTests(CanvasShareApiFixture fixture) : SharedC
         }
     }
 
+    // ADR 0166 amendment (infinite board): the hide decision is by kind, so unusual geometry cannot smuggle an html widget into a snapshot.
+    [Fact]
+    public async Task Share_HidesHtml_AtUnusualGeometry()
+    {
+        const string User = "cshare-geometry";
+        var canvas = await NewCanvasAsync(User);
+        var html = await Fixture.Canvases.AddWidgetAsync(User, OwnerOf(User), canvas, "html", "far", Page, new CanvasPlacement { X = -5, Y = -9_000, W = 60, H = 60 });
+        Assert.True(html.Ok);
+        var text = await Fixture.Canvases.AddWidgetAsync(User, OwnerOf(User), canvas, "text", "near", "visible", new CanvasPlacement { X = -5, Y = 3 });
+        var token = await ShareAsync(User, canvas);
+
+        var snapshot = await JsonOf(await Send(HttpMethod.Get, $"/api/share/canvas/{token}"));
+
+        var widgets = snapshot.GetProperty("widgets").EnumerateArray().ToArray();
+        Assert.Equal([text.Data!.Widget!.Id], widgets.Select(w => w.GetProperty("id").GetString()).ToArray());
+        Assert.Equal(-5, widgets[0].GetProperty("x").GetInt32());
+    }
+
     [Fact]
     public async Task WithTheSwitchOn_HtmlAndImagesAreServed_UnderTheOwnerPolicy()
     {

@@ -89,10 +89,10 @@ public sealed class CanvasMcpTools
         [Description("The widget title, at most 100 characters.")] string title,
         [Description("The widget content: a string whose shape depends on kind (see the tool description). Omit for an uploaded image (give imageBase64 instead).")] string? content = null,
         [Description("An image widget only: the image file as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content, never both.")] string? imageBase64 = null,
-        [Description("Optional column (0-11). Omit x and y to auto-place.")] int? x = null,
-        [Description("Optional row. Omit x and y to auto-place.")] int? y = null,
-        [Description("Optional width in grid columns.")] int? w = null,
-        [Description("Optional height in grid rows.")] int? h = null,
+        [Description("Optional grid column; may be negative. Omit x and y to auto-place (flows in columns 0-11).")] int? x = null,
+        [Description("Optional grid row; may be negative. Omit x and y to auto-place.")] int? y = null,
+        [Description("Optional width in grid units (1-60).")] int? w = null,
+        [Description("Optional height in grid units (1-60).")] int? h = null,
         [Description(CanvasToolDescriptions.ExpireAfterHoursArg)] int expireAfterHours = 0)
     {
         var (caller, service) = Resolve(http);
@@ -134,10 +134,10 @@ public sealed class CanvasMcpTools
         [Description("The complete new content, same shape as canvas_add_widget. Omit to keep the content.")] string? content = null,
         [Description("A new title. Omit to keep it.")] string? title = null,
         [Description("The widget revision you read. If the widget changed since, the call is refused.")] int? expectedRev = null,
-        [Description("Optional new column.")] int? x = null,
-        [Description("Optional new row.")] int? y = null,
-        [Description("Optional new width.")] int? w = null,
-        [Description("Optional new height.")] int? h = null,
+        [Description("Optional new grid column; may be negative.")] int? x = null,
+        [Description("Optional new grid row; may be negative.")] int? y = null,
+        [Description("Optional new width in grid units (1-60).")] int? w = null,
+        [Description("Optional new height in grid units (1-60).")] int? h = null,
         [Description("An image widget only: a replacement image as base64 (PNG, JPEG, GIF or WebP, at most 1 MB). Instead of content.")] string? imageBase64 = null)
     {
         var (caller, service) = Resolve(http);

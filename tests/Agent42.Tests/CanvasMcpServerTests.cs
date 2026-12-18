@@ -317,6 +317,25 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
         Assert.Contains("owner set", refused.Text);
     }
 
+    // ADR 0166 amendment (infinite board): an explicit negative position is accepted and stored; out of range is refused.
+    [Fact]
+    public async Task AddWidget_WithNegativeX_Succeeds_AndAnOutOfRangePositionIsRefused()
+    {
+        var a = await SeedAsync();
+
+        var (added, error) = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_add_widget",
+            Args(new { canvasId = a.CanvasId, kind = "markdown", title = "Far", content = "x", x = -8, y = -3, w = 40 }));
+        var tooFar = await CallAsync(CanvasMcpLimits.RoutePrefix, a.Key, "canvas_add_widget",
+            Args(new { canvasId = a.CanvasId, kind = "markdown", title = "Far", content = "x", x = -CanvasLimits.MaxCoordinate - 1, y = 0 }));
+
+        Assert.False(error, added);
+        var id = JsonDocument.Parse(added).RootElement.GetProperty("widgetId").GetString()!;
+        var stored = (await Fixture.Canvases.GetCanvasAsync(a.User, OwnerAuthor, a.CanvasId)).Data!.Widgets.Single(w => w.Id == id);
+        Assert.Equal((-8, -3, 40), (stored.X, stored.Y, stored.W));
+        Assert.True(tooFar.IsError);
+        Assert.Contains("out of range", tooFar.Text, StringComparison.Ordinal);
+    }
+
     // Widget expiry: expireAfterHours on canvas_add_widget and the NEW canvas_set_widget_expiry (own widgets only, 0 clears, a question refused).
     [Fact]
     public async Task SetWidgetExpiry_ArmsAndClearsAnOwnWidget_AndIsRefusedForOthersAndQuestions()

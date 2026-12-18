@@ -246,7 +246,7 @@ public sealed class CanvasGrain(
         }
 
         var rect = new CanvasRect(placement.X ?? widget.X, placement.Y ?? widget.Y, placement.W ?? widget.W, placement.H ?? widget.H);
-        if (!FitsGrid(rect))
+        if (!rect.IsWithinLimits())
         {
             return Task.FromResult(Refuse(CanvasWriteStatus.Invalid));
         }
@@ -374,11 +374,6 @@ public sealed class CanvasGrain(
         await state.ClearStateAsync();
         return new CanvasWriteResult { Status = CanvasWriteStatus.Ok, OrphanedBlobKeys = keys };
     }
-
-    private static bool FitsGrid(CanvasRect r)
-        => r.X >= 0 && r.W >= 1 && r.Right <= CanvasLimits.GridColumns
-           && r.Y is >= 0 and <= CanvasLimits.MaxCoordinate
-           && r.H is >= 1 and <= CanvasLimits.MaxWidgetHeight;
 
     private CanvasWidgetRecord? Find(string widgetId) => Exists ? S.Widgets.Find(w => w.Id == widgetId) : null;
 

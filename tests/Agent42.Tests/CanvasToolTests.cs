@@ -60,6 +60,15 @@ public sealed class CanvasToolTests
         Assert.Contains($"{CanvasToolLimits.MaxPushesPerTurn} pushes per turn", CanvasToolDescriptions.ChatPush, StringComparison.Ordinal);
     }
 
+    // The strings the model reads must not describe the old bounded strip.
+    [Fact]
+    public void Descriptions_NoLongerDescribeATwelveColumnGrid()
+    {
+        Assert.DoesNotContain("12-column", CanvasToolDescriptions.CanvasAddWidget, StringComparison.Ordinal);
+        Assert.DoesNotContain("12-column", CanvasToolDescriptions.CanvasGet, StringComparison.Ordinal);
+        Assert.Contains("negative", CanvasToolDescriptions.CanvasAddWidget, StringComparison.Ordinal);
+    }
+
     // AC1 + AC2: the author is the chat (id from the grain key, name a label), and the result is short text with the link, never the body.
     [Fact]
     public async Task Push_AttributesTheChat_AndReturnsAShortLinkNeverTheBody()
