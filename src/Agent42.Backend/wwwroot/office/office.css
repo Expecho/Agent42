@@ -81,6 +81,11 @@
 .av.k-canvas .body { rx: 3; }
 .av-name { fill: var(--ink); font: 600 11px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 .av-label { fill: var(--muted); font: 400 9.5px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.speech-box { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
+.speech-tail { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
+.speech-text { fill: var(--ink); font: 400 10px var(--mono); pointer-events: none; }
+.av.talking .speech { animation: office-pop .25s ease-out; }
+@keyframes office-pop { from { opacity: 0; } to { opacity: 1; } }
 .bubble { opacity: 0; transition: opacity .2s ease; }
 .bubble circle { fill: var(--bg-raised); stroke: var(--amber-deep); }
 .bubble text { fill: var(--accent); font: 700 12px var(--mono); }

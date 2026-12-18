@@ -200,6 +200,53 @@
       if (wander[id] === token && model[id] && model[id].state === "idle") scene.moveTo(id, "desk");
     }, spot === "lounge" ? 24000 : 6000);
   }, WANDER_MS);
+  /* ---- speech balloons: client-side flavour, fixed phrases only (no agent content ever reaches a balloon, ADR 0013/0173) ---- */
+  var WORK_TALK = {
+    desk: ["Typing away\u2026", "On it!", "Almost there\u2026", "Let me think\u2026", "Crunching\u2026"],
+    library: ["Looking this up\u2026", "Checking the books", "Hmm, where was that?"],
+    cabinets: ["Digging through files", "Found a folder!", "Filing this away"],
+    studio: ["Painting something\u2026", "Needs more blue", "Nearly a masterpiece"],
+    whiteboard: ["Sketching a plan", "Boxes and arrows!", "That could work"],
+    phone: ["Calling out\u2026", "Hello? Anyone?", "Hold the line\u2026"],
+    room: ["Team's on it", "Brainstorming\u2026", "Good point!"],
+    review: ["Checking the work", "Looks fine\u2026", "One more look"]
+  };
+  var IDLE_TALK = ["Mmm, coffee \u2615", "Nice weather today", "Did the build pass?", "What a quiet day", "I should tidy my desk",
+    "Is it Friday yet?", "That plant needs water", "Was that a bug\u2026?", "Time for a stretch", "*hums a tune*",
+    "Heh, good one \uD83D\uDE04", "Remember that joke?", "Daydreaming\u2026", "Anyone for a biscuit?"];
+  var SMALL_TALK = [
+    ["Nice coffee, right?", "Best in the building"],
+    ["Heard a good joke today", "Tell me, tell me!"],
+    ["Busy morning?", "Not really, you?"],
+    ["Did you see the sunset?", "Gorgeous, wasn't it"],
+    ["Tabs or spaces?", "Let's not start that"],
+    ["Think it will rain?", "Never in here"],
+    ["Another coffee?", "Always"]
+  ];
+  var pick = function (list) { return list[Math.floor(Math.random() * list.length)]; };
+  setInterval(function () {
+    if (document.hidden) return;
+    var idleHere = [];
+    Object.keys(model).forEach(function (id) {
+      var s = model[id];
+      if (s.avatarKind === "room" || scene.saying(id)) return;
+      if (s.state === "working" || s.state === "thinking" || s.state === "reviewing") {
+        if (Math.random() < 0.22) scene.say(id, pick(WORK_TALK[s.station] || WORK_TALK.desk), 4200);
+      } else if (s.state === "idle" && (s.avatarKind === "stored" || s.avatarKind === "canvas")) {
+        idleHere.push(id);
+      }
+    });
+    // Small talk: two idle agents standing in the lounge answer each other; otherwise a lone one muses to itself.
+    var lounge = idleHere.filter(function (id) { return scene.station && scene.station(id) === "lounge"; });
+    if (lounge.length >= 2 && Math.random() < 0.3) {
+      var i = Math.floor(Math.random() * lounge.length), j = (i + 1 + Math.floor(Math.random() * (lounge.length - 1))) % lounge.length;
+      var chat = pick(SMALL_TALK), a = lounge[i], b = lounge[j];
+      scene.say(a, chat[0], 3600);
+      setTimeout(function () { if (model[b] && model[b].state === "idle") scene.say(b, chat[1], 3600); }, 3800);
+    } else if (idleHere.length && Math.random() < 0.3) {
+      scene.say(pick(idleHere), pick(IDLE_TALK), 4200);
+    }
+  }, 4000);
   document.addEventListener("visibilitychange", function () { stage.classList.toggle("paused", document.hidden); });
 
   setConn(false);

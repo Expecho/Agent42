@@ -4,6 +4,7 @@
      place(av)              create an avatar at its home (its desk, or a seat in its room)
      moveTo(id, station)    walk it to a station ("desk", "library", "room", "user", "door", ...)
      setState(id, state, label)   the state class, the bubble and the caption
+     say(id, text, ms)      a speech balloon over the avatar for ms (null/"" clears it); saying(id) tells whether one is up
      remove(id)
      setRoom(room) / removeRoom(id)   fleet team rooms
    It draws no colour of its own: every fill is a class, and office.css maps the classes to the palette variables of themes.css. A classic
@@ -250,10 +251,11 @@
       var bubble = el("g", { "class": "bubble", transform: "translate(0,-58)" }, inner);
       el("circle", { r: 9 }, bubble);
       var glyph = el("text", { y: 4, "text-anchor": "middle" }, bubble);
+      var speech = el("g", { "class": "speech", transform: "translate(0,-72)" }, inner);
       var name = el("text", { "class": "av-name", y: 14, "text-anchor": "middle" }, g);
       name.textContent = av.name;
       var cap = el("text", { "class": "av-label", y: 25, "text-anchor": "middle" }, g);
-      var a = { id: av.id, g: g, kind: av.kind, glyph: glyph, name: name, cap: cap, room: av.room || null, seat: 0, home: { gx: 1, gy: 10 }, at: null, depth: 0 };
+      var a = { id: av.id, g: g, kind: av.kind, glyph: glyph, speech: speech, name: name, cap: cap, room: av.room || null, seat: 0, home: { gx: 1, gy: 10 }, at: null, depth: 0 };
       avatars[av.id] = a;
       if (av.kind === "fleet") {
         var r = roomOf(a);
@@ -290,15 +292,37 @@
     function setState(id, state, label) {
       var a = avatars[id];
       if (!a) return;
+      if (a.g.getAttribute("data-state") !== state) say(id, "");
       a.g.setAttribute("data-state", state);
       a.glyph.textContent = BUBBLES[state] || "";
       a.cap.textContent = label || "";
     }
+    // A speech balloon: a rounded box sized to the text with a tail, drawn in classes only. The text is always one of the page's own
+    // fixed phrases (office.js), never agent content.
+    function say(id, str, ms) {
+      var a = avatars[id];
+      if (!a) return;
+      clearTimeout(a.sayTimer);
+      while (a.speech.firstChild) a.speech.removeChild(a.speech.firstChild);
+      a.saying = false;
+      a.g.classList.remove("talking");
+      if (!str) return;
+      var w = Math.round(str.length * 5.7 + 16);
+      el("rect", { "class": "speech-box", x: -w / 2, y: -17, width: w, height: 18, rx: 7 }, a.speech);
+      el("polygon", { "class": "speech-tail", points: "-4,1 4,1 0,7" }, a.speech);
+      var t = el("text", { "class": "speech-text", y: -5, "text-anchor": "middle" }, a.speech);
+      t.textContent = str;
+      a.saying = true;
+      a.g.classList.add("talking");
+      a.sayTimer = setTimeout(function () { say(id, ""); }, ms || 4500);
+    }
+    function saying(id) { var a = avatars[id]; return !!(a && a.saying); }
     function rename(id, name) { var a = avatars[id]; if (a) a.name.textContent = name; }
     function remove(id) {
       var a = avatars[id];
       if (!a) return;
       clearTimeout(a.hideTimer);
+      clearTimeout(a.sayTimer);
       avatarLayer.removeChild(a.g);
       delete avatars[id];
       var i = desks.indexOf(id);
@@ -329,7 +353,7 @@
     function ids() { return Object.keys(avatars); }
 
     draw();
-    return { place: place, moveTo: moveTo, setState: setState, rename: rename, remove: remove, setRoom: setRoom, removeRoom: removeRoom, ids: ids };
+    return { place: place, moveTo: moveTo, setState: setState, rename: rename, say: say, saying: saying, station: function (id) { return avatars[id] ? avatars[id].station : null; }, remove: remove, setRoom: setRoom, removeRoom: removeRoom, ids: ids };
   }
 
   window.OfficeScene = OfficeScene;
