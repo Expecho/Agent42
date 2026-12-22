@@ -310,9 +310,9 @@ public class ToolCatalogTests
 
         Assert.Equal(ToolCatalog.Fleet, ToolCatalog.KeyFor(FleetToolLimits.StartToolName));
         Assert.Equal(ToolCatalog.Fleet, ToolCatalog.KeyFor(FleetToolLimits.GetToolName));
-        // ADR 0158: the three read tools share the key, and the consent text says the chat can read files and logs.
+        // ADR 0158: the four read tools share the key, and the consent text says the chat can read files, canvas pages and logs.
         Assert.All(FleetToolLimits.ChatReadToolNames, name => Assert.Equal(ToolCatalog.Fleet, ToolCatalog.KeyFor(name)));
-        Assert.Contains("read their files and logs", descriptor.Description, StringComparison.Ordinal);
+        Assert.Contains("read their files, canvas pages and logs", descriptor.Description, StringComparison.Ordinal);
     }
 
     // AC3 (ADR 0165) — appended in both lists (last until canvas came after it), described, not a hosted tool, and the key for run_in_background.

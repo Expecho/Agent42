@@ -60,11 +60,14 @@ public static partial class FleetToolLimits
     /// <summary>Lists a task's workspace files or reads one.</summary>
     public const string FilesToolName = "read_fleet_task_files";
 
+    /// <summary>Lists a task's workspace canvas pages or reads one (ADR 0158, decision 8).</summary>
+    public const string CanvasToolName = "read_fleet_task_canvas";
+
     /// <summary>
     /// The read-only tools a chat gets next to start/get (ADR 0158). Distinct from <see cref="FleetAnalyzerLimits.ToolNames"/>,
     /// because a tool name maps to ONE catalog key.
     /// </summary>
-    public static readonly IReadOnlyList<string> ChatReadToolNames = [HistoryToolName, EventsToolName, FilesToolName];
+    public static readonly IReadOnlyList<string> ChatReadToolNames = [HistoryToolName, EventsToolName, FilesToolName, CanvasToolName];
 
     /// <summary>Rows <see cref="HistoryToolName"/> returns by default, and at most.</summary>
     public const int DefaultHistoryLimit = 10;
@@ -104,6 +107,15 @@ public static partial class FleetToolLimits
     public static readonly string FilesDescription =
         "List the files a fleet task's team wrote, or read one text file when 'path' is given (long files are cut). Use it "
         + $"when the user asks what a task produced. Find a missing id with {HistoryToolName}." + ReadDataRule;
+
+    /// <summary>The canvas tool's description.</summary>
+    public static readonly string CanvasDescription =
+        "List the pages on a fleet task's shared canvas, or read one page when 'page' is given. The canvas is the task's "
+        + "workspace canvas, shared with its follow-ups and recoveries: the reports, diagrams and pages the team showed the "
+        + "user live, which are not among the workspace files. Without 'page' you get each page's name, kind, title and "
+        + "version; with it you get the page's latest version as source text (an html page is not rendered; long pages are "
+        + $"cut). Use it when the user asks what the team put on the canvas. Find a missing id with {HistoryToolName}."
+        + ReadDataRule;
 
     /// <summary>The page that shows one task.</summary>
     public static string TaskLink(string taskId) => $"/fleet/?task={Uri.EscapeDataString(taskId)}";

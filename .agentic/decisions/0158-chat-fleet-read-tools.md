@@ -5,7 +5,7 @@ status: accepted
 tags: [fleet, tools, chat, copilot, untrusted-input, pagination]
 supersedes: []
 amends: [0115]
-extends: [0115, 0122]
+extends: [0102, 0115, 0122]
 amended_by: []
 ---
 
@@ -53,3 +53,26 @@ tasks for the analyzer for the same reason). No new egress destination (rule 13)
 ## Consequences
 - `FakeFleetLauncher` and `DisabledFleetLauncher` implement `SearchAsync`; every test silo already registers the fake (rule 7).
 - `ToolSchemas.golden.txt` is regenerated: the `get_fleet_task` description changed and three tools were added.
+
+## Amendment: a fourth read tool, the task's canvas (2026-12-22)
+
+8. **`read_fleet_task_canvas`** joins the three under the `fleet` key (no picker row, rule 11 as in decision 1). The shared canvas
+   (ADR 0102) is stored OUTSIDE the workspace prefix (gotchas: the fleet canvas), so `read_fleet_task_files` can never show the
+   reports, diagrams and pages the team put there for the user to watch. The tool takes `taskId` and an optional `page`: no
+   `page` lists each page (name, kind, title, latest version), a `page` returns that page's latest version as source text.
+   - **Reads the store, not `FleetCanvas`.** `IFleetStore.GetCanvasManifestAsync` / `GetCanvasVersionAsync` keyed by the task's
+     `WorkspaceId`; a finished task has no live `FleetCanvas`. Order as ADR 0102 decision 8: validate the name
+     (`FleetCanvasPage.IsValidName`, untrimmed), resolve it against the manifest, then read the blob. A listed page with no
+     versions or a missing blob reads as text, never an exception.
+   - **The workspace's canvas, not a per-task snapshot.** A follow-up or a Recover task shares the workspace and so the canvas
+     (`docs/features/agent-fleet.md`); the description says so. Another user's task id reads as not found (the owner check of
+     `ReadWorkspaceAsync`).
+   - **Untrusted, framed.** Page content, titles and names are agent-written, often from web content: all go through
+     `FleetToolLimits.WrapAsData` (cut to 12,000 characters, closing tags neutralized). An html page is returned as source, never
+     rendered. The residual above covers it unchanged.
+   - **Latest version only** (older versions stay in the fleet UI) and **not offered to Copilot chats**: the name is in
+     `ChatReadToolNames`, which `IsExcludedFromCopilot` already uses (decision 6).
+   - The `fleet` consent text now says "files, canvas pages and logs". Rejected: a `canvas` argument on the files tool (two
+     stores behind one path argument, and a path can't name a page); reading the canvas from the analyzer family (ADR 0122 is a
+     separate decision).
+   - Consequences: `FakeFleetLauncher` and `DisabledFleetLauncher` implement `ReadCanvasAsync`; `ToolSchemas.golden.txt` gains one tool.

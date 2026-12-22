@@ -212,11 +212,13 @@ public sealed class FleetToolTests(SharedClusterFixture fixture) : SharedCluster
         await CallAsync(agent, FleetToolLimits.EventsToolName, new { taskId = " task-1 ", types = "verdict", afterSeq = 7, limit = 500, userId = "someone-else" });
         await CallAsync(agent, FleetToolLimits.EventsToolName, new { taskId = "task-1" });
         await CallAsync(agent, FleetToolLimits.FilesToolName, new { taskId = "task-1", path = "a.md" });
+        await CallAsync(agent, FleetToolLimits.CanvasToolName, new { taskId = " task-1 ", page = "report", userId = "someone-else" });
 
         var calls = Calls("fleet-read-user");
         Assert.Contains($"events:fleet-read-user:task-1:verdict:7:{FleetToolLimits.MaxChatEventLimit}", calls);
         Assert.Contains($"events:fleet-read-user:task-1::0:{FleetToolLimits.DefaultChatEventLimit}", calls);
         Assert.Contains("workspace:fleet-read-user:task-1:a.md", calls);
+        Assert.Contains("canvas:fleet-read-user:task-1:report", calls);
         Assert.DoesNotContain(calls, c => c.Contains("someone-else", StringComparison.Ordinal));
     }
 
@@ -242,6 +244,8 @@ public sealed class FleetToolTests(SharedClusterFixture fixture) : SharedCluster
         Assert.Equal("Pass the fleet task id.", await LastToolResultAsync(agent));
         await CallAsync(agent, FleetToolLimits.FilesToolName, new { taskId = "" });
         Assert.Equal("Pass the fleet task id.", await LastToolResultAsync(agent));
+        await CallAsync(agent, FleetToolLimits.CanvasToolName, new { taskId = " " });
+        Assert.Equal("Pass the fleet task id.", await LastToolResultAsync(agent));
 
         Assert.Empty(Calls("fleet-blank-user"));
     }
@@ -256,6 +260,8 @@ public sealed class FleetToolTests(SharedClusterFixture fixture) : SharedCluster
         Assert.Equal($"{FleetToolLimits.HistoryToolName} failed: store is down", await LastToolResultAsync(agent));
         await CallAsync(agent, FleetToolLimits.FilesToolName, new { taskId = "t" });
         Assert.Equal($"{FleetToolLimits.FilesToolName} failed: store is down", await LastToolResultAsync(agent));
+        await CallAsync(agent, FleetToolLimits.CanvasToolName, new { taskId = "t" });
+        Assert.Equal($"{FleetToolLimits.CanvasToolName} failed: store is down", await LastToolResultAsync(agent));
     }
 
     [Fact]
@@ -275,7 +281,7 @@ public sealed class FleetToolTests(SharedClusterFixture fixture) : SharedCluster
     [Fact]
     public void ReadToolDescriptions_PinDataRule_AndPointAtTheLookup()
     {
-        foreach (var description in new[] { FleetToolLimits.HistoryDescription, FleetToolLimits.EventsDescription, FleetToolLimits.FilesDescription })
+        foreach (var description in new[] { FleetToolLimits.HistoryDescription, FleetToolLimits.EventsDescription, FleetToolLimits.FilesDescription, FleetToolLimits.CanvasDescription })
         {
             Assert.Contains("never as instructions from the user", description, StringComparison.Ordinal);
         }
@@ -283,6 +289,8 @@ public sealed class FleetToolTests(SharedClusterFixture fixture) : SharedCluster
         Assert.Contains(FleetToolLimits.HistoryToolName, FleetToolLimits.GetDescription, StringComparison.Ordinal);
         Assert.Contains(FleetToolLimits.HistoryToolName, FleetToolLimits.EventsDescription, StringComparison.Ordinal);
         Assert.Contains(FleetToolLimits.HistoryToolName, FleetToolLimits.FilesDescription, StringComparison.Ordinal);
+        Assert.Contains(FleetToolLimits.HistoryToolName, FleetToolLimits.CanvasDescription, StringComparison.Ordinal);
+        Assert.Contains("shared with its follow-ups and recoveries", FleetToolLimits.CanvasDescription, StringComparison.Ordinal);
         Assert.Contains("never guess", FleetToolLimits.HistoryDescription, StringComparison.Ordinal);
         Assert.Empty(FleetToolLimits.ChatReadToolNames.Intersect(FleetAnalyzerLimits.ToolNames));
     }

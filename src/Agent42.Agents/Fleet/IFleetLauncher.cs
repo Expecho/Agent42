@@ -43,6 +43,9 @@ public interface IFleetLauncher
     /// <summary>The task's workspace listing, or one text file when <paramref name="path"/> is set.</summary>
     Task<string> ReadWorkspaceAsync(string userId, string taskId, string? path, CancellationToken cancellationToken = default);
 
+    /// <summary>The task's workspace canvas (ADR 0102): a page listing, or one page's latest version when <paramref name="page"/> is set.</summary>
+    Task<string> ReadCanvasAsync(string userId, string taskId, string? page, CancellationToken cancellationToken = default);
+
     /// <summary>The fleet's limits and switches in effect for this user: the operator's with the user's Advanced settings on top (ADR 0135).</summary>
     Task<string> DescribeConfigAsync(string userId, CancellationToken cancellationToken = default);
 
@@ -94,6 +97,9 @@ public sealed class DisabledFleetLauncher : IFleetLauncher
         => Task.FromResult(Unavailable);
 
     public Task<string> ReadWorkspaceAsync(string userId, string taskId, string? path, CancellationToken cancellationToken = default)
+        => Task.FromResult(Unavailable);
+
+    public Task<string> ReadCanvasAsync(string userId, string taskId, string? page, CancellationToken cancellationToken = default)
         => Task.FromResult(Unavailable);
 
     public Task<string> DescribeConfigAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(Unavailable);

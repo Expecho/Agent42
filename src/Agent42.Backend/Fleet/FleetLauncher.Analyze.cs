@@ -124,6 +124,56 @@ public sealed partial class FleetLauncher
         }
     }
 
+    public async Task<string> ReadCanvasAsync(string userId, string taskId, string? page, CancellationToken cancellationToken = default)
+    {
+        if (await fleet.GetAsync(userId, taskId, cancellationToken) is not { } record)
+        {
+            return FleetAnalyzerLimits.NotFound(taskId);
+        }
+
+        // The canvas lives outside the workspace prefix (ADR 0102), so read the store, never the live FleetCanvas
+        // (a finished task has none). Order as ADR 0102 decision 8: validate the name, resolve it, then read the blob.
+        var manifest = await fleet.Store.GetCanvasManifestAsync(userId, record.WorkspaceId, cancellationToken);
+        if (string.IsNullOrWhiteSpace(page))
+        {
+            return ListCanvasPages(manifest, taskId);
+        }
+
+        // Not trimmed: a name with a stray newline or space is not a page name (IsValidName is strict on purpose).
+        var name = page;
+        if (!FleetCanvasPage.IsValidName(name))
+        {
+            return $"'{FleetAnalyzerLimits.Short(name, 80)}' is not a valid page name: names are lower-case letters, digits and dashes.";
+        }
+
+        if (manifest.Pages.FirstOrDefault(p => p.Name == name) is not { } entry)
+        {
+            return manifest.Pages.Count == 0
+                ? $"There is no page '{name}', the canvas has no pages."
+                : $"There is no page '{name}', the canvas has: {string.Join(", ", manifest.Pages.Select(p => p.Name))}";
+        }
+
+        var bytes = entry.LatestVersion == 0
+            ? null
+            : await fleet.Store.GetCanvasVersionAsync(userId, record.WorkspaceId, name, entry.LatestVersion, cancellationToken);
+        return bytes is null
+            ? $"Page '{name}' is listed but has no stored content."
+            : FleetToolLimits.WrapAsData(Encoding.UTF8.GetString(bytes), taskId);
+    }
+
+    private static string ListCanvasPages(FleetCanvasManifest manifest, string taskId)
+    {
+        if (manifest.Pages.Count == 0)
+        {
+            return "The canvas has no pages.";
+        }
+
+        // Titles are agent-written, so the listing is framed like page content.
+        var lines = manifest.Pages.Take(FleetAnalyzerLimits.MaxFileListing).Select(p => string.Create(CultureInfo.InvariantCulture,
+            $"{p.Name} ({p.Kind}, \"{FleetAnalyzerLimits.Short(p.Title, 120)}\", version {p.LatestVersion})"));
+        return $"{manifest.Pages.Count} canvas page(s):\n" + FleetToolLimits.WrapAsData(string.Join('\n', lines), taskId);
+    }
+
     public async Task<string> DescribeConfigAsync(string userId, CancellationToken cancellationToken = default)
     {
         var effective = await fleet.ResolveOptionsAsync(userId, cancellationToken);
