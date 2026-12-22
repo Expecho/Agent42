@@ -248,7 +248,6 @@
     const title = S.canvases.find(c => c.id === S.current)?.title;
     $("#canvasTitle").textContent = title || (S.canvases.length ? "Pick a canvas" : "No canvas");
     $("#canvasTitle").disabled = none;
-    $("#mobileTitle").textContent = title || "Canvas";
     $("#renameBtn").disabled = none;
     $("#shareBtn").disabled = none;
     $("#viewBoard").disabled = none;

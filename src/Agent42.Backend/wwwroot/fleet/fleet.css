@@ -114,10 +114,11 @@ main.with-panel { grid-template-columns: 264px minmax(0, 1fr) minmax(380px, 44%)
 #tree > div + div { margin-top: 6px; }
 
 /* The page: title, state, tabs. */
-.page-actions { position: absolute; top: 30px; right: max(36px, calc((100% - 780px) / 2)); z-index: 5; display: flex; gap: 8px; align-items: center; }
+/* Task actions (Share, ...) sit in the top bar with the page tools; only the task view has them. */
+.page-actions { display: flex; gap: 8px; align-items: center; }
 body:not([data-view="tasks"]) .page-actions { display: none; }
-.page-actions .btn { border-radius: 10px; background: var(--bg-raised); }
-.task-head { margin-bottom: 4px; padding-right: 150px; }
+.page-actions .btn { border-radius: 10px; }
+.task-head { margin-bottom: 4px; }
 .task-head .crumbs { margin: 0; font-size: 11px; }
 .task-head h1 { display: block; margin: 8px 0 10px; font: 500 34px/1.15 var(--serif); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .status-line { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); text-transform: capitalize; }
@@ -308,8 +309,6 @@ footer .budget { display: flex; align-items: center; gap: 14px; margin-left: aut
   .pagetabs { position: sticky; top: -18px; z-index: 4; background: var(--bg); overflow-x: auto; }
   #detail { padding: 18px 16px 16px; }
   #dock { padding: 0 12px 10px; }
-  .page-actions { position: static; justify-content: flex-end; padding: 8px 16px 0; }
-  .task-head { padding-right: 0; }
   .task-head h1 { font-size: 25px; }
   .composer-row .ctrl { display: none; }
   main.with-panel { grid-template-columns: 1fr; }
@@ -553,7 +552,7 @@ footer .budget { display: flex; align-items: center; gap: 14px; margin-left: aut
 .analyzer__form textarea { flex: 1; resize: none; font: inherit; font-size: 13px; background: var(--bg-inset); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
 
 /* Lessons (ADR 0124) */
-#lessonsBtn .badge { margin-left: 4px; }
+#lessonsBtn .badge { margin-left: 0; }
 .lesson { margin-top: 10px; }
 .lesson.off { opacity: .7; }
 .lesson-text { font-weight: 550; }

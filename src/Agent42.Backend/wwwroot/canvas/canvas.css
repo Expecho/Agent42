@@ -20,12 +20,11 @@ input:focus-visible, select:focus-visible, .btn:focus-visible, .w-del:focus-visi
 .canvas-item { display: block; width: 100%; text-align: left; background: none; color: var(--text); font: inherit; }
 
 /* ————— page header ————— */
-#pageHead { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line-soft); background: var(--bg-raised); min-width: 0; }
+#pageHead { gap: 10px; }
 .page-title { flex: 1 1 auto; min-width: 0; margin: 0; padding: 2px 6px; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; cursor: pointer; font: 500 24px/1.2 var(--serif); letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-title:hover:not(:disabled) { background: var(--bg-inset); }
 .page-title:disabled { cursor: default; color: var(--muted); }
 .zoom { display: inline-flex; gap: 4px; }
-#pageHead .btn { background: var(--bg-raised); }
 .canvas-pop { min-width: 260px; gap: 4px; }
 .canvas-pop .menu-item:disabled { opacity: .45; cursor: default; }
 .menu-row label { white-space: nowrap; }
@@ -213,8 +212,11 @@ body.grouped .w-grip { display: none; }
 
 /* ————— phone (the sidebar flyout is shared/shell.css at 760px) ————— */
 @media (max-width: 640px) {
-  #pageHead { padding: 8px 12px; gap: 6px; flex-wrap: wrap; }
-  .page-title { flex-basis: 100%; font-size: 20px; }
+  #pageHead { flex-wrap: wrap; }
+  .page-title { flex: 1 1 0; font-size: 20px; }
+  /* Row 1: menu, title, agents, account. Row 2: zoom, view, share, more. */
+  #pageHead .pagebar__actions { order: 2; margin-left: 0; }
+  #pageHead .pagebar__tools { display: flex; flex: 1 0 100%; order: 3; flex-wrap: wrap; align-items: center; gap: 6px; }
   .w-head { min-height: 36px; }
   .w-grip { width: 28px; height: 28px; }
   #drawer, #sharePanel, #historyPanel { width: 100vw; border-left: 0; }
