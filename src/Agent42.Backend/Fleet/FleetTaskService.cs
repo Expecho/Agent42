@@ -41,7 +41,7 @@ public sealed partial class FleetTaskService(
     IPushNotificationSender? push = null,
     FleetLessonService? lessons = null,
     FleetSettingsService? settings = null,
-    IOfficeActivity? office = null) : IHostedService
+    IOfficeActivity? office = null) : IHostedService, IInFlightWork
 {
     /// <summary>The usage dashboard's application dimension for fleet tokens (ADR 0031).</summary>
     public const string ApplicationName = "Agent42 fleet";
@@ -333,6 +333,12 @@ public sealed partial class FleetTaskService(
     public IFleetStore Store => store;
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    string IInFlightWork.Name => "fleet tasks";
+
+    /// <summary>The same cancel-and-wait as the host's stop, run earlier at the silo's Active stage (ADR 0174). Idempotent.</summary>
+    Task IInFlightWork.InterruptAndWaitAsync(CancellationToken cancellationToken) => StopAsync(cancellationToken);
 
     /// <summary>Cancels the running tasks and waits for them to persist themselves as interrupted, best effort.</summary>
     public async Task StopAsync(CancellationToken cancellationToken)

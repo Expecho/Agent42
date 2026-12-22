@@ -114,10 +114,10 @@ param vapidPrivateKey string = ''
 @description('Mailgun HTTP webhook signing key for inbound email (ADR 0096). OPTIONAL in the deploy sense, like googleMapsApiKey: when empty, neither the secret nor the env var below is emitted and the app starts. But POST /api/email-in then answers 503 and accepts nothing - it never skips verification.')
 param mailgunSigningKey string = ''
 
-@description('Minimum replica count. Orleans localhost clustering (used by this single-instance deployment) only supports one instance.')
+@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
 param minReplicas int
 
-@description('Maximum replica count. Orleans localhost clustering (used by this single-instance deployment) only supports one instance.')
+@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
 param maxReplicas int
 
 @description('Tags applied to the Container App.')
@@ -282,6 +282,10 @@ resource containerApp 'Microsoft.App/containerApps@2026-01-01' = {
       )
     }
     template: {
+      // ADR 0174: SIGTERM -> SIGKILL defaults to 30 s (measured, spike S1), the same as the host's own ShutdownTimeout, which leaves
+      // no room to write the in-flight work down as Interrupted. 60 s lets the 20 s barrier and the silo stop finish; the app's
+      // HostOptions.ShutdownTimeout (Shutdown:HostTimeoutSeconds, 50) stays a few seconds under it. 120 s was accepted in the spike.
+      terminationGracePeriodSeconds: 60
       containers: [
         {
           name: 'backend'

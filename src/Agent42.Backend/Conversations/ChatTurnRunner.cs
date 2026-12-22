@@ -22,7 +22,7 @@ public sealed record StartedTurn(string TurnId, ChatTurnTailSession Session);
 public sealed partial class ChatTurnRunner(
     ChatTurnStores stores, ChatTurnRegistry registry, ChatTurnTail tail, ChatTurnOptions options,
     IReplicaIdentity replica, TimeProvider time, IHostApplicationLifetime lifetime, ILoggerFactory loggers,
-    IOfficeActivity? officeActivity = null, IGrainFactory? grains = null) : IHostedService
+    IOfficeActivity? officeActivity = null, IGrainFactory? grains = null) : IHostedService, IInFlightWork
 {
     private readonly ConcurrentDictionary<Guid, Task> _running = new();
     private readonly ILogger _logger = loggers.CreateLogger<ChatTurnRunner>();
@@ -132,6 +132,15 @@ public sealed partial class ChatTurnRunner(
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <inheritdoc />
+    string IInFlightWork.Name => "chat turns";
+
+    /// <summary>
+    /// The pumps were already cancelled at <c>ApplicationStopping</c>; this waits for their last writes, including a background
+    /// run's completion callback (a grain call), which is why the barrier runs at the silo's Active stage (ADR 0174).
+    /// </summary>
+    Task IInFlightWork.InterruptAndWaitAsync(CancellationToken cancellationToken) => StopAsync(cancellationToken);
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {

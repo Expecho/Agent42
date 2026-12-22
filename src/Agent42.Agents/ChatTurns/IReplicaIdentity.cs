@@ -2,7 +2,8 @@ namespace Agent42.Agents;
 
 /// <summary>
 /// Which replica this process is, stamped into a chat turn's meta so a reader can tell "its owner is alive" from "its owner
-/// is gone" (ADR 0153, D4). Introduced minimally here; the clustering plan's own replica identity replaces it if that lands first.
+/// is gone" (ADR 0153, D4). It is also the Orleans <c>SiloName</c> (ADR 0174), so a membership entry named X maps straight to
+/// "work owned by replica X".
 /// </summary>
 public interface IReplicaIdentity
 {
@@ -10,13 +11,20 @@ public interface IReplicaIdentity
 }
 
 /// <summary>
-/// <c>CONTAINER_APP_REPLICA_NAME</c> when the platform sets it (unverified, clustering plan spike S1), else a name generated
-/// once per process. Either is unique per process, which is all the heartbeat needs.
+/// The one name of this process, computed once: <c>CONTAINER_APP_REPLICA_NAME</c> when the platform sets it (measured on ACA,
+/// spike S1(c): unique per replica and per revision, e.g. <c>app--ayc4igs-797f4c6954-f75j6</c>), else a name generated once per
+/// process. A static so the silo options (built before DI exists) and <see cref="IReplicaIdentity"/> can never disagree.
 /// </summary>
-public sealed class EnvironmentReplicaIdentity : IReplicaIdentity
+public static class ReplicaName
 {
-    public string ReplicaId { get; } =
+    public static string Current { get; } =
         Environment.GetEnvironmentVariable("CONTAINER_APP_REPLICA_NAME") is { Length: > 0 } name
             ? name
             : $"replica-{Guid.NewGuid():N}";
+}
+
+/// <summary><see cref="IReplicaIdentity"/> over <see cref="ReplicaName.Current"/>.</summary>
+public sealed class EnvironmentReplicaIdentity : IReplicaIdentity
+{
+    public string ReplicaId => ReplicaName.Current;
 }

@@ -45,5 +45,6 @@ public static class FleetRegistration
         services.AddSingleton<FleetTaskService>();
         services.AddSingleton<FleetLessonService>();
         services.AddHostedService(sp => sp.GetRequiredService<FleetTaskService>());
+        services.AddSingleton<IInFlightWork>(sp => sp.GetRequiredService<FleetTaskService>());
     }
 }

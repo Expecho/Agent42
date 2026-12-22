@@ -95,6 +95,9 @@ param cosmosDatabaseName string = 'agent42'
 @description('Cosmos DB SQL container name used by the Orleans grain storage provider.')
 param cosmosContainerName string = 'agent-state'
 
+@description('Cosmos DB SQL container name used for Orleans cluster membership (ADR 0174). Must equal ClusteringRegistration.CosmosContainer.')
+param cosmosMembershipContainerName string = 'membership'
+
 @description('Cosmos DB SQL container name used by the Orleans durable reminders provider.')
 param cosmosRemindersContainerName string = 'reminders'
 
@@ -150,7 +153,7 @@ param authSessionLifetime string = '14.00:00:00'
 // Container Apps bills the PER-REPLICA total, and the sum across all containers in the replica must
 // land on an allowed CPU/memory combination (CPU in 0.25 steps, memory = 2 GiB per CPU). Backend
 // 0.5/1Gi + SearXNG 0.5/1Gi = 1.0 CPU / 2Gi per replica — an allowed pair, and roughly double the
-// app's previous compute cost. Replicas stay pinned at 1 (Orleans localhost clustering), so there is
+// app's previous compute cost. Replicas stay pinned at 1 (rule 12's in-process state, ADR 0174), so there is
 // exactly one SearXNG per deployment.
 @description('CPU cores allocated to the backend container.')
 param containerCpu string = '0.25'
@@ -164,12 +167,12 @@ param searxngCpu string = '0.5'
 @description('Memory allocated to the SearXNG sidecar. Must keep the replica total (backend + sidecar) on an allowed CPU/memory combination.')
 param searxngMemory string = '1Gi'
 
-@description('Minimum replica count. Orleans localhost clustering (this deployment does not provision a distributed clustering provider) only supports a single instance.')
+@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
 @minValue(1)
 @maxValue(1)
 param minReplicas int = 1
 
-@description('Maximum replica count. Orleans localhost clustering (this deployment does not provision a distributed clustering provider) only supports a single instance.')
+@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
 @minValue(1)
 @maxValue(1)
 param maxReplicas int = 1
@@ -213,6 +216,7 @@ module cosmos 'modules/cosmos.bicep' = {
     accountName: cosmosAccountName
     databaseName: cosmosDatabaseName
     containerName: cosmosContainerName
+    membershipContainerName: cosmosMembershipContainerName
     remindersContainerName: cosmosRemindersContainerName
     docChunksContainerName: cosmosDocChunksContainerName
     chatMessagesContainerName: cosmosChatMessagesContainerName
