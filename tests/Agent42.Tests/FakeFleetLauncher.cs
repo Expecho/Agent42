@@ -102,6 +102,9 @@ public sealed class FakeFleetLauncher : IFleetLauncher
     public Task<string> ReadWorkspaceAsync(string userId, string taskId, string? path, CancellationToken cancellationToken = default)
         => Record($"workspace:{userId}:{taskId}:{path}");
 
+    public Task<string> ReadCanvasAsync(string userId, string taskId, string? page, CancellationToken cancellationToken = default)
+        => Record($"canvas:{userId}:{taskId}:{page}");
+
     public Task<string> DescribeConfigAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult("fake config");
 
     public Task<string> ReadSpansAsync(string userId, string? search, int limit, CancellationToken cancellationToken = default)

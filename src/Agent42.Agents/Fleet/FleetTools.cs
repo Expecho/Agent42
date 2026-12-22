@@ -31,6 +31,7 @@ public sealed class FleetTools(
         AIFunctionFactory.Create(ListFleetTaskHistoryAsync, name: FleetToolLimits.HistoryToolName, description: FleetToolLimits.HistoryDescription),
         AIFunctionFactory.Create(ReadFleetTaskEventsAsync, name: FleetToolLimits.EventsToolName, description: FleetToolLimits.EventsDescription),
         AIFunctionFactory.Create(ReadFleetTaskFilesAsync, name: FleetToolLimits.FilesToolName, description: FleetToolLimits.FilesDescription),
+        AIFunctionFactory.Create(ReadFleetTaskCanvasAsync, name: FleetToolLimits.CanvasToolName, description: FleetToolLimits.CanvasDescription),
     ];
 
     private async Task<string> StartFleetTaskAsync(
@@ -153,6 +154,11 @@ public sealed class FleetTools(
         [Description("The fleet task id, from list_fleet_task_history or the fleet page.")] string taskId,
         [Description("A workspace file path to read. Leave empty to list the files.")] string? path = null)
         => FleetTaskReadAsync(FleetToolLimits.FilesToolName, taskId, id => fleet.ReadWorkspaceAsync(userId, id, path));
+
+    private Task<string> ReadFleetTaskCanvasAsync(
+        [Description("The fleet task id, from list_fleet_task_history or the fleet page.")] string taskId,
+        [Description("A canvas page name to read. Leave empty to list the pages.")] string? page = null)
+        => FleetTaskReadAsync(FleetToolLimits.CanvasToolName, taskId, id => fleet.ReadCanvasAsync(userId, id, page));
 
     private Task<string> FleetTaskReadAsync(string tool, string taskId, Func<string, Task<string>> call)
         => string.IsNullOrWhiteSpace(taskId)
