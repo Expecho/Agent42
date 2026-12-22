@@ -1,0 +1,460 @@
+# Plan — Multi-node Agent42: real clustering, durable in-flight work, graceful drain, scale-out
+
+planned-against: main @ c8d020d
+
+Supersedes `completed/plan-orleans-clustering.md` (planned 2026-11-19 against a5d20e9, never executed). Its still-valid
+parts are carried into this plan; do not read it as authority (it has stale ADR numbers and file facts).
+
+## Overview
+
+**Goal:** run Agent42 as 2+ replicas in production so that (a) a silo shutdown (graceful or crash), a cluster-wide
+rollover, or a grain re-placement never leaves work silently lost or wrongly reported, and (b) the in-process state that
+CLAUDE.md rule 12 lists no longer forces `maxReplicas = 1`.
+
+**Why now:** the repo already has the durable pieces for chat turns (ADR 0153: blob turn log, owner + heartbeat) and
+background runs (ADR 0165: `__bgrun` reminder backstop), but nothing is re-driven, there are no Orleans lifecycle hooks,
+the silo is still `UseLocalhostClustering()` (every replica is its own one-silo cluster, so a rollover overlap
+split-brains grains), and fleet tasks have no owner or heartbeat at all (a plain GET on replica B can rewrite a live task
+to *Interrupted*).
+
+**Phasing (one spec, one MR per phase, each shippable alone):**
+
+| Phase | Content | `max` stays |
+|---|---|---|
+| 0 | Spikes for unverified platform behaviour (throwaway files outside the repo) | 1 |
+| 1 | Real clustering (Cosmos / Postgres membership) + graceful-drain lifecycle + ACA grace period | 1 |
+| 2 | Durable in-flight work: one owner/heartbeat shape, fleet ownership, "Continue" primitive, single-owner recovery janitor, auto re-drive for the safe kinds | 1 |
+| 3 | Multi-replica readiness of the remaining process-local state (owner routing, leases, SSE fan-out) | 1 |
+| 4 | Scale-out: Bicep, probes, docs, rule 12 rewrite | **> 1** |
+
+**Phase 4 is gated:** every Phase 3 row green, and spikes S1 and S2 passed. If S1 or S2 fails, stop after Phase 2 (still a
+real improvement: correct interrupt reporting and recovery at one replica) and say so.
+
+## Decisions taken in the planning interview (2026-12-22)
+
+User's explicit calls. Don't relitigate.
+
+- **D1 — Hybrid by work kind.** An in-flight **chat turn** that is cut off becomes *Interrupted* and the user gets a
+  **Continue** action (a new turn seeded from the interrupted turn's log; never an automatic LLM re-run, so tool side
+  effects are not repeated unasked). **Reminder-driven turns** (`schedule_prompt`, the `__mailwatch` Gmail watch) and
+  **background runs** are **auto re-driven once** (a system-initiated Continue, attempt counter in the durable record).
+  **Fleet tasks** keep the existing manual Recover (ADR 0152) but gain owner + heartbeat and correct interrupt reporting.
+  This **amends ADR 0165** ("never re-driven", and its rejected alternative "auto re-driving would run tools twice") and
+  **ADR 0153** (turns are not re-driven); both need an ADR amendment note. **Consequence the plan adds to keep D1 safe
+  (a narrowing, flagged for the user):** an auto re-drive happens only when (i) a turn log exists to seed the Continue framing
+  ("do not repeat finished actions"), and (ii) the log shows no completed side-effecting tool call; otherwise the work ends
+  *Interrupted* with a notice. The user is always told a re-drive happened. A kind with no turn log (a reminder-driven turn
+  that runs inside `ReceiveReminder`) is re-driven only if it is `__mailwatch` (draft-only, tool allowlist, ADR 0162);
+  `schedule_prompt` turns without a log end *Interrupted* and notify.
+- **D2 — Replace the old clustering plan** with this one (done: the old spec is moved to `completed/` with a superseded
+  header).
+- **D3 — `minReplicas` stays 1.** Scale-to-zero is out of scope (the old plan's `0..N` widening is dropped). Reminders,
+  bot connections and fleet work need a live replica.
+- **D4 — No grain-side "turn started" write.** The grain keeps writing history at the end of the turn
+  (`PersistTurnUnlessEphemeralAsync`). Continue therefore resumes from the **Blob turn log** (swept after 24 h). Consequence
+  to design for, not hide: after the sweep (or for incognito turns, which live in memory) a turn cannot be continued;
+  the UI says so and the user re-sends. Spike S5 must prove the log alone carries enough (the user prompt, tool results so
+  far, the partial reply).
+- Carried from the old plan, still binding: hosts that are not the Azure/local Backend keep their clustering (DevHost and
+  every `TestCluster` stay on localhost/test clustering; Aspire AppHost keeps `WithDevelopmentClustering()` through the
+  existing `Orleans:Clustering:ProviderType` guard in `Program.cs`). Self-host (`compose`) stays one app container but its
+  restart must recover over a stale membership row (D2 of the old plan: Postgres membership too).
+
+## Affected areas
+
+Verified against the tree at `c8d020d`.
+
+- Clustering/silo wiring: `src/Agent42.Backend/Program.cs` (silo block; the only clustering call is
+  `UseLocalhostClustering` guarded by `Orleans:Clustering:ProviderType`), `src/Agent42.Backend/Storage/{StorageRegistration,
+  AzureStorageRegistration,LocalStorageRegistration,PostgresSchema}.cs`, `src/Agent42.Backend/Storage/Sql/*.sql`,
+  `Directory.Packages.props` (Orleans 10.4.2; **no** `Microsoft.Orleans.Clustering.*` package yet),
+  `src/Agent42.Backend/Agent42.Backend.csproj`.
+- Dev/test hosts that must keep working: `tools/Agent42.DevHost/Program.cs`, `src/Agent42.AppHost/AppHost.cs`,
+  `tests/Agent42.Tests/{SharedClusterFixture,TestSiloConfigurator,PostgresFixture}.cs`. A two-silo `TestClusterBuilder`
+  already exists in `tests/Agent42.Tests/AgentGrainTests.cs` (`NewClusterAsync(initialSilosCount = 2)`).
+- In-flight work today: `src/Agent42.Agents/ChatTurns/{ChatTurnStore,ChatTurnMeta,ChatTurnOptions,IReplicaIdentity}.cs`,
+  `src/Agent42.Backend/Conversations/{ChatTurnRunner,ChatTurnPump,ChatTurnWriter,ChatTurnRegistry,TurnFeed,StoreReader,
+  ChatTurnRegistration}.cs`, `src/Agent42.Backend/BackgroundRuns/BackgroundRunService.cs`,
+  `src/Agent42.Agents/BackgroundRuns/{AgentGrain.BackgroundRun.cs,BackgroundRunRecord.cs}`,
+  `src/Agent42.Backend/Fleet/{FleetTaskService,FleetTaskService.Run,FleetRecovery,FleetEventLog,FleetLessonService,
+  FleetDreamRegistry}.cs`, `src/Agent42.Agents/Fleet/{FleetStore,FleetTaskRecord}.cs`,
+  `src/Agent42.Agents/Conversations/AgentGrain.cs`, `src/Agent42.Agents/Scheduling/AgentGrain.Scheduling.cs`,
+  `src/Agent42.Agents/MailWatch/AgentGrain.MailWatch.cs`, `src/Agent42.Agents/Fleet/FleetDreamGrain.cs`.
+- Phase 3 rows (see Context 4): `src/Agent42.Backend/ChatGateway/*`, `src/Agent42.Backend/Mcp/{LocalBridge*,
+  McpOAuthTokenResolver,AgentApi.Mcp}.cs`, `src/Agent42.Backend/Email/{MailgunReplayGuard,PlainEmailRateLimiter}.cs`,
+  `src/Agent42.Backend/Canvas/*` (hub, limiters, locks, sweeper, share gate), `src/Agent42.Backend/Office/OfficePresenceHub.cs`,
+  `src/Agent42.Backend/StoredAgents/AgentEvalRunner.cs`, `src/Agent42.Backend/Copilot/*` (`_writeGates`, SessionFs),
+  `src/Agent42.Backend/{Documents,Search}/*Registration.cs`.
+- Infra: `infra/main.bicep` (`minReplicas`/`maxReplicas` params, currently 1/1), `infra/modules/container-app.bicep`
+  (scale block, no probes, no `terminationGracePeriodSeconds`, Azure Files mounts "one replica"), `infra/modules/cosmos.bicep`
+  (containers `agent-state`, `reminders`, `doc-chunks`, `chat-messages`), `compose.yaml`, `compose.azure.yaml`
+  (no `stop_grace_period`), `docs/features/azure-deployment.md`.
+- Bicep-reading tests that trip on infra edits (all `tests/Agent42.Tests`): `CopilotFilesMountTests` (relies on the
+  `scale: {` boundary), `InfraPortabilityTests`, `EasyAuthSessionTests`, `AppInsightsWiringTests`,
+  `CompositeIndexMatchesTheSearchQueryTests`, `DeployTriggerTests`. Re-grep at execution time.
+- Doc claims of "single replica / localhost clustering" to fix in Phase 4: CLAUDE.md rule 12 and prerequisites table, the
+  gotchas that say it (headings: "Container Apps bills the per-replica total…", "A fleet task's `interrupted` status is
+  computed on read…", "The chat gateway holds outbound connections…", "Docnet.Core DocLib.Instance…"), ADRs 0001, 0031, 0049,
+  0054, 0066, 0076, 0096, 0097, 0107, 0111, 0124, 0127, 0135, 0153, 0165, 0166, 0172, 0173, plus source comments. Grep
+  again; do not trust this list.
+
+## Context & constraints
+
+Read `.agentic/gotchas.md` for: replica/rollover/single-replica entries (grep those words), the chat-gateway lease entry,
+the fleet `interrupted`-on-read entry, "A reminder tick must not await work that calls back into the same grain",
+"Clock-time reminders (ADR 0161)" (Orleans never replays missed ticks), the Cosmos `$type`/pre-declared-container entries,
+and the shared-`TestCluster` entries. Governing ADRs: 0001, 0016, 0068, 0097, 0105, 0106, 0111, 0124, 0127, 0152, 0153,
+0161, 0162, 0165, 0166, 0168, 0172, 0173 (grep for amendments before relying on any).
+
+1. **Today nothing is re-driven and there are no Orleans lifecycle hooks.** Evidence: scout sweep at `c8d020d` found no
+   `OnDeactivateAsync`, `ILifecycleParticipant<ISiloLifecycle>`, `AddStartupTask`, `ShutdownTimeout`, or
+   `terminationGracePeriodSeconds`; shutdown is only `IHostedService.StopAsync` + `ApplicationStopping` in
+   `ChatTurnRunner`/`ChatTurnPump`, `FleetTaskService`, `ChatGatewayService`, `FleetDreamRunner`. The ordering of those
+   hooks against the Orleans silo's own stop is **unmeasured** (spike S6): a pump that writes *Interrupted* through a
+   grain call after the silo stopped would fail.
+2. **What is already durable.** Chat turn: Blob log + meta created before work starts; `OwnerReplicaId` +
+   `LastHeartbeatUtc` (10 s heartbeat, stale after 45 s); crash reads as *Interrupted* at read time, never written back.
+   Background run: record in the child grain, `__bgrun` reminder at deadline + grace reads durable state. Fleet: record
+   saved *Running* at submit but **no owner and no heartbeat**; *Interrupted* only computed on read from the local
+   `_running` dictionary. Reuse the chat-turn owner/heartbeat shape; do not invent a second one.
+3. **The "owner" identity is unverified.** `IReplicaIdentity` reads `CONTAINER_APP_REPLICA_NAME`, which no infra sets and
+   whose existence is unproven (S1); a GUID is generated otherwise (regenerated on a local-mode restart, so orphan owner
+   records rely on heartbeat staleness). Prefer making `SiloName` (Orleans `SiloOptions`) equal the replica id so a
+   membership "silo X is Dead" event maps straight to "work owned by replica X" (S2 proves membership entries carry it).
+4. **Phase 3 inventory (re-verified at `c8d020d`, not just copied).** Rows R1–R13 of the old plan are all **unchanged**
+   except R4 (dream guard moved to `FleetDreamRegistry`, still process-local); the "refuse `signalEnabled` with
+   `maxReplicas > 1`" guard and the R12 fail-fast do not exist. New since the old plan:
+
+   | State | Failure at 2 replicas | Fix class |
+   |---|---|---|
+   | Fleet `NormalizeAsync` + `_running`, stop/answer/SSE tail, caps (R1–R3) | live task rewritten *Interrupted* by another replica; stop/answer Conflict; caps multiply | owner + heartbeat in the record; owner-routed calls; caps counted from the store. **R1 first, alone: it is silent corruption** |
+   | Fleet dream guard (R4), fleet per-task state (`FleetPushCounter`, `FleetWorkspace` notes, Copilot permission policy) | double dream; per-task state tied to the owning replica | one grain-owned dream per user; per-task state follows owner routing |
+   | Chat gateway control + delivery (R5, R6), Signal daemon (R11) | no-ops off the lease holder; deliveries skipped | desired state persisted, holder reconciles; delivery to the holder; startup refusal for `signalEnabled` with max > 1 |
+   | Local bridge registry + revocation (R7, R8) | helper socket on A, call on B finds none; **revoked helper keeps serving (security)** | owner directory record + forward + eviction through the owner |
+   | `MailgunReplayGuard` (R9), `PlainEmailRateLimiter` | replay accepted once per replica; cap multiplies | persisted conditional insert with TTL; rate limit in store or accept multiplied |
+   | `McpOAuthTokenResolver._gates` (R10) | two replicas refresh one rotating token | refresh in the user's config grain or conditional save |
+   | Azure provider falls back to in-memory index when a Cosmos name is empty (R12) | a replica with a missing env var gets a private RAG/search store | startup assert in prod (DevHost/tests exempt) |
+   | Background runs caps (`_running`, per-user busy, global cap) | caps multiply; per-user rule bypassable | count from the run index grain |
+   | `AgentEvalRunner` per-user gate, `CanvasSweeper` per-user set | parallel runs/sweeps (cost; idempotence unverified) | store-backed gate or accept + document |
+   | Canvas `CanvasEventHub`, `FleetEventLog` subscribers, `OfficePresenceHub`, share-live SSE gate | **SSE on replica B never sees a write applied on A** | cross-node fan-out (S2b picks the mechanism) |
+   | `CanvasService._locks` per-canvas semaphores | RMW serialisation only per replica; grain-level sufficiency unverified | verify the grain already serialises; else conditional write |
+   | Copilot `_writeGates` (SessionFs) | two replicas can race one conversation's Blob writes during rollover | lease or `If-Match` |
+   | Canvas/limiter counters, model/web caches and benches, `/logs` ring (R13), usage channel | multiply or relearn; harmless | leave, document per-replica |
+
+   Checked safe (do not re-check): `ChatTurnRegistry`/`TurnFeed` (the store is authoritative), `CanvasQuestionWaiters`
+   (accelerator, re-reads the grain), grain-instance fields (single activation), Data Protection ring, version-keyed
+   per-user caches, `PostgresSchemaInitializer`, chat-gateway dedupe/queues (lease holder only), `LocalFileStore`
+   (self-host, one container by design).
+5. **`ServiceId` is a data key; do not change it.** Nothing sets `ClusterOptions` today, so `UseLocalhostClustering`'s
+   development constants are the effective `ServiceId`. On Postgres `ServiceId` is in the grain-state filters and in the
+   reminders primary key; on Cosmos grain state is **not** keyed by it (ADR 0061) and reminders are unverified. Real
+   clustering forces `ClusterOptions` to be explicit: pin `ServiceId` to the measured localhost value (S0) and prove
+   visibility with a write-under-old/read-under-new round-trip test. `ClusterId` only affects membership.
+6. **The silo must advertise a reachable address** (not 127.0.0.1) with `ConfigureEndpoints(advertisedIP, siloPort,
+   gatewayPort, listenOnAnyHostAddress: true)`; silo traffic is raw TCP replica-to-replica, not through ACA ingress.
+7. **A rollover now runs mixed versions in ONE cluster.** A breaking grain-interface change fails calls instead of
+   silently splitting: gotcha + reviewer rule, no new code. The first deploy of this change is a one-time split brain
+   (old revision still localhost-clustered); accept and say so in the ADR.
+8. **Reminders are not "safe by default" under real membership**: ranges redistribute on every join/leave (every
+   rollover), so a tick can be late or fire twice. `schedule_prompt`, `__mailwatch`, `__bgrun`, the dream and the retention
+   sweeps must tolerate both; the auto re-drive attempt counter must make a duplicate tick a no-op.
+9. **Single-owner recovery should come from Orleans' single activation, not an election.** Design: a singleton
+   `InFlightJanitorGrain` (one well-known key). Each silo's membership listener (`IClusterMembershipService.MembershipUpdates`)
+   pokes it with "replica X is Dead"; a janitor reminder is the correctness backstop (events are not durable and a poke may
+   be missed). The janitor scans the in-flight index for records whose owner is dead or whose heartbeat is stale and
+   finalises them (Interrupted for chat/fleet; auto re-drive once for the D1 kinds). It must be idempotent and must
+   never write from a reminder tick into a grain that calls back (gotcha at "A reminder tick must not await…").
+   **Index (decided here, not deferred):** one small `InFlightIndexGrain` per owner replica id holding the ids of work that
+   replica owns (conversation/turn, background run, fleet task, reminder claim). Written on work start and end (a different
+   grain from the conversation grain, so D4's "no conversation-grain write at turn start" holds); the cost is one small
+   write per work item, spread per replica, not a global hot spot. The janitor reads the dead replica's index grain instead of
+   scanning blobs. **Dead-owner rule:** an owner is dead if membership says its silo is Dead OR its heartbeat is stale
+   (45 s); the heartbeat alone is sufficient, membership (via `SiloName` = replica id, S2) is only the accelerator, so a
+   regenerated local-mode GUID never strands work. Two clocks exist: Orleans' documented default detection (about 15 s) is
+   faster than the 45 s heartbeat, so membership is the real accelerator and the heartbeat the fallback (S3 measures both).
+   The janitor acts on the earlier signal and finalises idempotently.
+   **Finalisation rule (one finaliser, many callers):** every finaliser (owner on graceful stop, drain participant, janitor,
+   the existing `__bgrun` reminder, read-time evaluation) uses the same ETag-guarded compare-and-set transition
+   `Running → Interrupted` that is a no-op if already terminal. The janitor does not replace `__bgrun`; it is the fast path.
+   The janitor's reminder tick only starts a fire-and-forget scan (as `CanvasIndexGrain.ReceiveReminder` does for the sweep)
+   and never awaits a call into a conversation grain.
+   **Invariants this changes, each needing an explicit amendment (not just the Phase 4 sweep):** ADR 0153 ("one writer per
+   turn; a reader never writes *Interrupted* back", mirrored in `ChatTurnMeta` and the gotcha near line 5247) becomes "the
+   owner, the drain participant and the janitor may write *Interrupted* via the CAS"; ADR 0097 decision 3 / ADR 0152 / the
+   gotcha "A fleet task's `interrupted` status is computed on read, and nothing scans at startup" gain a bounded, index-driven
+   recovery (not a blob scan) beside read-time normalisation.
+10. **No Azure RBAC change.** The Cosmos data-plane grant is account-scoped, so a new membership container needs none
+    (hard rule 5 not engaged). Any `az` observation/what-if is prepared for the user to run, never executed.
+11. **Dependency versions are resolved, not recalled** (hard rule 4): `dotnet add package Microsoft.Orleans.Clustering.Cosmos`
+    and `Microsoft.Orleans.Clustering.AdoNet`, pinned in `Directory.Packages.props` at the same version as the other
+    Orleans packages (currently 10.4.2). The ADO.NET packages ship **no SQL**: embed the membership script for that exact
+    version via the existing `PostgresSchema` sentinel pattern (S4 retrieves it).
+12. **The next ADR number is 0174** (0173 is the highest; the old plan's "0136" is taken). One ADR for the cluster
+    foundation (clustering, ServiceId pin, mixed-version rollover, graceful drain), one for in-flight work (owner/heartbeat,
+    Continue, janitor, re-drive policy), plus amendment notes on 0153 and 0165. Use `/decide`.
+
+## Steps
+
+**[P]** = parallelizable with other [P] steps in the same phase. Tests are written in the same step (hard rule 3). Run the
+narrowest test first, then `dotnet test Agent42.slnx`.
+
+### Phase 0 — Spikes (use `spike-dotnet` for .NET ones; Azure ones need the user to run commands). Results go in **Spike results** below before Phase 1 starts.
+
+**Documented expectations (Microsoft Learn, read 2026-12-22; these are what the docs say, NOT measurements: every spike still measures).**
+Pages: ACA "Application lifecycle management", "Ingress in Azure Container Apps", "Communicate between container apps",
+"Manage environment variables"; Orleans "Server configuration", "Cluster management", "Silo lifecycle", "Kubernetes hosting",
+"Troubleshoot deployments", "Shut down Orleans silos".
+
+- **S1, the biggest risk: ACA docs say apps never talk to each other's pods directly.** "Container apps never communicate
+  directly with each other's pods. All traffic passes through the proxy layer" (Envoy). `additionalPortMappings` exposes a
+  *load-balanced* TCP endpoint per app (max 5 extra ports per app; Easy Auth does **not** protect them), not a
+  per-replica address. Orleans needs a specific silo's `ip:port` to be directly reachable. The docs neither promise nor
+  forbid replica-to-replica pod-IP traffic inside one app, so S1(a) decides whether the whole plan is viable on ACA. **If S1(a)
+  fails, Phases 1–2 still ship (one replica) and Phase 4 is replaced by a hosting decision for the user (for example AKS,
+  where Orleans has first-class support); say so instead of forcing it.** If `additionalPortMappings` were ever used, treat
+  the silo port as unauthenticated inside the environment (Orleans silo traffic has no auth unless mTLS is configured).
+  **Counter-evidence (Orleans quickstart "Deploy and scale an Orleans app on Azure"):** Microsoft's own sample runs an Orleans
+  app on Container Apps with Azure Table or Cosmos clustering and tells the reader to set min and max replicas to **4**, then
+  says it "continues to work as expected across several instances". Its silo configuration sets **no**
+  `ConfigureEndpoints`, no advertised IP and no extra port mapping, only the clustering provider and `ClusterId`/`ServiceId`.
+  So silo-to-silo traffic between ACA replicas very likely works with Orleans' default endpoint resolution. This raises the
+  odds for S1(a) but is not proof: the sample is a .NET 8 / Orleans 8 quickstart whose only check is HTTP requests, and it never
+  shows two silos exchanging grain calls. S1(b) must therefore record which address a replica actually advertises by default
+  before Step 2 adds `ConfigureEndpoints` (it may be unnecessary; only add what S1 shows is needed).
+  The same page confirms the identity rule this plan relies on: `ServiceId` "should remain consistent across deployments",
+  `ClusterId` "can change across deployments".
+- **S1(c) replica name:** `CONTAINER_APP_REPLICA_NAME` IS documented as a built-in variable ("the name of the container app
+  replica", example `my-containerapp--20mh1s9-86c8c4b497-zx9bq`, so it embeds the revision name and is unique per replica and
+  per revision). Remaining job: confirm it at runtime and update the "unverified" comment in `IReplicaIdentity.cs` in Phase 1.
+- **S1(e)/S6 grace period:** SIGTERM, then SIGKILL after **30 s** by default (ACA lifecycle page). `terminationGracePeriodSeconds`
+  is configurable (via ARM/REST; a Microsoft Q&A answer says it isn't in the portal). The documented maximum for the *app*
+  level was not found (the 3600 s figure is the probe-level field): measure it. The .NET generic-host `ShutdownTimeout` is also
+  ~30 s by default (from memory, verify in S6): it must be raised together with the platform grace, or the host gives up
+  first.
+- **S6 managed-identity sidecar hazard (Q&A answer, not official docs; verify):** in ACA the managed-identity token endpoint is a
+  sidecar that receives SIGTERM at the same time as the app and may stop listening at once. Agent42 reaches Cosmos
+  (`disableLocalAuth`) and Blob by AAD, so the drain participant's *Interrupted* writes could fail on a token fetch/refresh
+  during shutdown. S6 must test a Cosmos and a Blob write made after SIGTERM with a cold and a warm credential; mitigation
+  candidates are a credential/token that is already cached and fresh at shutdown, or doing the writes as early as possible
+  in the stop sequence.
+- **S6 stage ordering (Orleans docs):** stages start in ascending and stop in **descending** order: First, RuntimeInitialize,
+  RuntimeServices, RuntimeStorageServices, RuntimeGrainServices, ApplicationServices, BecomeActive, Active, Last. A participant
+  that must still call grains and storage on stop should subscribe at `ServiceLifecycleStage.Active` (or `ApplicationServices`):
+  its `OnStop` then runs before the grain and storage runtime stop. Silo graceful shutdown awaits in-flight requests and
+  deactivates grains.
+- **S3/S2 failure-detection timing (corrects an earlier assumption that detection takes minutes):** with defaults, probes every
+  10 s, 3 missed probes raise a suspicion, 2 suspicions declare death: **typically about 15 s**. `IAmAlive` is written every 30 s by
+  default and is "for diagnostics and disaster recovery" (the same page also says every 5 minutes: contradictory, measure);
+  `NumMissedTableIAmAliveLimit` default 3 governs how long a stale row is ignored at startup; `DefunctSiloCleanupPeriod` removes
+  defunct rows hourly by default. So membership detection (~15 s) is *faster* than the 45 s chat-turn heartbeat: membership is a
+  real accelerator for the janitor, the heartbeat is the fallback.
+- **S3 perfect failure detection:** a silo declared dead terminates itself ("everyone considers it dead, even if it isn't truly
+  dead"), so a false positive kills in-flight work on a healthy process; ACA restarts it as a new epoch. While the membership
+  table (Cosmos) is unreachable, nothing is declared dead and new silos cannot join. Delivery is **at-most-once** by default
+  (retries are opt-in): idempotency stays the app's job.
+- **Pattern confirmation:** the Orleans Kubernetes package sets `SiloName` = pod name, `AdvertisedIPAddress` = pod IP, listens on any
+  address with ports 11111/30000, and takes `ServiceId`/`ClusterId` from labels. That is the same shape this plan chooses
+  (`SiloName` = replica name), so S2(b) should find the name in membership entries. `ServiceId` must be identical for every host in
+  a cluster; blue/green can share a `ServiceId` across clusters, but a rolling replace keeps both fixed (our case).
+- **Phase 4 probes:** Orleans' troubleshooting page says to align the startup-probe duration with
+  `ClusterMembershipOptions.MaxJoinAttemptTime`.
+- **Cosmos clustering API (matches Step 2):** `UseCosmosClustering(options => { ConfigureCosmosClient(endpoint, credential);
+  DatabaseName; ContainerName; IsResourceCreationEnabled })`.
+
+- **S0 [P]** `ServiceId`/`ClusterId` effective values under `UseLocalhostClustering()` (in-process silo, `IOptions<ClusterOptions>`).
+- **S1 [P] — ACA reachability, replica identity, SIGTERM.** Throwaway 2-replica app in the prod managed environment (name
+  from the `CAE_NAME` repo variable, never into a repo file): replicas reach each other by pod IP on a non-ingress TCP port;
+  the address to advertise; `CONTAINER_APP_REPLICA_NAME` exists and is unique; whether `additionalPortMappings` is needed;
+  the SIGTERM → SIGKILL grace period and whether a silo can drain inside it. **The user runs or approves the
+  `az containerapp create`/delete**; prepare the exact commands. Gates Phase 4.
+- **S2 [P] — addressing one silo + membership events.** In a 2-silo `TestCluster`: (a) a call can reach the silo owning a
+  replica id (per-replica mailbox grain that its owner activates and keeps alive, or a placement hint), survives
+  deactivation, and behaves cleanly when the owner is dead; (b) `SiloName` appears in membership entries and
+  `MembershipUpdates` reports a killed silo as Dead (how fast); (c) a singleton grain survives the death of the silo hosting
+  it. Pick one mechanism, record why. Gates Phase 4.
+- **S2b (after S2, same mechanism family) — cross-node SSE fan-out mechanism** for the canvas hub, fleet event log and office hub: candidates are
+  per-replica mailbox broadcast with client re-sync by revision, Orleans streams (needs a provider), or store polling.
+  Measure latency and failure behaviour; the clients already tolerate gaps by re-reading (`rev`). Pick one.
+- **S3 [P] — Cosmos membership** (the Orleans quickstart also documents **Azure Table Storage** clustering, the most
+  conventional provider on Azure, with `UseAzureStorageClustering`. The plan keeps Cosmos because the account-scoped Cosmos data
+  grant needs **no new role assignment**, whereas Table clustering needs a Table data role on the storage account, an Azure RBAC
+  change the agent must hand to the user (hard rule 5). Record this trade-off in the ADR; switch only if S3 finds a Cosmos
+  blocker). Partition key path the provider needs, AAD auth with `IsResourceCreationEnabled = false`,
+  whether Cosmos reminder documents carry `ServiceId`; stale-row cold start (`kill -9`, start another silo: does it start and
+  how long until the stale row is Dead; `IAmAlive`, `DefunctSiloCleanupPeriod`); a reminder owned by a killed silo: does it
+  fire on the survivor, how late, can it fire twice. Decide the `ClusterMembershipOptions` values.
+- **S4 [P] — ADO.NET membership.** Resolve the package from the feed, get the Postgres membership script for that exact
+  version, record sentinel table + idempotence + registration API (`NpgsqlDataSource` support mirroring `UseLocalStorage`);
+  repeat S3's restart-over-stale-row measurement (a self-host silo that restarts gets a new IP and leaves a stale `Active` row).
+- **S5 [P] — Is the blob turn log enough for Continue (D4)?** Does it carry the user prompt, tool calls/results so far and
+  the partial reply? Can a new turn be seeded from it within the 2 MB session budget (ADR 0004)? What exactly is lost on a
+  crash between 250 ms log flushes? If the prompt is not in the log, the plan must add it (a small, pre-work log write, NOT a
+  grain write); record which. Also record: does the log name completed tool calls so a side-effect check is possible
+  (D1 narrowing), and can a reminder-driven turn (inside `ReceiveReminder`, no turn log today) be given a minimal
+  claim/attempt record written before work.
+- **S6 (after S1) — graceful-shutdown ordering and timing.** Measure, in a real silo: order of `ApplicationStopping`, hosted
+  `StopAsync`, and Orleans silo stop stages; the default silo shutdown/deactivation timeouts; whether a pump can still make
+  grain/Blob calls while the silo stops. Decide the lifecycle stage(s) for the drain participant and the
+  `terminationGracePeriodSeconds` / `ShutdownTimeout` values (must fit S1's platform grace).
+
+### Phase 1 — Real clustering + graceful drain (`max` still 1; branch `feature/orleans-clustering`)
+
+1. **Packages + ADR 0174 skeleton** (`dotnet add package`, pin centrally; `/decide`). Verify: `dotnet build Agent42.slnx`.
+2. **`ClusteringRegistration`** (new, `src/Agent42.Backend/Storage/`, flat namespace). One method replacing the bare
+   `UseLocalhostClustering()`; keeps the `ProviderType` guard; Azure → Cosmos membership, local → ADO.NET membership; pinned
+   `ServiceId` (S0), `ClusterId` constant, `SiloName` = replica id (S2), advertised endpoints (S1), `ClusterMembershipOptions`
+   (S3). Split into small methods (S3776/S138 are build errors; follow `HindsightRegistration`). Verify: `ClusteringRegistrationTests`.
+3. **[P] Cosmos membership container** in `cosmos.bicep` + `main.bicep` param + `AppHost.cs` seed + a code-name-equals-Bicep test.
+   **[P] Postgres membership**: embed the script, `OrleansScripts` entry in `PostgresSchema`, register in `LocalStorageRegistration`,
+   update `PostgresFixture`.
+4. **Graceful interrupt lifecycle participant** (`ILifecycleParticipant<ISiloLifecycle>`, stage from S6). This is an
+   **interrupt, not a drain**: nothing lets a live turn finish; every deploy cuts in-flight work (Continue and Phase 2 make
+   that recoverable; a bounded finish-wait is a possible later option, not in scope). Chat turns are already interrupted on
+   `ApplicationStopping` (`ChatTurnRunner`/`ChatTurnPump`); the participant's new value is a **barrier**: it awaits the chat
+   pumps, `FleetTaskService`, `BackgroundRunService` and the dream runner finishing their *Interrupted* writes before storage
+   and grains stop. Then it releases the in-flight index entries for this replica. Set `ShutdownTimeout` / ACA `terminationGracePeriodSeconds`
+   (and compose `stop_grace_period`) per S6/S1. Verify: a test that stops a silo with a running chat turn, a background run and
+   a fleet task and asserts each ends Interrupted with a record (extends `Shutdown_PersistsInterrupted`).
+5. **Cross-silo proof** on a 2-silo `TestCluster`: a streaming `ChatAsync`, a client-tool result submit and a stop request
+   that originate on the silo that does NOT host the grain work; a reminder owned by a shut-down silo fires on the survivor
+   (tolerating late/double fire).
+6. **`/gotcha`** for mixed-version rollover and for shutdown ordering; **`/sync-docs`** for Phase 1 docs (CLAUDE.md rule 12
+   stays true, add a pointer to ADR 0174). Hand the user the first-deploy split-brain note.
+
+### Phase 2 — Durable in-flight work (`max` still 1; branch off merged Phase 1)
+
+7. **One owner/heartbeat shape.** Extract the chat-turn `OwnerReplicaId`/`LastHeartbeatUtc`/staleness rule into one shared
+   type; add it to `FleetTaskRecord` and the background-run record; heartbeat while running. **Fleet R1 first and alone**:
+   `NormalizeAsync` interrupts only a task whose heartbeat is stale or whose owner is dead, never one live on another replica.
+   Verify: two `FleetTaskService` instances over one in-memory store (start on one; get/list/stop on the other; live task is
+   never rewritten; dead owner IS interrupted).
+8. **In-flight index + `InFlightJanitorGrain`** (Context 9): index in-flight records per owner replica id; the janitor
+   finalises dead-owner/stale records, idempotently, pokes from the membership listener on every silo, reminder as backstop.
+   Record the index shape in the ADR. Verify: 2-silo test that kills the owning silo mid-work and asserts exactly one
+   recovery (no duplicate across survivors) within the S2 timing.
+9. **Continue primitive.** Interrupted chat turn exposes `Continue` (API + UI action; frontend change bumps `CACHE` in `sw.js`):
+   starts a new turn seeded from the turn log (S5), framed as untrusted data ("a previous attempt was interrupted; here is
+   what completed; do not repeat finished actions"), only while the log exists; incognito/expired turns say why not.
+   Verify: API test + a JS module test; DevHost e2e smoke for the button.
+10. **Auto re-drive once (D1, with the narrowing in D1)** for background runs and `__mailwatch` through the Continue
+    primitive, with an attempt counter in the durable record (a duplicate reminder tick or janitor poke is a no-op). Skip and
+    end *Interrupted* + notify when no log exists or the log shows a completed side-effecting tool call; always push/notice
+    that a re-drive happened. Reminder-driven turns get the claim/attempt record from S5 written before work. Amend ADR
+    0165/0153. Verify: kill the owner mid-run, assert one re-drive and that a second kill gives *Interrupted*; assert a run
+    with a completed side-effecting tool call is NOT re-driven; assert the framing text is delivered as untrusted data.
+11. **Reminder tolerance audit.** `schedule_prompt`, `__mailwatch`, `__bgrun`, the dream, `__canvassweep` and the retention
+    sweep each get their own late-tick and double-tick test (one parameterised test per kind, named per kind in the table).
+    Also `/sync-docs` the Feature map row for Conversations (Continue, janitor) now, not only in Phase 4.
+
+### Phase 3 — Multi-replica readiness (`max` still 1; one MR per cluster of rows)
+
+12. **Mailbox + fleet (R2–R4 + per-task state), sequential, first in this phase:** build the per-replica mailbox from S2,
+    then owner-routed stop/answer/subscribe (fleet owns `FleetEventLog` owner routing; step 16 only adds the cross-node
+    fan-out on top of it), caps counted from the store, dream guard per user. Steps 13–16 depend on this mailbox and are
+    parallel only to each other.
+13. **[P] Chat gateway (R5, R6, R11):** persist desired connection state, holder reconciles on its tick; delivery routes to the
+    holder; startup refuses `signalEnabled` with `maxReplicas > 1`.
+14. **[P] Local bridge (R7, R8):** directory record + forward through the owner; eviction reaches the owner. Riskiest (request/
+    response latency). **If the S2 mechanism cannot carry bridge calls in a reasonable budget, stop and report: leave `max = 1`.**
+15. **[P] Small ones (R9, R10, R12):** persisted replay claims (conditional insert + TTL); single refresh gate; prod-store
+    startup assert (DevHost/test silos exempt). Also: background-run caps from the index grain, eval gate, email limiter,
+    Copilot SessionFs lease or `If-Match`.
+16. **[P] Cross-node fan-out (S2b mechanism)** for `CanvasEventHub`, `FleetEventLog` subscribers and `OfficePresenceHub`; verify
+    `CanvasService._locks` is covered by grain serialisation. Verify: a write applied on silo A reaches an SSE/stream subscriber on B.
+17. `/logs` (R13): document as per-replica, no code.
+
+### Phase 4 — Scale-out (one MR)
+
+18. **Lift the pin.** First re-observe the live scale rule (`az containerapp` read, handed to the user), record it, declare THAT.
+    `maxReplicas` a real parameter (decorators widened and the `@description` text about "localhost clustering only
+    supports one instance" in `main.bicep` and `container-app.bicep` rewritten; `minReplicas` stays default 1); declare the HTTP scale rule; set
+    `CONTAINER_APP_REPLICA_NAME`-equivalent / `SiloName` env; add readiness/liveness probes consistent with graceful drain;
+    keep the `scale: {` boundary `CopilotFilesMountTests` reads. Verify: `bicep build`, the Bicep-reading tests, `what-if` (user runs).
+19. **Rule 12 rewrite + doc sweep** (CLAUDE.md, gotchas, ADR amendment notes, source comments; also repoint the references to
+    the old plan path in ADR 0153 and `plan-model-proxy.md` to `completed/plan-orleans-clustering.md`). Verify: run
+    `/audit-docs`; it must report no stale claim.
+20. **Rollout notes for the user, not executed by the agent:** the deploy is theirs; first rollout is the one-time split brain;
+    watch membership rows and the `/dashboard` silo count.
+
+## Acceptance criteria → test mapping
+
+| AC | Test (new unless noted) | File |
+|---|---|---|
+| Effective `ServiceId` equals the localhost value (data stays visible) | `ClusterIdentity_ServiceId_IsPinned`; `Postgres_RoundTrip_VisibleAcrossClusteringSwitch` | `tests/Agent42.Tests/ClusteringRegistrationTests.cs`, `PostgresClusteringTests.cs` |
+| Provider chosen by config; Aspire untouched; silo advertises a non-loopback address | `Registration_SelectsProviderByConfig`, `Registration_AdvertisesConfiguredEndpoints` | `ClusteringRegistrationTests.cs` |
+| Two Postgres silos form one cluster; one grain is single-activation across them; membership script idempotent | `PostgresTwoSilos_FormOneCluster`, `Grain_SingleActivation_AcrossTwoSilos`, `PostgresSchema_Membership_AppliedOnce` | `PostgresClusteringTests.cs`, `PostgresSchemaTests.cs` |
+| A single Postgres silo restarts over its own stale row and recovers | `PostgresSilo_RestartOverStaleRow_Recovers` | `PostgresClusteringTests.cs` |
+| Membership container name equals the Bicep default | `MembershipContainer_MatchesBicep` | `tests/Agent42.Tests/ClusteringInfraTests.cs` |
+| Graceful silo stop leaves chat turn, background run and fleet task Interrupted with a record | `SiloShutdown_DrainsInFlightWork` | `tests/Agent42.Tests/InFlightLifecycleTests.cs` |
+| Stream, client-tool submit and stop work from the non-hosting silo; a dead silo's reminder fires on the survivor | `CrossSilo_StreamClientToolAndStop`, `CrossSilo_Reminder_FiresOnSurvivor` | `tests/Agent42.Tests/CrossSiloTests.cs` |
+| Fleet read/list on another replica never writes Interrupted while the owner heartbeats; a dead owner IS interrupted | `Fleet_ReadOnOtherReplica_DoesNotInterruptLiveTask`, `Fleet_StaleOwner_IsInterrupted` | `tests/Agent42.Tests/FleetOwnershipTests.cs` |
+| Killing the owning silo mid-work yields exactly one recovery across survivors | `Janitor_DeadOwner_RecoveredExactlyOnce` | `InFlightLifecycleTests.cs` |
+| Interrupted chat turn can be continued from the log; expired/incognito says why not | `Continue_FromTurnLog_StartsSeededTurn`, `Continue_Expired_IsRefused` | `tests/Agent42.Tests/ChatTurnContinueTests.cs` |
+| Background run and reminder-driven turn re-drive once, never twice; duplicate tick is a no-op | `AutoRedrive_Once_ThenInterrupted`, `Redrive_DuplicateTick_NoOp` | `InFlightLifecycleTests.cs` |
+| Reminder-driven features tolerate a late and a double tick | `Reminders_LateAndDoubleTick_Tolerated` | `InFlightLifecycleTests.cs` |
+| Fleet stop/answer from a non-owner reach the owner; caps hold across replicas | `Fleet_StopAndAnswer_RoutedToOwner`, `Fleet_Caps_CountAcrossReplicas` | `FleetOwnershipTests.cs` |
+| One finaliser rule: owner, drain, janitor, `__bgrun` and read-time all finalising the same run leave one terminal status | `Finalise_ConcurrentCallers_SingleTransition` | `InFlightLifecycleTests.cs` |
+| Auto re-drive skips a run with a completed side-effecting tool call or no log; a re-drive is always notified | `AutoRedrive_SideEffectOrNoLog_EndsInterrupted`, `AutoRedrive_Notifies` | `InFlightLifecycleTests.cs` |
+| Continue framing is delivered as untrusted data | `Continue_Framing_IsUntrustedData` | `ChatTurnContinueTests.cs` |
+| Continue UI action works end to end; sw.js `CACHE` bumped | JS module test + DevHost e2e smoke | `tests/e2e` (devhost), existing sw.js pin tests |
+| Cosmos: `ServiceId` visibility of grain state and reminders (spike result, not CI) | S3 spike record + `ClusteringRegistrationTests` options built without network | spec Spike results, `ClusteringRegistrationTests.cs` |
+| OAuth refresh single-flight across replicas (R10) | `McpOAuthRefresh_TwoReplicas_SingleRefresh` | `tests/Agent42.Tests/McpOAuthTokenResolverTests.cs` |
+| Background-run caps, eval gate, email limiter hold across replicas | `BackgroundRunCaps_AcrossReplicas`, `EvalGate_AcrossReplicas`, `PlainEmailLimiter_AcrossReplicas` | `tests/Agent42.Tests/CrossReplicaLimitsTests.cs` |
+| Copilot SessionFs writes from two replicas cannot clobber each other | `SessionFs_TwoReplicas_NoLostWrite` | `tests/Agent42.Tests/CopilotSessionFsTests.cs` |
+| Revoked bridge helper stops serving on every replica (security) | `Bridge_Revoke_ClosesSocketOnOwner` | `LocalBridgeOwnershipTests.cs` |
+| Gateway save/delivery on a non-holder reaches the holder; `signalEnabled` with max > 1 refuses to start | `Gateway_SaveOnNonHolder_AppliedByHolder`, `Delivery_FromNonHolder_ReachesHolder`, `Signal_RefusesMultiReplica` | `tests/Agent42.Tests/ChatGatewayServiceTests.cs` |
+| Bridge call and revocation from another replica reach the socket's owner | `Bridge_CallAndEvict_RoutedToOwner` | `tests/Agent42.Tests/LocalBridgeOwnershipTests.cs` |
+| Replayed signed email rejected by every replica; Azure provider never falls back to in-memory | `MailgunReplay_RejectedAcrossReplicas`, `AzureProvider_MissingIndexConfig_FailsStartup` | `MailgunReplayGuardTests.cs`, `StartupAssertTests.cs` |
+| A canvas/fleet/office write on one silo reaches a subscriber on another | `CrossNode_FanOut_ReachesRemoteSubscriber` | `tests/Agent42.Tests/CrossNodeFanOutTests.cs` |
+| Bicep builds with the pin lifted and the existing Bicep-reading tests still pass | existing suite + CI `bicep build` | `CopilotFilesMountTests`, `InfraPortabilityTests`, … |
+
+## Quality gate checklist
+
+Thresholds copied from `.agentic/quality-gates.yaml` at plan time (re-read at execution; never write numbers from memory):
+
+- `coverage_new_code_pct_min`: **80**, measured by `node .agentic/scripts/check-new-code-coverage.mjs`.
+- `cognitive_complexity_max`: **15** (S3776 is a build error); method length (S138) and parameter count (S107) are build errors
+  too per CLAUDE.md. `ClusteringRegistration`, the janitor and fleet ownership are the likely offenders: split early.
+- `vulnerable_packages`: **0** (hard block); the new clustering packages come from the feed.
+- `dotnet format Agent42.slnx --verify-no-changes`, `dotnet build Agent42.slnx`, `dotnet test Agent42.slnx`, CI `bicep build`;
+  Phase 2 step 9 also runs the DevHost e2e smoke.
+
+Coverage honesty: the Cosmos membership path has no CI emulator, so its new lines are covered only by the registration
+test that builds options without the network. If the coverage gate fails there, report the measured number; never estimate it
+or edit the gate file.
+
+## Out of scope
+
+- Scale-to-zero (`minReplicas = 0`), per D3.
+- Automatic re-run of **chat turns** (D1: Continue is user-triggered) and of fleet tasks (manual Recover stays).
+- A grain-side "turn started" write (D4); extending the 24 h turn-log retention.
+- Scale-out of the Signal daemon (stays dormant), the `local` file stores (self-host stays one app container; compose is not
+  made multi-replica), and `/logs` (per replica by design).
+- Changing DevHost/`TestCluster`/Aspire clustering.
+- Running any Azure change: the agent prepares commands (S1, the live scale-rule read, the `what-if`), the user runs them.
+  No RBAC is involved. Any new egress (ADR 0013) is not engaged.
+
+## Spike results
+
+*(Filled in by the executor during Phase 0.)*
+
+- **S0 (2026-12-22, measured):** `UseLocalhostClustering()` on Orleans 10.4.2 yields `ClusterOptions.ServiceId = "default"`, `ClusterId = "default"` (spike printed `ServiceId=default ClusterId=default`; `SiloName` is a random `Silo_xxxxx`). Nothing in `src/` or `tools/` sets `ClusterOptions`. Pin `ServiceId = "default"` in `ClusteringRegistration`.
+
+- **S4 (partial, 2026-12-22):** `Microsoft.Orleans.Clustering.AdoNet` and `.Clustering.Cosmos` resolve at 10.4.2 on the feed. The AdoNet nupkg ships no SQL (confirmed: only dll/xml/README). The Postgres script is `src/AdoNet/Orleans.Clustering.AdoNet/PostgreSQL-Clustering.sql` at tag `v10.4.2` of dotnet/orleans (374 lines; tables `OrleansMembershipVersionTable`, `OrleansMembershipTable`, keyed by `DeploymentId` = ClusterId; plain `CREATE TABLE`, not idempotent: wrap it in the sentinel check). Still open: registration API, restart-over-stale-row measurement.
+
+## Review
+
+Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,
+`ChatTurnMeta` 10 s / 45 s, `NormalizeAsync`, no lifecycle hooks, ADR 0174 free) verified. D1–D4 were not relitigated.
+
+| # | Finding | Handling |
+|---|---|---|
+| 1 | Reminder-driven turns run in `ReceiveReminder`, have no turn log or marker, so "same primitive" re-drive is a full re-run | **Accepted.** D1 narrowing + S5 claim record: only `__mailwatch` (draft-only) re-drives without a log; `schedule_prompt` without a log ends Interrupted + notify |
+| 2 | Auto re-drive of background runs repeats tool side effects (ADR 0165 rejected this) | **Accepted.** Re-drive requires a log and no completed side-effecting tool call, always notifies, framing as untrusted data; tests added |
+| 3 | Missing amendments: 0153 single-writer invariant, 0097/0152 + gotcha "no startup scan", `__bgrun` vs janitor | **Accepted.** Context 9 names each amendment and the single ETag-guarded finalisation rule; janitor does not replace `__bgrun` |
+| 4 | Janitor index deferred; hot spot; reminder-tick gotcha; two death clocks; `SiloName` mapping only "preferred" | **Accepted.** Index decided (per-replica `InFlightIndexGrain`); fire-and-forget tick; dead = membership OR stale heartbeat, heartbeat alone sufficient |
+| 5 | "Drain" mislabelled; participant redundant for chat; barrier missing; S6 depends on S1 | **Accepted.** Renamed interrupt; barrier is its purpose; bounded finish-wait left out of scope and said so; S6 after S1 |
+| 6 | AC/test and verification gaps | **Accepted.** Rows added (finaliser, side-effect skip, untrusted framing, e2e, OAuth, caps, SessionFs, revoke, Cosmos note); Step 19 names `/audit-docs`; per-kind reminder tests |
+| 7 | Wrong parallelism (12 vs 13–16, S2/S2b, 12/16 overlap on `FleetEventLog`) | **Accepted.** Step 12 sequential and first; fleet owns event-log routing, step 16 only adds fan-out; S2b after S2 |
+| 8 | `ClusterId`/Cosmos `ServiceId` coverage | **Partly accepted:** Cosmos covered by S3 + options-without-network test, stated honestly in the gate section; `ClusterId` change on first deploy remains "accept" (it only affects membership) |
+| 9–11 | Stale path references, wrong paths, bicep `@description`, Feature-map row | **Accepted.** Fixed in Affected areas, Step 11, 18, 19 |
