@@ -112,6 +112,7 @@
     <PackageVersion Include="WebPush" Version="1.0.13" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <!-- Security pin (GHSA-r5w3-c3gf-w53h, stack exhaustion; fixed in 18.1.2): Aspire.Hosting pulls 18.1.0 transitively into Agent42.AppHost, and a PackageVersion alone does not override a transitive version under CPM, so AppHost carries a matching PackageReference. Drop both once Aspire requires a patched version. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>

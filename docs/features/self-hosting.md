@@ -48,6 +48,9 @@ session files, the Data Protection key ring) and `agent42-copilot` (chat workspa
 
 ## Limits and things to know
 
+- **Cluster membership lives in Postgres** (ADR 0174). A graceful `docker compose stop` marks the app's row dead and the next start is immediate. After a crash or a
+  `kill -9` the app starts with a new container address over a stale row and waits about 100 seconds for it to be declared dead (measured), so a slow first start after a crash is
+  expected. `stop_grace_period` is 60 s so in-flight replies are written down as interrupted before the container stops.
 - **Rejoining a running reply** keeps a short-lived replay log on the data volume (`chat-turns/`, deleted with the conversation and
   after 24 hours). `ChatTurns__Enabled=false` turns it off, and replies then stream only to the page that sent them.
 - **No authentication.** Every request is the single user `local-dev`. The compose file binds the app to loopback and the

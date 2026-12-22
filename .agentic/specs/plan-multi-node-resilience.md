@@ -477,6 +477,21 @@ or edit the gate file.
   - **Timeouts:** `HostOptions.ShutdownTimeout` default is **30 s** (printed), equal to ACA's default grace (S1: exactly 30 s), so with the platform default the host gets no head room. With a raised `terminationGracePeriodSeconds` (S1 accepted 120 s) set `HostOptions.ShutdownTimeout` a few seconds below it. The silo's own stop timeout and `SiloMessagingOptions` shutdown values were not measured here (idle silo, ~1 s), so no value is claimed for a silo with long-running turns: measure in Step 4's test with a running turn.
   - **NOT measured:** the managed-identity token-endpoint hazard after SIGTERM (needs the real app on ACA with a Cosmos/Blob write after SIGTERM; the throwaway app was deleted). Carry it into Phase 1 Step 4 as the first thing to check on the first deploy: do the *Interrupted* writes in the `Active`-stage `OnStop`, i.e. as early in the stop sequence as possible, with a credential that is already warm.
 
+## Phase 1 — where the implementation diverged from the plan (2026-12-22)
+
+Branch `feature/orleans-clustering-phase1` (the name `feature/orleans-clustering` was taken by a stale pointer at an old main commit). Steps 1-6 done; ADR 0174.
+
+- **Barrier files** live in `src/Agent42.Backend/Orleans/` (the existing feature folder; a new `Lifecycle` folder fails `ProjectLayoutTests.FeatureFolderSet_*`).
+- **The dream runner is NOT in the barrier.** Its registry is private to `FleetLessonService`, it writes no *Interrupted* record, and it already stops on `ApplicationStopping`. Only `ChatTurnRunner` (which includes background runs through their completion callback) and `FleetTaskService` implement `IInFlightWork`.
+- **No "release the in-flight index entries" step**: the index is Phase 2.
+- **Step 4 test** is `InFlightLifecycleTests` (the Active-stage barrier calls a grain while a hosted service registered before `UseOrleans` provably cannot; budget exhaustion; one failure not blocking the rest; a real `ChatTurnRunner` turn written as *Interrupted*). Fleet and background runs are covered by the existing `FleetTaskServiceTests.Shutdown_PersistsInterrupted` and the runner callback, through the interface forwarders, not by a new three-kinds test.
+- **Step 5** `CrossSiloTests`: the reminder test uses a probe grain and a graceful `StopSiloAsync` (the app's own reminders have a one-minute minimum period), and each scenario runs from both silos' factories instead of locating the hosting silo.
+- **Step 3** also pinned the timeouts together (`ClusteringInfraTests.ShutdownTimeouts_AreOrdered_*`: 20 < 50 < 60 across C#, Bicep and both compose files).
+- **`ClusterMembershipOptions` left at the Orleans defaults** (S3/S4: ~20 s detection with a survivor, ~100 s for a lone joiner; neither is improved by tuning).
+- **Unplanned fixes in this MR (gates):** `YamlDotNet` 18.1.0 -> 18.1.2 plus an AppHost `PackageReference` (GHSA-r5w3-c3gf-w53h, `vulnerable_packages` gate; the feed search showed no newer version, nuget.org did); ADR 0153 and `plan-model-proxy.md` repointed to `completed/plan-orleans-clustering.md` (`check-doc-paths`); infra `@description` and gotcha text that blamed "localhost clustering" for the single-replica pin.
+- **Found by the critic, recorded in ADR 0174:** the silo and gateway ports now listen on the pod IP with no TLS (accepted risk, Phase 4 decision: Orleans mTLS before `maxReplicas` is lifted); shutdown write failures are only logged (check the log line after the first deploys); `ReceiveBackgroundResultAsync` is not covered by the barrier.
+- **Still open for the first deploy (not measurable before):** managed-identity token after SIGTERM, Cosmos membership under AAD, the one-time split brain.
+
 ## Review
 
 Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,

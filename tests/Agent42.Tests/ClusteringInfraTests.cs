@@ -41,6 +41,26 @@ public sealed class ClusteringInfraTests
     }
 
     [Fact]
+    public void ShutdownTimeouts_AreOrdered_BarrierUnderHostUnderPlatformGrace()
+    {
+        // barrier (20) < host ShutdownTimeout (50) < platform grace (60), or the host gives up before the barrier finishes or the
+        // platform kills the process before the host does. Four files hold these numbers; this ties them together (ADR 0174).
+        var barrier = new InFlightShutdownOptions().InterruptBudgetSeconds;
+        var host = int.Parse(
+            Regex.Match(Read("src", "Agent42.Backend", "Orleans", "InFlightShutdown.cs"), @"Shutdown:HostTimeoutSeconds"", (\d+)").Groups[1].Value,
+            System.Globalization.CultureInfo.InvariantCulture);
+        var grace = int.Parse(
+            Regex.Match(Read("infra", "modules", "container-app.bicep"), @"terminationGracePeriodSeconds: (\d+)").Groups[1].Value,
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.True(barrier < host && host < grace, $"barrier {barrier} < host {host} < grace {grace} must hold");
+        foreach (var compose in new[] { "compose.yaml", "compose.azure.yaml" })
+        {
+            Assert.Contains($"stop_grace_period: {grace}s", Read(compose), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void ServiceId_IsStillTheValueLocalhostClusteringLeft()
     {
         // The data-key pin (spike S0). If this ever needs to change, it is a migration, not an edit.

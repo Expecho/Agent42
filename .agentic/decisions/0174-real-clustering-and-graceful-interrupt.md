@@ -24,10 +24,14 @@ after its heartbeat went stale. The plan is `.agentic/specs/plan-multi-node-resi
 - **`ServiceId = "default"` is pinned and is a data key.** `UseLocalhostClustering()` left it at "default" (spike S0), Postgres grain state and BOTH reminder tables are filtered by it
   (Cosmos reminders: partition key `{ServiceId}_{hash}` and a `ServiceId` filter, read from the Orleans source), so changing it would hide every stored row and reminder.
   `ClusterId = "agent42"` only partitions membership. `ClusteringRegistrationTests` and `PostgresClusteringTests.Postgres_RoundTrip_VisibleAcrossClusteringSwitch` pin both.
-- **`SiloName` = the replica id** (`ReplicaName.Current`, `CONTAINER_APP_REPLICA_NAME`, measured on ACA in spike S1(c); a per-process GUID elsewhere), so a membership entry "X is Dead"
+- **`SiloName` = the replica id** on every host that uses `ClusteringRegistration` (under the Aspire resource's own clustering the silo keeps a generated name) (`ReplicaName.Current`, `CONTAINER_APP_REPLICA_NAME`, measured on ACA in spike S1(c); a per-process GUID elsewhere), so a membership entry "X is Dead"
   maps straight to "work owned by replica X" (it appears as the entry's `Name`, spikes S2(b)/S3). `IReplicaIdentity` reads the same static, so the two can never disagree.
 - **The silo advertises its own address** (`Orleans:AdvertisedIp`, else the first non-loopback IPv4; ports 11111/30000, `listenOnAnyHostAddress`). Spike S1(a): replicas on ACA reach each
-  other by pod IP on a non-ingress TCP port, with no `additionalPortMappings` (so nothing is exposed to the environment).
+  other by pod IP on a non-ingress TCP port, with no `additionalPortMappings`.
+  **Accepted risk, stated plainly:** the same measurement means any container in the shared managed environment can probably reach ports 11111 and 30000 of a replica, and
+  Orleans silo and gateway traffic is unauthenticated here (no TLS, no network restriction). Before this change the silo listened on loopback only. A reachable peer could call any
+  grain, including ones keyed by `{userId}/{conversationId}`. The assumption is that nothing untrusted shares the environment (it is the owner's own `cae-hosting`). The same holds for
+  containers on a shared Docker network in `compose.azure.yaml`. Orleans mTLS (`UseTls`) is the remedy and is a Phase 4 decision before `maxReplicas` is lifted, not a Phase 1 change.
 - **A graceful interrupt, not a drain** (`InFlightShutdownParticipant`, `src/Agent42.Backend/Orleans/`): a silo lifecycle participant at **`ServiceLifecycleStage.Active`** that awaits
   every `IInFlightWork` (`ChatTurnRunner`, which includes a background run's completion callback, and `FleetTaskService`) writing its *Interrupted* record, bounded by
   `Shutdown:InterruptBudgetSeconds` (20 s). Nothing lets a live turn finish: every deploy still cuts in-flight work; Phase 2 makes that recoverable.
@@ -53,6 +57,9 @@ after its heartbeat went stale. The plan is `.agentic/specs/plan-multi-node-resi
   dead entry is voted out in about 20 s. A graceful stop marks the row Dead, so normal deploys are unaffected; a crash of the only replica is not. Same endpoint restarts (compose
   with a fixed address) start in under a second.
 - **Reminders are not "safe by default" under real membership:** ranges move on every join and leave, so a tick can be late or fire twice (Phase 2 step 11 audits each kind).
+- **Shutdown writes are best effort and silent on failure.** A failed or timed-out *Interrupted* write is only logged (`Shutdown: ... failed while writing its interrupted records`); the stale
+  heartbeat still reads the work as interrupted, so correctness holds, but if the identity endpoint dies at SIGTERM every deploy would lose the markers unseen. Check that log line after the first deploys.
+  A result a background run delivers into its origin chat (`ReceiveBackgroundResultAsync`) runs in that grain, not on `ChatTurnRunner`, so a turn it starts during the barrier is not waited for.
 - **Not measured:** the managed-identity token endpoint after SIGTERM (it may stop with the app), and Cosmos membership under AAD. The first deploy is the check; if the *Interrupted* writes
   fail there, do them earlier in the stop sequence.
 - CLAUDE.md rule 12 stays true: `maxReplicas = 1`. Rule 12 is rewritten in Phase 4.

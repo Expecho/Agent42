@@ -167,12 +167,12 @@ param searxngCpu string = '0.5'
 @description('Memory allocated to the SearXNG sidecar. Must keep the replica total (backend + sidecar) on an allowed CPU/memory combination.')
 param searxngMemory string = '1Gi'
 
-@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
+@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
 @minValue(1)
 @maxValue(1)
 param minReplicas int = 1
 
-@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
+@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
 @minValue(1)
 @maxValue(1)
 param maxReplicas int = 1

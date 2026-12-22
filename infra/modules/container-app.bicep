@@ -114,10 +114,10 @@ param vapidPrivateKey string = ''
 @description('Mailgun HTTP webhook signing key for inbound email (ADR 0096). OPTIONAL in the deploy sense, like googleMapsApiKey: when empty, neither the secret nor the env var below is emitted and the app starts. But POST /api/email-in then answers 503 and accepts nothing - it never skips verification.')
 param mailgunSigningKey string = ''
 
-@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
+@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
 param minReplicas int
 
-@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted by the multi-node plan's Phase 4).')
+@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
 param maxReplicas int
 
 @description('Tags applied to the Container App.')

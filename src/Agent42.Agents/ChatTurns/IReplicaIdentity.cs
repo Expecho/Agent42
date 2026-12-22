@@ -2,7 +2,7 @@ namespace Agent42.Agents;
 
 /// <summary>
 /// Which replica this process is, stamped into a chat turn's meta so a reader can tell "its owner is alive" from "its owner
-/// is gone" (ADR 0153, D4). It is also the Orleans <c>SiloName</c> (ADR 0174), so a membership entry named X maps straight to
+/// is gone" (ADR 0153, D4). On every host that uses <c>ClusteringRegistration</c> it is also the Orleans <c>SiloName</c> (ADR 0174; not under the Aspire resource's own clustering), so a membership entry named X maps straight to
 /// "work owned by replica X".
 /// </summary>
 public interface IReplicaIdentity
