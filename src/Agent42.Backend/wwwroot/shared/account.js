@@ -1,4 +1,4 @@
-/* Agent 42 — the account avatar for /canvas/ and /fleet/ (ADR 0169 carried over to the other shells). A classic script, like the
+/* Agent 42 — the account avatar at the right end of the top bar (.pagebar) on /canvas/, /fleet/ and /office/ (ADR 0169 carried over to the other shells). A classic script, like the
    pages that load it: it fills <span id="account"> with the same avatar the chat topbar shows (initials from /.auth/me) and a small
    menu with Settings (the chat's dialog, opened by /?settings=1), Usage (the chat's dashboard, /?usage=1) and Sign out. Sign out stays hidden when the host has no sign-in
    (provider_name "none": DevHost, self-host). */

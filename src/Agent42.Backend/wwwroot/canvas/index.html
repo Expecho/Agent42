@@ -41,10 +41,6 @@
   <div id="signInBanner" class="banner" hidden>
     Your session has expired or the server can't be reached. <a href="/">Sign in again</a>
   </div>
-  <header id="mobileBar">
-    <button id="menuBtn" class="sb-btn" type="button" aria-label="Open canvases and menu" aria-controls="sidebar" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-    <span id="mobileTitle" class="mobile-title">Canvas</span>
-  </header>
   <div id="navBackdrop" hidden></div>
   <main>
     <aside id="sidebar">
@@ -52,7 +48,6 @@
         <span class="fleet__mark">42</span>
         <span class="sb-brand-text"><b>AGENT 42</b><small>canvas</small></span>
         <span id="conn" class="conn" title="Not connected"></span>
-        <span id="account" class="account"></span>
       </div>
       <button id="newBtn" class="btn sb-new" type="button">+ New canvas</button>
       <div class="sb-scroll">
@@ -60,9 +55,6 @@
         <input id="canvasSearch" class="sb-search" type="search" placeholder="search canvases" aria-label="Search canvases" autocomplete="off">
         <div id="canvasList" class="sb-tasks" role="list"></div>
       </div>
-      <nav class="sb-tools" aria-label="Canvas tools">
-        <button id="agentsBtn" class="sb-btn" type="button" title="Canvas agents: outside tools that write here" aria-label="Canvas agents" aria-controls="drawer" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
-      </nav>
       <footer class="sb-foot">
         <div class="sb-foot__actions">
           <a class="sb-btn" id="chatLink" href="/" title="Chat" aria-label="Chat"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 3h11v7.5H7.2L4.2 13v-2.5H2.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></a>
@@ -74,32 +66,39 @@
       </footer>
     </aside>
     <div id="center">
-      <header id="pageHead">
+      <header id="pageHead" class="pagebar">
+        <button id="menuBtn" class="pagebar__menu" type="button" aria-label="Open canvases and menu" aria-controls="sidebar" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <button id="canvasTitle" class="page-title" type="button" title="Rename this canvas" disabled>Canvas</button>
-        <span class="zoom" role="group" aria-label="Zoom">
-          <button id="zoomOut" class="btn icon" type="button" aria-label="Zoom out">&minus;</button>
-          <button id="zoomLevel" class="btn" type="button" title="Fit to width" aria-label="Fit to width">100%</button>
-          <button id="zoomIn" class="btn icon" type="button" aria-label="Zoom in">+</button>
-          <button id="zoomFit" class="btn icon" type="button" title="Fit all widgets" aria-label="Fit all widgets">&#x26F6;</button>
-        </span>
-        <span class="view-toggle" role="group" aria-label="Board view">
-          <button id="viewBoard" class="btn" type="button" aria-pressed="true" disabled>Board</button>
-          <button id="viewTag" class="btn" type="button" aria-pressed="false" title="Group widgets under their first tag. A read-only layout: nothing is moved." disabled>By tag</button>
-        </span>
-        <button id="shareBtn" class="btn" type="button" aria-controls="sharePanel" aria-expanded="false" disabled>Share</button>
-        <details id="moreMenu" class="more-menu">
-          <summary class="btn" aria-label="More actions" title="More actions">&middot;&middot;&middot;</summary>
-          <div class="more-pop canvas-pop">
-            <button id="renameBtn" class="menu-item" type="button" disabled>Rename</button>
-            <button id="deleteBtn" class="menu-item danger" type="button" disabled>Delete canvas</button>
-            <div class="menu-row">
-              <label for="retentionSelect" class="muted">Auto-delete</label>
-              <select id="retentionSelect" aria-label="Delete this canvas when idle" aria-describedby="retentionNote" disabled></select>
+        <div class="pagebar__tools">
+          <span class="zoom" role="group" aria-label="Zoom">
+            <button id="zoomOut" class="btn icon" type="button" aria-label="Zoom out">&minus;</button>
+            <button id="zoomLevel" class="btn" type="button" title="Fit to width" aria-label="Fit to width">100%</button>
+            <button id="zoomIn" class="btn icon" type="button" aria-label="Zoom in">+</button>
+            <button id="zoomFit" class="btn icon" type="button" title="Fit all widgets" aria-label="Fit all widgets">&#x26F6;</button>
+          </span>
+          <span class="view-toggle" role="group" aria-label="Board view">
+            <button id="viewBoard" class="btn" type="button" aria-pressed="true" disabled>Board</button>
+            <button id="viewTag" class="btn" type="button" aria-pressed="false" title="Group widgets under their first tag. A read-only layout: nothing is moved." disabled>By tag</button>
+          </span>
+          <button id="shareBtn" class="btn" type="button" aria-controls="sharePanel" aria-expanded="false" disabled>Share</button>
+          <details id="moreMenu" class="more-menu">
+            <summary class="btn" aria-label="More actions" title="More actions">&middot;&middot;&middot;</summary>
+            <div class="more-pop canvas-pop">
+              <button id="renameBtn" class="menu-item" type="button" disabled>Rename</button>
+              <button id="deleteBtn" class="menu-item danger" type="button" disabled>Delete canvas</button>
+              <div class="menu-row">
+                <label for="retentionSelect" class="muted">Auto-delete</label>
+                <select id="retentionSelect" aria-label="Delete this canvas when idle" aria-describedby="retentionNote" disabled></select>
+              </div>
+              <span id="retentionNote" class="retention-note" role="note" hidden></span>
+              <span id="usage" class="usage" role="status" title="Canvas storage used" hidden></span>
             </div>
-            <span id="retentionNote" class="retention-note" role="note" hidden></span>
-            <span id="usage" class="usage" role="status" title="Canvas storage used" hidden></span>
-          </div>
-        </details>
+          </details>
+        </div>
+        <div class="pagebar__actions">
+          <button id="agentsBtn" class="tb-btn" type="button" title="Canvas agents: outside tools that write here" aria-label="Canvas agents" aria-controls="drawer" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></button>
+          <span id="account" class="account"></span>
+        </div>
       </header>
       <div id="tagBar" class="tagbar" role="group" aria-label="Filter by tag" hidden></div>
       <div id="viewport">

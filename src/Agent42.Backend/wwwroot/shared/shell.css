@@ -46,10 +46,19 @@ a { color: var(--accent); }
 .btn.primary:hover:not(:disabled) { color: var(--bg); background: var(--amber-deep); }
 .btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
 .btn.active { border-color: var(--accent); color: var(--accent); }
-/* The mobile top bar (hamburger + current task); only the narrow layout shows it. */
-#mobileBar { display: none; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); background: var(--bg-raised); }
-#mobileBar .sb-btn { flex: none; width: 40px; height: 36px; padding: 0; }
-.mobile-title { font: 500 15px/1.3 var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* The page top bar, the chat topbar's twin (ADR 0169): first child of #center on fleet, canvas and office. Page tools sit at its right
+   edge, the account avatar last; the hamburger that opens the sidebar flyout is mobile-only. */
+.pagebar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; min-height: 52px; min-width: 0; border-bottom: 1px dashed var(--line); }
+.pagebar__menu { display: none; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; color: var(--accent); background: transparent; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; }
+.pagebar__menu:hover { border-color: var(--amber-deep); background: var(--amber-glow); }
+.pagebar__actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
+.pagebar__tools { display: contents; }
+.pagebar .btn { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-raised); }
+/* Icon-only tool button, the chat's .topbar__action. */
+.tb-btn { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; transition: color .15s ease, border-color .15s ease, background .15s ease; }
+.tb-btn:hover:not(:disabled), .tb-btn.active, .tb-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--amber-deep); background: var(--amber-glow); }
+.tb-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tb-btn .badge { position: absolute; top: -6px; right: -6px; background: var(--bg-raised); }
 main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 0; }
 
 #center { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -61,9 +70,9 @@ main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-
 .sb-brand-text b { letter-spacing: .22em; font-size: 12px; font-weight: 600; }
 .sb-brand-text small { color: var(--faint); font-size: 11px; }
 .sb-brand .conn { margin-left: auto; }
-/* The account avatar (shared/account.js), the chat topbar's usermenu in the sidebar brand row. */
+/* The account avatar (shared/account.js), the chat topbar's usermenu, at the right end of .pagebar. */
 .account { position: relative; flex: none; }
-.account__btn { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; transition: color .15s ease, border-color .15s ease, background .15s ease; }
+.account__btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; transition: color .15s ease, border-color .15s ease, background .15s ease; }
 .account__btn:hover, .account__btn[aria-expanded="true"] { color: var(--accent); border-color: var(--amber-deep); background: var(--amber-glow); }
 .account__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .account__avatar { display: grid; place-items: center; font: 600 12px var(--mono, monospace); letter-spacing: .02em; }
@@ -81,12 +90,9 @@ main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-
 .sb-search { width: 100%; margin: 0 0 8px; padding: 9px 12px; border: 1px solid transparent; border-radius: 10px; background: var(--bg-inset); font-size: 12px; }
 .sb-search::placeholder { color: var(--faint); }
 .sb-tasks { display: grid; gap: 4px; }
-/* Page tools (fleet: Lessons, System prompts, Advanced; canvas: Canvas agents): one row of equal icon-only buttons above the footer. The name is the tooltip. */
-.sb-tools { display: flex; gap: 8px; padding: 10px 16px 0; border-top: 1px solid var(--line-soft); }
 /* The footer is the chat sidebar's, on every page: Chat, Fleet, Canvas and Office as icon-only links (the current one lit), then DON'T PANIC. */
 .sb-foot { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 20px; text-align: center; }
 .sb-foot { border-top: 1px dashed var(--line); }
-.sb-tools + .sb-foot { padding-top: 10px; border-top: 0; }
 .sb-foot__actions { display: flex; gap: 8px; width: 100%; }
 .dont-panic { font-size: 11px; font-weight: 600; letter-spacing: 0.42em; color: var(--amber-deep); text-shadow: 0 0 12px color-mix(in srgb, var(--amber) 35%, transparent); user-select: none; }
 .sb-btn { position: relative; flex: 1; display: inline-flex; align-items: center; justify-content: center; padding: 8px 0; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; text-decoration: none; transition: color .15s ease, border-color .15s ease, background .15s ease; }
@@ -102,13 +108,13 @@ main { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); min-
 
 @media (max-width: 760px) {
   main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
-  /* The sidebar is a flyout drawer: tasks, Lessons, prompts and Advanced one tap from the top bar. */
-  #mobileBar { display: flex; }
+  /* The sidebar is a flyout drawer, opened from the top bar's hamburger. */
+  .pagebar { padding: 8px 12px; gap: 8px; }
+  .pagebar__menu { display: grid; }
   #sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 60; width: min(86vw, 320px); border-right: 1px solid var(--line-soft); transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; padding-top: env(safe-area-inset-top); }
   body.nav-open #sidebar { transform: none; visibility: visible; transition: transform .2s ease; box-shadow: 0 0 40px rgba(0, 0, 0, .4); }
   #navBackdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .5); }
   body.nav-open { overflow: hidden; }
   .sb-brand { padding: 10px 16px 8px; }
   .sb-foot { padding: 10px 16px; }
-  .sb-tools { padding: 8px 16px 0; }
 }
