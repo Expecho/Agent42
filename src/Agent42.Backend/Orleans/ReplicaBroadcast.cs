@@ -11,8 +11,8 @@ namespace Agent42.Backend;
 /// to <see cref="IReplicaBroadcastSink"/>. Chosen over Orleans streams (needs a provider and a new store) and store polling (latency, cost) because
 /// the clients already tolerate a gap by re-reading by revision, so a lost message is cheap and a lossless transport is not worth a new dependency.
 ///
-/// <para><b>Best effort, in order per sender.</b> A single consumer sends one message at a time (all peers in parallel, each bounded by a timeout), so
-/// one replica's changes reach a peer in the order it made them. A full queue drops the new message; a peer that does not answer is skipped. Peers are
+/// <para><b>Best effort, in order per sender.</b> Each peer has a queue and a sender of its own (one message at a time, bounded by a timeout), so
+/// one replica's changes reach a peer in the order it made them. A full queue drops the new message; a peer that does not answer is skipped for 30 s (its backlog is dropped) and only it is affected. Peers are
 /// the other <c>Active</c> silos of the membership table; with no silo (DevHost without Orleans clustering, a unit test) there are none and a send is a no-op.</para>
 /// </summary>
 public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaBroadcast> logger) : IReplicaBroadcastSink, IDisposable
@@ -20,28 +20,42 @@ public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaB
     private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(5);
     private const int QueueDepth = 4096;
 
-    private readonly ConcurrentDictionary<string, Action<string, string>> _handlers = new(StringComparer.Ordinal);
-    private readonly Channel<(string Kind, string Key, string Payload)> _queue =
-        Channel.CreateBounded<(string, string, string)>(new BoundedChannelOptions(QueueDepth) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
-    private int _started;
+    private static readonly TimeSpan CoolOff = TimeSpan.FromSeconds(30);
 
-    /// <summary>Registers what a received change of <paramref name="kind"/> does locally (a hub''s local publish).</summary>
+    private readonly ConcurrentDictionary<string, Action<string, string>> _handlers = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PeerQueue> _peers = new(StringComparer.Ordinal);
+    private bool _disposed;
+
+    /// <summary>One peer's own queue and sender, so a slow or dead peer delays and loses only its own changes.</summary>
+    private sealed class PeerQueue(string name)
+    {
+        public string Name { get; } = name;
+
+        public Channel<(string Kind, string Key, string Payload)> Queue { get; } =
+            Channel.CreateBounded<(string, string, string)>(new BoundedChannelOptions(QueueDepth) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
+
+        public long CoolUntilTicks;
+    }
+
+    /// <summary>Registers what a received change of <paramref name="kind"/> does locally (a hub's local publish).</summary>
     public void Register(string kind, Action<string, string> handler) => _handlers[kind] = handler;
 
     /// <summary>Queues a change for the other replicas. Never blocks, never throws.</summary>
     public void Send(string kind, string key, string payload)
     {
-        if (services.GetService<IGrainFactory>() is null || services.GetService<IClusterMembershipService>() is null)
+        if (_disposed || services.GetService<IGrainFactory>() is not { } grains || services.GetService<IClusterMembershipService>() is null)
         {
             return;
         }
 
-        if (Interlocked.Exchange(ref _started, 1) == 0)
+        foreach (var name in Peers())
         {
-            _ = Task.Run(PumpAsync);
+            var peer = _peers.GetOrAdd(name, n => StartPeer(grains, n));
+            if (Environment.TickCount64 >= Interlocked.Read(ref peer.CoolUntilTicks))
+            {
+                peer.Queue.Writer.TryWrite((kind, key, payload));
+            }
         }
-
-        _queue.Writer.TryWrite((kind, key, payload));
     }
 
     /// <inheritdoc />
@@ -62,37 +76,42 @@ public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaB
         }
     }
 
-    public void Dispose() => _queue.Writer.TryComplete();
-
-    private async Task PumpAsync()
+    public void Dispose()
     {
-        await foreach (var (kind, key, payload) in _queue.Reader.ReadAllAsync())
+        _disposed = true;
+        foreach (var peer in _peers.Values)
         {
+            peer.Queue.Writer.TryComplete();
+        }
+    }
+
+    private PeerQueue StartPeer(IGrainFactory grains, string name)
+    {
+        var peer = new PeerQueue(name);
+        _ = Task.Run(() => PumpAsync(grains, peer));
+        return peer;
+    }
+
+    private async Task PumpAsync(IGrainFactory grains, PeerQueue peer)
+    {
+        await foreach (var (kind, key, payload) in peer.Queue.Reader.ReadAllAsync())
+        {
+            if (Environment.TickCount64 < Interlocked.Read(ref peer.CoolUntilTicks))
+            {
+                continue; // the peer failed a moment ago: its backlog is dropped, the clients re-sync
+            }
+
             try
             {
-                var peers = Peers();
-                var grains = services.GetRequiredService<IGrainFactory>();
-                await Task.WhenAll(peers.Select(peer => DeliverAsync(grains, peer, kind, key, payload)));
+                await grains.GetGrain<IReplicaMailboxGrain>(peer.Name).BroadcastAsync(kind, key, payload).WaitAsync(PeerTimeout);
             }
             catch (Exception ex)
             {
-                logger.LogDebug(ex, "A broadcast of kind {Kind} was not sent", kind);
+                Interlocked.Exchange(ref peer.CoolUntilTicks, Environment.TickCount64 + (long)CoolOff.TotalMilliseconds);
+                logger.LogDebug(ex, "Replica {Peer} did not take a broadcast of kind {Kind}; skipping it for {Seconds} s", peer.Name, kind, CoolOff.TotalSeconds);
             }
         }
     }
-
-    private async Task DeliverAsync(IGrainFactory grains, string peer, string kind, string key, string payload)
-    {
-        try
-        {
-            await grains.GetGrain<IReplicaMailboxGrain>(peer).BroadcastAsync(kind, key, payload).WaitAsync(PeerTimeout);
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "Replica {Peer} did not take a broadcast of kind {Kind}", peer, kind);
-        }
-    }
-
     private List<string> Peers()
     {
         var own = services.GetRequiredService<ILocalSiloDetails>().Name;
