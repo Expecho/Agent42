@@ -167,15 +167,19 @@ param searxngCpu string = '0.5'
 @description('Memory allocated to the SearXNG sidecar. Must keep the replica total (backend + sidecar) on an allowed CPU/memory combination.')
 param searxngMemory string = '1Gi'
 
-@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
+@description('Minimum replica count. Stays 1: scale-to-zero would drop the only silo and every reminder with it. Membership is a real table (ADR 0174), so more than one replica forms one cluster.')
 @minValue(1)
 @maxValue(1)
 param minReplicas int = 1
 
-@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
+@description('Maximum replica count. Default 1: raising it is the operator\'s call (the first rollover to this version must run at 1, ADR 0180). Above 1 the app forms one Orleans cluster through the membership table; what is shared and what stays per replica is CLAUDE.md rule 12. Signal refuses to start above 1 (ADR 0179).')
 @minValue(1)
-@maxValue(1)
+@maxValue(10)
 param maxReplicas int = 1
+
+@description('Concurrent HTTP requests per replica that add a replica (the HTTP scale rule). 10 is what Container Apps applies when no rule is declared, so declaring it changes nothing until maxReplicas is above 1. Open SSE streams count as requests.')
+@minValue(1)
+param httpScaleConcurrentRequests int = 10
 
 @description('Custom domain hostname bound to the Container App ingress. Leave empty to skip binding a custom domain. Set BOTH this and customDomainCertificateName, or neither: deploy.yml preflight rejects exactly one, and a deployment that omits a bound domain unbinds it.')
 param customDomainName string = ''
@@ -336,6 +340,7 @@ module containerApp 'modules/container-app.bicep' = {
     memory: backendMemory
     minReplicas: minReplicas
     maxReplicas: maxReplicas
+    httpScaleConcurrentRequests: httpScaleConcurrentRequests
     tags: tags
   }
 }

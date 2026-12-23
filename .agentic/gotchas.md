@@ -1517,7 +1517,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   dispose `DocLib.Instance` per call (it frees the native library for the whole process); only the
   `IDocReader`/`IPageReader` are disposed. Fine at per-conversation, synchronous-ingestion scale.
   With `read_web_document` (ADR 0066) a **model-chosen** URL can now reach this lock, and
-  `infra/main.bicep` pins a single replica — so one large PDF blocks every other PDF extraction in the
+  `infra/main.bicep` defaults to a single replica (ADR 0181, per replica) — so one large PDF blocks every other PDF extraction in the
   process for its duration. Accepted; `WebDocumentLimits`' byte cap, chunk cap and download deadline are
   what bound it.
 - **Evidence:** `src/Agent42.Agents/Documents/DocumentTextExtractor.cs` (`PdfLock`),
@@ -4299,7 +4299,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 ### A fleet task's `interrupted` status is computed on read, and nothing scans at startup
 
-- **Claim:** the registry of running fleet tasks is in-process (single replica, CLAUDE.md rule 12). A task persisted
+- **Claim:** the registry of running fleet tasks is in-process (per replica, CLAUDE.md rule 12). A task persisted
   as `running` that is not in the registry was running when the app stopped. `FleetTaskService.NormalizeAsync`
   rewrites it as `interrupted` (and saves it) the first time it is read, through `GetAsync`/`ListAsync`. There is
   deliberately no startup scan of all users' blobs. Two orderings depend on this: a submit adds to the registry

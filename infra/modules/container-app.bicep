@@ -114,11 +114,14 @@ param vapidPrivateKey string = ''
 @description('Mailgun HTTP webhook signing key for inbound email (ADR 0096). OPTIONAL in the deploy sense, like googleMapsApiKey: when empty, neither the secret nor the env var below is emitted and the app starts. But POST /api/email-in then answers 503 and accepts nothing - it never skips verification.')
 param mailgunSigningKey string = ''
 
-@description('Minimum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
+@description('Minimum replica count (main.bicep pins it to 1).')
 param minReplicas int
 
-@description('Maximum replica count. Pinned to one replica while the in-process state listed in CLAUDE.md rule 12 is single-owner (clustering itself is real since ADR 0174; the pin is lifted in Phase 4 of the multi-node plan).')
+@description('Maximum replica count. Above 1 the replicas form one Orleans cluster (ADR 0174); rule 12 in CLAUDE.md says what is shared.')
 param maxReplicas int
+
+@description('Concurrent HTTP requests per replica that add a replica.')
+param httpScaleConcurrentRequests int
 
 @description('Tags applied to the Container App.')
 param tags object
@@ -439,7 +442,7 @@ resource containerApp 'Microsoft.App/containerApps@2026-01-01' = {
           ]
         }
       ]
-      // One replica (rule 12) mounts the share, so the in-process write gates are enough.
+      // The share is mounted into every replica, but the Copilot SessionFs write gates stay in-process (ADR 0177): Copilot chat workspaces are safe only while a conversation's grain is one activation, so see the gotcha on the workspace mount before scaling out.
       volumes: [
         {
           name: 'copilot-workspaces'
@@ -459,6 +462,16 @@ resource containerApp 'Microsoft.App/containerApps@2026-01-01' = {
       scale: {
         minReplicas: minReplicas
         maxReplicas: maxReplicas
+        rules: [
+          {
+            name: 'http'
+            http: {
+              metadata: {
+                concurrentRequests: string(httpScaleConcurrentRequests)
+              }
+            }
+          }
+        ]
       }
     }
   }

@@ -43,6 +43,6 @@ regression test, `fix/*` branch. After a change: `/decide` for decisions, `/gotc
 - Types in Agents/Backend stay in the flat root namespace (Cosmos `$type` uses the full CLR name).
 - New persisted fields are trailing `[Id(n)]` with a default; prove them on the Cosmos JSON path.
 - Any change under `wwwroot/js/` bumps `CACHE` in `sw.js`.
-- Single replica is load-bearing (in-process registries, SSE hubs, rate limiters).
+- Know what is per replica (in-process registries, rate limiters, the `/logs` buffer): CLAUDE.md rule 12 lists it; `maxReplicas` defaults to 1 (ADR 0181).
 - The repo is CRLF: don't use `sed -i` on tracked files, and keep golden files' line endings as they are.
 - Anything that sends conversation content to a third party is an egress decision and needs an ADR.
