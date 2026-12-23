@@ -7,6 +7,9 @@ namespace Agent42.Backend;
 public sealed record ChatGatewayTimings(
     TimeSpan BackoffBase, TimeSpan BackoffMax, TimeSpan HealthySessionAge, TimeSpan? ParticipantTimeout = null)
 {
+    /// <summary>Whether each lease renewal reconciles the running sessions with the persisted directory (ADR 0179). A test of the broadcast path turns it off.</summary>
+    public bool Reconcile { get; init; } = true;
+
     public static readonly ChatGatewayTimings Default = new(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1));
 }
 
@@ -48,6 +51,7 @@ public sealed class ChatGatewayService(
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile bool _holdsLease;
     private volatile bool _acquired;
+    private int _reconciling;
     private CancellationToken _stopping;
 
     /// <summary>Whether this instance currently holds the lease and runs the gateway.</summary>
@@ -123,6 +127,9 @@ public sealed class ChatGatewayService(
         }
     }
 
+    /// <summary>The connections that have a live session on this instance.</summary>
+    public string[] LiveConnections() => [.. _runners.Where(r => r.Value.Live).Select(r => r.Key)];
+
     public bool IsLive(string connectionId) => _runners.TryGetValue(connectionId, out var runner) && runner.Live;
 
     private async Task RunWhileLeasedAsync(CancellationToken stoppingToken)
@@ -155,7 +162,62 @@ public sealed class ChatGatewayService(
         }
 
         await NotifyParticipantsAsync(renewed: true);
+
+        // Never on the renewal path: a hung session dispose or a slow directory call must not delay the renewal past the lease (ADR 0179).
+        if (_timings.Reconcile && Interlocked.Exchange(ref _reconciling, 1) == 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await ReconcileAsync();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _reconciling, 0);
+                }
+            });
+        }
+
         return true;
+    }
+
+    // The persisted connection directory is the desired state; a restart or stop that another replica could not tell us about (a lost broadcast)
+    // is repaired here, on each renewal (ADR 0179).
+    private async Task ReconcileAsync()
+    {
+        try
+        {
+            await _gate.WaitAsync(_stopping);
+            try
+            {
+                // The listing is taken inside the gate: one read before it could miss a connection a RestartAsync started meanwhile, and stop it.
+                var entries = await grains.GetGrain<IChatConnectionDirectoryGrain>(IChatConnectionDirectoryGrain.Key).ListAsync();
+                if (!_holdsLease)
+                {
+                    return;
+                }
+
+                var wanted = entries.Select(e => e.ConnectionId).ToHashSet(StringComparer.Ordinal);
+                foreach (var entry in entries)
+                {
+                    StartRunner(entry);
+                }
+
+                foreach (var gone in _runners.Keys.Where(id => !wanted.Contains(id)).ToList())
+                {
+                    await StopRunnerAsync(gone);
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The chat gateway could not reconcile its connections with the directory.");
+        }
     }
 
     // Concurrent, each bounded, each caught: one hung or throwing participant must not block the others or the supervisor.

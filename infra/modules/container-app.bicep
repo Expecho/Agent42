@@ -323,6 +323,8 @@ resource containerApp 'Microsoft.App/containerApps@2026-01-01' = {
             // Signal (ADR 0111, phase 3): the signal-cli account store mounted below, read only by the daemon the backend
             // runs as a child process under the gateway lease. Dormant unless signalEnabled.
             { name: 'ChatGateway__Signal__Enabled', value: string(signalEnabled) }
+            // The scale ceiling the app can refuse on: Signal's daemon and store are single-replica (ADR 0179).
+            { name: 'Scale__MaxReplicas', value: string(maxReplicas) }
             { name: 'ChatGateway__Signal__DataDir', value: '/mnt/signal' }
           ],
           // Deploy-time overrides of committed appsettings values (ADR 0128). Each is emitted only when set, so prod

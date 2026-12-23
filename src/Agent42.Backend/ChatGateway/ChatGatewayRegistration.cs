@@ -48,7 +48,11 @@ public static class ChatGatewayRegistration
             sp.GetRequiredService<ChatSessionRegistry>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ILogger<ChatGatewayService>>()));
-        services.AddSingleton<IChatGatewayControl>(sp => sp.GetRequiredService<ChatGatewayService>());
+        // The management endpoints talk to the cluster-aware control: a save or delete on any replica reaches the one that holds the lease (ADR 0179).
+        services.AddSingleton(sp => new ClusterChatGatewayControl(
+            sp.GetRequiredService<ChatGatewayService>(), sp, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<ClusterChatGatewayControl>>()));
+        services.AddSingleton<IChatGatewayControl>(sp => sp.GetRequiredService<ClusterChatGatewayControl>());
+        services.AddHostedService(sp => sp.GetRequiredService<ClusterChatGatewayControl>());
         services.AddHostedService(sp => sp.GetRequiredService<ChatGatewayService>());
         services.AddTelegramChat();
         services.AddSlackChat();
@@ -64,6 +68,7 @@ public static class ChatGatewayRegistration
     /// </summary>
     public static IServiceCollection AddSignalChat(this IServiceCollection services, IConfiguration configuration)
     {
+        SignalReplicaAssert.Check(configuration);
         var options = configuration.GetSection(SignalOptions.SectionName).Get<SignalOptions>() ?? new SignalOptions();
         if (!options.Enabled)
         {
