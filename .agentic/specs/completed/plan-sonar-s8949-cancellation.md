@@ -96,3 +96,12 @@ Critic verdict: the central decision is sound (verified: `_turnCts` is a nullabl
 4. **Overload logic muddled** (accepted): Sonar only raises S8949 where a token overload exists, so a flagged call with no compiling overload means the message names a different overload; read the rule message before triaging as a false positive. Step 3 amended.
 5. **Smaller** (accepted): amend the existing gotcha (~3875-3901) instead of adding a new one; `check-doc-paths.mjs` checks paths not claims, so the doc AC is verified by re-reading; the live list may include `WriteStateAsync()` in other grains (112 occurrences in 41 files), step 1 governs; the "state writes complete after a stop" AC names `StopGenerationTests.cs` (15 tests).
 Rejected: none.
+
+## As built (divergence from the plan)
+- Executed as planned in one branch. The site list was the one fetched from SonarCloud just before planning (after PR #422), not re-fetched at step 1; the PR's own SonarCloud analysis is the re-check.
+- **Overloads:** the compiler accepted a trailing `CancellationToken.None` on `WriteStateAsync`, `ClearStateAsync`, `RegisterOrUpdateReminder`, `GetReminder(s)`, `UnregisterReminder`, `_documentIndex.DeleteAsync`, `_attachments.OpenReadAsync/SaveAsync`, `ReconcileAsync`, and `Response.WriteAsync`. No site needed the false-positive path, so step 6 was not needed.
+- **`BackgroundRunService.StartWatchdog`:** `Task.Run(..., token)` with the watchdog token read before disposal, as the critic corrected.
+- **`AgentApi.Conversations.cs` S9426:** `// NOSONAR S9426` with the reason, following the `AgentGrain.cs` precedent.
+- **Docs:** the existing `_turnCts` gotcha was amended (a new point 5 and the `interactive || turn.BackgroundRun` correction) instead of adding a new entry; the two stale comments in `AgentGrain.cs` were fixed. No stale text was found in `AgentGrain.ClientTools.cs` or `AgentGrain.Research.cs`.
+- **No new tests:** the argument is `None`, the previous behaviour; the existing suite (full run) and SonarCloud are the checks. New-code coverage of the touched lines: 51/51 = 100%.
+- **Not in scope, may surface later:** other grains with a bare `state.WriteStateAsync()` or reminder call that SonarCloud has not flagged (`CanvasGrain`, `CanvasIndexGrain`, `CanvasAgentRegistryGrain`, `BackgroundRunRegistryGrain`).
