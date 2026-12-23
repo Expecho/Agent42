@@ -5509,5 +5509,5 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 ### A replica mailbox must be activated by its owner, and refuses every other silo (ADR 0176)
 
 - **Claim:** `ReplicaMailboxGrain` is `[PreferLocalPlacement]`, so a call from a client or another silo activates the mailbox ON THE CALLER's silo: only the owner's own startup call (`ReplicaMailboxTrigger`) puts it on the owner, and S2 measured that after the owner dies the same key silently activates a ghost on a survivor. `OnActivateAsync` therefore throws unless the key equals `ILocalSiloDetails.Name`; a caller must read that throw as "owner gone" (Conflict, or the stored log), never retry it as transient. A test (or host) whose silo name is not the replica id has no routing: activate each silo's mailbox from inside that silo first, as `ReplicaMailboxTests.ActivateOwnMailboxesAsync` does. Do not move this check to the callers.
-- **Evidence:** `src/Agent42.Agents/Replicas/ReplicaMailboxGrain.cs`, `src/Agent42.Backend/Orleans/ReplicaMailboxTrigger.cs`, `tests/Agent42.Tests/ReplicaMailboxTests.cs`
+- **Evidence:** `src/Agent42.Agents/ChatTurns/ReplicaMailboxGrain.cs`, `src/Agent42.Backend/Orleans/ReplicaMailboxTrigger.cs`, `tests/Agent42.Tests/ReplicaMailboxTests.cs`
 - **Verified:** 2026-12-23
