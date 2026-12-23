@@ -264,7 +264,9 @@ public sealed partial class AgentGrain
             var earlier = _state.State.PendingMailTurn;
             _state.State.PendingMailTurn = new PendingMailTurn
             {
-                Prompt = earlier is null ? prompt : earlier.Prompt + "\n\n" + prompt, StartedUtc = now, Attempts = earlier?.Attempts ?? 0,
+                Prompt = earlier is null ? prompt : earlier.Prompt + "\n\n" + prompt,
+                StartedUtc = now,
+                Attempts = earlier?.Attempts ?? 0,
             };
         }
         await _state.WriteStateAsync();
