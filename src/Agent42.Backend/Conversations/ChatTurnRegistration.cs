@@ -48,5 +48,9 @@ public static class ChatTurnRegistration
 
         // This replica's mailbox, so another replica can reach the work this one owns (ADR 0176).
         services.AddHostedService<ReplicaMailboxTrigger>();
+
+        // Live-stream changes (canvas, office) reach the hubs of the other replicas through that mailbox (ADR 0178).
+        services.AddSingleton<ReplicaBroadcast>();
+        services.AddSingleton<IReplicaBroadcastSink>(sp => sp.GetRequiredService<ReplicaBroadcast>());
     }
 }

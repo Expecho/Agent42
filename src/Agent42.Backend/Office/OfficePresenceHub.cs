@@ -13,13 +13,31 @@ namespace Agent42.Backend;
 /// <para><b>Exactly once.</b> <see cref="Subscribe"/> registers first, then the caller takes <see cref="Snapshot"/>; seq is
 /// assigned under the same lock as the state change, so a signal is in the snapshot (seq at or below it) or in the stream, never both.</para>
 /// </summary>
-public sealed class OfficePresenceHub(OfficeHubOptions? options = null, TimeProvider? time = null) : IOfficeActivity
+public sealed class OfficePresenceHub : IOfficeActivity
 {
-    private readonly OfficeHubOptions _options = options ?? new OfficeHubOptions();
-    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private const string BroadcastKind = "office";
+    private readonly ReplicaBroadcast? _broadcast;
+
+    private readonly OfficeHubOptions _options;
+    private readonly TimeProvider _time;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, UserState> _users = new(StringComparer.Ordinal);
     private int _globalSubscribers;
+
+    /// <summary>With a <paramref name="broadcast"/>, a signal reported here is also reported to the other replicas' hubs (ADR 0178), so an avatar shows wherever its work runs.</summary>
+    public OfficePresenceHub(OfficeHubOptions? options = null, TimeProvider? time = null, ReplicaBroadcast? broadcast = null)
+    {
+        _options = options ?? new OfficeHubOptions();
+        _time = time ?? TimeProvider.System;
+        _broadcast = broadcast;
+        broadcast?.Register(BroadcastKind, (userId, payload) =>
+        {
+            if (System.Text.Json.JsonSerializer.Deserialize<OfficeSignal>(payload) is { } signal)
+            {
+                ReportLocal(userId, signal);
+            }
+        });
+    }
 
     /// <summary>The caps and retention this hub runs with.</summary>
     public OfficeHubOptions Options => _options;
@@ -32,6 +50,13 @@ public sealed class OfficePresenceHub(OfficeHubOptions? options = null, TimeProv
             return;
         }
 
+        ReportLocal(userId, signal);
+        _broadcast?.Send(BroadcastKind, userId, System.Text.Json.JsonSerializer.Serialize(signal));
+    }
+
+    /// <summary>Applies to this replica's state only (a signal that arrived from another replica must not go round again).</summary>
+    internal void ReportLocal(string userId, OfficeSignal signal)
+    {
         lock (_gate)
         {
             var user = UserFor(userId);
