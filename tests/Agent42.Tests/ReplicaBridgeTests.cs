@@ -1,0 +1,194 @@
+using System.Text.Json;
+using System.Threading.Channels;
+using Agent42.Agents;
+using Agent42.Backend;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+
+namespace Agent42.Tests;
+
+/// <summary>
+/// The local bridge with the helper's socket on ANOTHER replica (ADR 0180, plan step 14): a channel opens through the owner's mailbox and carries JSON-RPC
+/// both ways in order, a socket lost or closed on the owner faults the consumer's channel, a dead consumer does not pin the owner's channels, and a
+/// revocation asked on any replica closes the socket wherever it is. Two silos stand for two replicas; the helper's socket is a fake connection.
+/// </summary>
+public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClusterTests(fixture)
+{
+    private const string Hash = "bridge-hash-";
+
+    private sealed class FakeChannel : ITransport
+    {
+        private readonly Channel<JsonRpcMessage> _toClient = Channel.CreateUnbounded<JsonRpcMessage>();
+
+        public List<JsonRpcMessage> FromClient { get; } = [];
+
+        public bool Disposed { get; private set; }
+
+        public string? SessionId => null;
+
+        public ChannelReader<JsonRpcMessage> MessageReader => _toClient.Reader;
+
+        public Task SendMessageAsync(JsonRpcMessage message, CancellationToken cancellationToken = default)
+        {
+            lock (FromClient)
+            {
+                FromClient.Add(message);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public void HelperSays(JsonRpcMessage message) => _toClient.Writer.TryWrite(message);
+
+        public void HelperClosesChannel() => _toClient.Writer.TryComplete();
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            _toClient.Writer.TryComplete();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeSocket : ILocalBridgeConnection
+    {
+        public List<FakeChannel> Channels { get; } = [];
+
+        public string? ClosedWith { get; private set; }
+
+        public Task<ITransport> OpenChannelAsync(CancellationToken cancellationToken)
+        {
+            var channel = new FakeChannel();
+            Channels.Add(channel);
+            return Task.FromResult<ITransport>(channel);
+        }
+
+        public Task CloseAsync(string reason)
+        {
+            ClosedWith = reason;
+            return Task.CompletedTask;
+        }
+    }
+
+    private T OnSilo<T>(int index) where T : notnull => Cluster.GetSiloServiceProvider(Cluster.Silos[index].SiloAddress).GetRequiredService<T>();
+
+    private async Task ActivateOwnMailboxesAsync()
+    {
+        foreach (var silo in Cluster.Silos)
+        {
+            await Cluster.GetSiloServiceProvider(silo.SiloAddress).GetRequiredService<IGrainFactory>().GetGrain<IReplicaMailboxGrain>(silo.Name).PingAsync();
+        }
+
+        foreach (var index in new[] { 0, 1 })
+        {
+            OnSilo<ReplicaBroadcast>(index).ForgetFailures();
+        }
+    }
+
+    private static JsonRpcRequest Request(string method) => new() { Method = method, Id = new RequestId("1") };
+
+    private static async Task<JsonRpcMessage> ReadAsync(ITransport transport)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        return await transport.MessageReader.ReadAsync(cts.Token);
+    }
+
+    [Fact]
+    public async Task Bridge_CallOnNonOwner_ReachesTheOwnersSocket_AndTheAnswerComesBack_InOrder()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new FakeSocket();
+        OnSilo<LocalBridgeRegistry>(1).Register("u", "srv", hash, socket);
+
+        await using var transport = await OnSilo<ReplicaBridgeClient>(0).OpenAsync(hash, CancellationToken.None) ?? throw new InvalidOperationException("no channel");
+        await transport.SendMessageAsync(Request("tools/list"));
+
+        var channel = Assert.Single(socket.Channels);
+        await TestWait.WaitUntilAsync(() => { lock (channel.FromClient) { return channel.FromClient.Count == 1; } }, "the request to reach the owner's channel");
+        Assert.Equal("tools/list", Assert.IsType<JsonRpcRequest>(channel.FromClient[0]).Method);
+
+        for (var i = 1; i <= 5; i++)
+        {
+            channel.HelperSays(new JsonRpcNotification { Method = "n" + i });
+        }
+
+        for (var i = 1; i <= 5; i++)
+        {
+            Assert.Equal("n" + i, Assert.IsType<JsonRpcNotification>(await ReadAsync(transport)).Method);
+        }
+    }
+
+    [Fact]
+    public async Task Bridge_NoReplicaHoldsTheSocket_IsNull()
+    {
+        await ActivateOwnMailboxesAsync();
+
+        Assert.Null(await OnSilo<ReplicaBridgeClient>(0).OpenAsync(Hash + "nobody", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Bridge_HelperClosesTheChannelOnTheOwner_FaultsTheConsumer()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new FakeSocket();
+        OnSilo<LocalBridgeRegistry>(1).Register("u", "srv", hash, socket);
+        await using var transport = await OnSilo<ReplicaBridgeClient>(0).OpenAsync(hash, CancellationToken.None) ?? throw new InvalidOperationException("no channel");
+
+        socket.Channels[0].HelperClosesChannel();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await transport.MessageReader.ReadAsync(cts.Token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => transport.SendMessageAsync(Request("x")));
+    }
+
+    [Fact]
+    public async Task Bridge_ConsumerDisposing_ClosesTheOwnersChannel()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new FakeSocket();
+        OnSilo<LocalBridgeRegistry>(1).Register("u", "srv", hash, socket);
+        var transport = await OnSilo<ReplicaBridgeClient>(0).OpenAsync(hash, CancellationToken.None) ?? throw new InvalidOperationException("no channel");
+
+        await transport.DisposeAsync();
+
+        await TestWait.WaitUntilAsync(() => socket.Channels[0].Disposed, "the owner's channel to close");
+        Assert.Equal(0, OnSilo<ReplicaBridgeEndpoint>(1).OpenCount);
+    }
+
+    // R8, the security property: a revocation asked on a replica that does NOT hold the socket closes it on the one that does.
+    [Fact]
+    public async Task Bridge_EvictOnNonOwner_ClosesTheSocketWhereverItIs()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new FakeSocket();
+        var registry = OnSilo<LocalBridgeRegistry>(1);
+        registry.Register("evict-user", "srv", hash, socket);
+
+        await OnSilo<ReplicaBridgeClient>(0).EvictPeersAsync("evict-user", "srv", "key regenerated");
+
+        Assert.Equal("key regenerated", socket.ClosedWith);
+        Assert.Null(registry.FindByKeyHash(hash));
+    }
+
+    [Fact]
+    public async Task Bridge_SweepClosesChannelsOfAConsumerThatLeftTheCluster()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new FakeSocket();
+        OnSilo<LocalBridgeRegistry>(1).Register("u", "srv", hash, socket);
+        var endpoint = OnSilo<ReplicaBridgeEndpoint>(1);
+
+        var handle = await endpoint.OpenAsync(hash, "a-replica-that-is-gone", CancellationToken.None);
+        Assert.NotEqual(0, handle);
+        await endpoint.SweepAsync();
+
+        Assert.True(socket.Channels[0].Disposed);
+        Assert.Equal(0, endpoint.OpenCount);
+    }
+}

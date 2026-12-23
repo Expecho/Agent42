@@ -512,6 +512,8 @@ Branch `feature/orleans-clustering-phase1` (the name `feature/orleans-clustering
 
 - **Step 17 (Phase 3), as built.** Documentation only, as planned: `docs/features/usage-and-diagnostics.md` now says the `/logs` console, the usage counters and the model/web caches are per replica. No ADR (a documented limitation, not a decision with alternatives).
 
+- **Step 14 (Phase 3), as built (ADR 0180).** The go/no-go was measured, not argued: a cross-silo mailbox call is ~0.09 ms median in the 2-silo test cluster (a floor; ADR 0180 records it), so the mailbox carries bridge calls. Built as a fan-out open (no socket directory), an owner-to-consumer push through the consumer's own mailbox, a `[Reentrant]` mailbox, revocation and replacement carried to every peer, and a sweep of channels whose consumer left. The plan's tests are in `ReplicaBridgeTests` (not `LocalBridgeOwnershipTests`): `Bridge_CallOnNonOwner_...` (= `Bridge_CallAndEvict_RoutedToOwner`, call half) and `Bridge_EvictOnNonOwner_ClosesTheSocketWhereverItIs` (= `Bridge_Revoke_ClosesSocketOnOwner`). Not verified over two real replicas.
+
 ## Review
 
 Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,

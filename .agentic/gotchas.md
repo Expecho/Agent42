@@ -5517,3 +5517,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `IClusterLeaseGrain.TryAcquireAsync(holder, ttl)` succeeds again for the SAME holder (a retry extends it), so a guard that uses a fixed holder string lets every caller through after the first: the Mailgun replay claim must be `TryClaimOnceAsync` (refuses everyone while live) and a background run's leases are deliberately held by the RUN id so a re-drive re-takes its own. A lease is in memory: it does not survive its silo, so it is a guard, never the source of truth. Keep a run in the process registry until its leases are released, or a start right after the last run ends is refused by a lease still being given back.
 - **Evidence:** `src/Agent42.Agents/ChatTurns/ClusterLeaseGrain.cs`, `src/Agent42.Backend/Email/MailgunReplayGuard.cs`, `src/Agent42.Backend/BackgroundRuns/BackgroundRunService.cs`, `tests/Agent42.Tests/CrossReplicaLimitsTests.cs`
 - **Verified:** 2026-12-23
+
+### The replica mailbox is [Reentrant]; a bridge channel's messages must be pushed one at a time (ADR 0180)
+
+- **Claim:** `ReplicaMailboxGrain` is `[Reentrant]` on purpose (it holds no state and bridge calls interleave), so ordering is NOT given by the grain: a producer that needs order (`ReplicaBridgeEndpoint.PumpAsync`, `ReplicaBroadcast`'s per-peer sender) must await each call before the next. Do not add per-call mutable state to the mailbox, and do not fire a channel's messages concurrently or the MCP client sees them out of order.
+- **Evidence:** `src/Agent42.Agents/ChatTurns/ReplicaMailboxGrain.cs`, `src/Agent42.Backend/Mcp/ReplicaBridge.cs`, `tests/Agent42.Tests/ReplicaBridgeTests.cs`
+- **Verified:** 2026-12-23

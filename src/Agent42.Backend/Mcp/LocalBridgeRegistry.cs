@@ -24,9 +24,10 @@ public interface ILocalBridgeConnection
 /// and read from the owner's own overlay — so <see cref="FindByKeyHash"/> is the lookup. It also means a
 /// socket that authenticated with a key since regenerated is never used, even before it is evicted.</para>
 ///
-/// <para><b>Single replica is load-bearing.</b> A grain activated on another replica could not find a
-/// socket held here; <c>infra/main.bicep</c> pins one replica (ADR 0054 already depends on it). Do not
-/// add a distributed registry to "fix" that — it is out of scope and recorded in the ADR.</para>
+/// <para><b>The registry stays per replica.</b> A grain on another replica reaches a socket held here through the
+/// replica mailbox (<see cref="ReplicaBridgeClient"/> asks every peer, <see cref="ReplicaBridgeEndpoint"/> answers
+/// for the one that holds it), and a revocation or a replacing helper is carried to every other replica (ADR 0180).
+/// Do not add a distributed directory of sockets: a stale entry would be worse than the one fan-out call.</para>
 ///
 /// <para><b>Revocation must reach live sockets.</b> The key directory is only consulted at upgrade time,
 /// so every management write to a bridge server calls <see cref="EvictAsync"/> — otherwise a socket that

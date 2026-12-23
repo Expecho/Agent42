@@ -280,10 +280,20 @@ public static partial class AgentApi
 
     // Closes a server's live bridge socket (ADR 0076). The registry is resolved optionally: only the silo hosts
     // register it, and on every other MapAgentApi host there is no socket to close.
-    private static Task EvictBridgeAsync(IServiceProvider services, string userId, string serverId, string reason) =>
-        services.GetService<LocalBridgeRegistry>() is { } registry
-            ? registry.EvictAsync(userId, serverId, reason)
-            : Task.CompletedTask;
+    // A revocation must reach the socket wherever it is connected, so the other replicas are asked too (ADR 0180).
+    private static async Task EvictBridgeAsync(IServiceProvider services, string userId, string serverId, string reason)
+    {
+        if (services.GetService<LocalBridgeRegistry>() is not { } registry)
+        {
+            return;
+        }
+
+        await registry.EvictAsync(userId, serverId, reason);
+        if (services.GetService<ReplicaBridgeClient>() is { } client)
+        {
+            await client.EvictPeersAsync(userId, serverId, reason);
+        }
+    }
 
     // ————— interactive OAuth for MCP servers (Phase 3) —————
     //
