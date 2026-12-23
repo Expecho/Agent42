@@ -121,6 +121,9 @@ public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaB
             }
         }
     }
+    /// <summary>The names of the other Active replicas (their mailbox keys).</summary>
+    public IReadOnlyList<string> PeerNames() => Peers();
+
     private List<string> Peers()
     {
         var own = services.GetRequiredService<ILocalSiloDetails>().Name;

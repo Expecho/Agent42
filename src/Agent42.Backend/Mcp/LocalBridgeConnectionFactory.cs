@@ -29,8 +29,13 @@ public sealed class LocalBridgeConnectionFactory : IMcpConnectionFactory
     private readonly LocalBridgeRegistry _registry;
     private readonly ILoggerFactory _loggerFactory;
 
-    public LocalBridgeConnectionFactory(IMcpConnectionFactory inner, LocalBridgeRegistry registry, ILoggerFactory loggerFactory)
+    private readonly ReplicaBridgeClient? _remote;
+
+    /// <summary>With a <paramref name="remote"/> client, a helper whose socket another replica holds is reached through that replica (ADR 0180).</summary>
+    public LocalBridgeConnectionFactory(
+        IMcpConnectionFactory inner, LocalBridgeRegistry registry, ILoggerFactory loggerFactory, ReplicaBridgeClient? remote = null)
     {
+        _remote = remote;
         _inner = inner;
         _registry = registry;
         _loggerFactory = loggerFactory;
@@ -46,8 +51,7 @@ public sealed class LocalBridgeConnectionFactory : IMcpConnectionFactory
 
         // No user id reaches this seam, so the socket is found by the key hash on the owner's own stored record
         // (see LocalBridgeRegistry). Not connected → throw at once, never wait out the caller's budget.
-        var connection = FindFor(server) ?? throw new LocalBridgeNotConnectedException();
-        var channel = await connection.OpenChannelAsync(cancellationToken);
+        var channel = await OpenChannelAsync(server, cancellationToken);
 
         // The same elicitation options as the remote path (ADR 0095). Over this stream transport the caller's
         // async local reaches the handler (measured on 2.2.0), so elicitations here route exactly.
@@ -65,6 +69,22 @@ public sealed class LocalBridgeConnectionFactory : IMcpConnectionFactory
             await client.DisposeAsync();
             throw;
         }
+    }
+
+    // This replica's own socket first; else the replica that holds it (ADR 0180); else not connected, at once.
+    private async Task<ITransport> OpenChannelAsync(StoredMcpServer server, CancellationToken cancellationToken)
+    {
+        if (FindFor(server) is { } connection)
+        {
+            return await connection.OpenChannelAsync(cancellationToken);
+        }
+
+        if (server.BridgeKeyHash is { Length: > 0 } hash && _remote is not null && await _remote.OpenAsync(hash, cancellationToken) is { } remote)
+        {
+            return remote;
+        }
+
+        throw new LocalBridgeNotConnectedException();
     }
 
     private ILocalBridgeConnection? FindFor(StoredMcpServer server) =>

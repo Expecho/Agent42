@@ -140,6 +140,12 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             services.AddSingleton<ReplicaBroadcast>();
             services.AddSingleton<IReplicaBroadcastSink>(sp => sp.GetRequiredService<ReplicaBroadcast>());
             services.AddSingleton<CanvasEventHub>();
+            // The local bridge across replicas (ADR 0180): a registry per silo, the owner endpoint and the consumer client.
+            services.AddSingleton<LocalBridgeRegistry>();
+            services.AddSingleton<ReplicaBridgeEndpoint>();
+            services.AddSingleton<IReplicaBridgeEndpoint>(sp => sp.GetRequiredService<ReplicaBridgeEndpoint>());
+            services.AddSingleton<ReplicaBridgeClient>();
+            services.AddSingleton<IReplicaBridgeSink>(sp => sp.GetRequiredService<ReplicaBridgeClient>());
             services.AddSingleton<OfficePresenceHub>();
             services.AddSingleton<FakeReplicaWorkEndpoint>();
             services.AddSingleton<IReplicaWorkEndpoint>(sp => sp.GetRequiredService<FakeReplicaWorkEndpoint>());

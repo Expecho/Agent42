@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Orleans.Concurrency;
 using Orleans.Placement;
 using Orleans.Runtime;
 
@@ -48,6 +49,35 @@ public interface IReplicaBroadcastSink
 }
 
 /// <summary>
+/// The owner side of a local-bridge channel reached from another replica (ADR 0180): the replica that holds the helper's socket. Implemented by the
+/// Backend; resolved optionally by the mailbox. A channel is a <c>handle</c> the owner picks; messages are JSON-RPC text.
+/// </summary>
+public interface IReplicaBridgeEndpoint
+{
+    /// <summary>Opens a channel on the live socket authenticated with <paramref name="keyHash"/>, whose replies go to <paramref name="consumerReplica"/>. 0 when no such socket is here.</summary>
+    Task<long> OpenAsync(string keyHash, string consumerReplica, CancellationToken cancellationToken);
+
+    /// <summary>Sends one JSON-RPC message to the helper on the channel.</summary>
+    Task SendAsync(long handle, string json, CancellationToken cancellationToken);
+
+    /// <summary>Closes the channel.</summary>
+    Task CloseAsync(long handle);
+
+    /// <summary>Closes and forgets the server's live socket if it is here (a revocation: Regenerate, delete, disable, mode switch).</summary>
+    Task EvictAsync(string userId, string serverId, string reason);
+}
+
+/// <summary>The consumer side: receives what the helper sent on a channel this replica opened through another one (ADR 0180).</summary>
+public interface IReplicaBridgeSink
+{
+    /// <summary>One JSON-RPC message from the helper, in arrival order.</summary>
+    void Deliver(long handle, string json);
+
+    /// <summary>The channel ended on the owner (socket lost, helper closed it, evicted).</summary>
+    void Closed(long handle, string reason);
+}
+
+/// <summary>
 /// One replica's mailbox (ADR 0176, spike S2): a grain keyed by the replica's name that lives on that replica, so a call from ANY replica
 /// reaches the owner of in-process work (a running fleet task's stop, answer and event stream). The key is the replica id, which is the
 /// Orleans <c>SiloName</c> (ADR 0174). Only the work's owner serves it; nobody else can.
@@ -62,6 +92,26 @@ public interface IReplicaMailboxGrain : IGrainWithStringKey
     /// <summary>A change another replica made to a live stream (canvas, office): handed to this replica's hubs (ADR 0178). Best effort; a missed one costs a client a re-sync.</summary>
     [Alias("BroadcastAsync")]
     Task BroadcastAsync(string kind, string key, string payload);
+
+    /// <summary>The owner's half of a bridge channel (ADR 0180). Open answers 0 when this replica holds no such socket.</summary>
+    [Alias("BridgeOpenAsync")]
+    Task<long> BridgeOpenAsync(string keyHash, string consumerReplica);
+
+    [Alias("BridgeSendAsync")]
+    Task BridgeSendAsync(long handle, string json);
+
+    [Alias("BridgeCloseAsync")]
+    Task BridgeCloseAsync(long handle);
+
+    [Alias("BridgeEvictAsync")]
+    Task BridgeEvictAsync(string userId, string serverId, string reason);
+
+    /// <summary>The consumer's half: what the owner's helper sent, and that the channel ended.</summary>
+    [Alias("BridgeDeliverAsync")]
+    Task BridgeDeliverAsync(long handle, string json);
+
+    [Alias("BridgeClosedAsync")]
+    Task BridgeClosedAsync(long handle, string reason);
 
     [Alias("FleetStopAsync")]
     Task<ReplicaCallOutcome> FleetStopAsync(string userId, string taskId);
@@ -80,6 +130,7 @@ public interface IReplicaMailboxGrain : IGrainWithStringKey
 /// dead owner would be swallowed). A caller reads the throw as "owner gone" and falls back to the store and the janitor.
 /// </summary>
 [PreferLocalPlacement]
+[Reentrant]
 public sealed class ReplicaMailboxGrain(ILocalSiloDetails silo, ILogger<ReplicaMailboxGrain> logger) : Grain, IReplicaMailboxGrain
 {
     private IReplicaWorkEndpoint? Endpoint => ServiceProvider.GetService<IReplicaWorkEndpoint>();
@@ -100,6 +151,29 @@ public sealed class ReplicaMailboxGrain(ILocalSiloDetails silo, ILogger<ReplicaM
     }
 
     public Task PingAsync() => Task.CompletedTask;
+
+    private IReplicaBridgeEndpoint? Bridge => ServiceProvider.GetService<IReplicaBridgeEndpoint>();
+
+    public async Task<long> BridgeOpenAsync(string keyHash, string consumerReplica)
+        => Bridge is { } bridge ? await bridge.OpenAsync(keyHash, consumerReplica, CancellationToken.None) : 0;
+
+    public Task BridgeSendAsync(long handle, string json) => Bridge?.SendAsync(handle, json, CancellationToken.None) ?? Task.CompletedTask;
+
+    public Task BridgeCloseAsync(long handle) => Bridge?.CloseAsync(handle) ?? Task.CompletedTask;
+
+    public Task BridgeEvictAsync(string userId, string serverId, string reason) => Bridge?.EvictAsync(userId, serverId, reason) ?? Task.CompletedTask;
+
+    public Task BridgeDeliverAsync(long handle, string json)
+    {
+        ServiceProvider.GetService<IReplicaBridgeSink>()?.Deliver(handle, json);
+        return Task.CompletedTask;
+    }
+
+    public Task BridgeClosedAsync(long handle, string reason)
+    {
+        ServiceProvider.GetService<IReplicaBridgeSink>()?.Closed(handle, reason);
+        return Task.CompletedTask;
+    }
 
     public Task BroadcastAsync(string kind, string key, string payload)
     {

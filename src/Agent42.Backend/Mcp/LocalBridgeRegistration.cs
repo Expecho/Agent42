@@ -1,3 +1,5 @@
+using Agent42.Agents;
+
 namespace Agent42.Backend;
 
 /// <summary>
@@ -18,6 +20,13 @@ public static class LocalBridgeRegistration
     {
         services.AddSingleton(_ => new LocalBridgeRegistry());
 
+        // Reaching a helper whose socket another replica holds, and revoking it there (ADR 0180).
+        services.AddSingleton<ReplicaBridgeEndpoint>();
+        services.AddSingleton<IReplicaBridgeEndpoint>(sp => sp.GetRequiredService<ReplicaBridgeEndpoint>());
+        services.AddHostedService(sp => sp.GetRequiredService<ReplicaBridgeEndpoint>());
+        services.AddSingleton<ReplicaBridgeClient>();
+        services.AddSingleton<IReplicaBridgeSink>(sp => sp.GetRequiredService<ReplicaBridgeClient>());
+
         var inner = services.LastOrDefault(d => d.ServiceType == typeof(IMcpConnectionFactory))
             ?? throw new InvalidOperationException(
                 "AddLocalBridge decorates IMcpConnectionFactory; register the inner factory first.");
@@ -25,7 +34,8 @@ public static class LocalBridgeRegistration
         services.AddSingleton<IMcpConnectionFactory>(sp => new LocalBridgeConnectionFactory(
             Resolve(sp, inner),
             sp.GetRequiredService<LocalBridgeRegistry>(),
-            sp.GetRequiredService<ILoggerFactory>()));
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetService<ReplicaBridgeClient>()));
     }
 
     /// <summary>
