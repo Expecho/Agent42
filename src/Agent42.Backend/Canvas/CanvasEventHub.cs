@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading.Channels;
 using Agent42.Agents;
 
@@ -41,12 +42,29 @@ public sealed record CanvasSubscribeResult(CanvasSubscribeStatus Status, CanvasS
 /// and never blocks the writer: the subscriber is removed and its stream ends with a
 /// <see cref="CanvasStreamItemKind.Resnapshot"/> item after the events already queued.</para>
 /// </summary>
-public sealed class CanvasEventHub(CanvasEventHubLimits? limits = null)
+public sealed class CanvasEventHub
 {
-    private readonly CanvasEventHubLimits _limits = limits ?? new CanvasEventHubLimits();
+    private const string BroadcastKind = "canvas";
+    private readonly ReplicaBroadcast? _broadcast;
+
+    private readonly CanvasEventHubLimits _limits;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, List<CanvasSubscription>> _byCanvas = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _byUser = new(StringComparer.Ordinal);
+
+    /// <summary>With a <paramref name="broadcast"/>, a change published here also reaches the subscribers on the other replicas (ADR 0178).</summary>
+    public CanvasEventHub(CanvasEventHubLimits? limits = null, ReplicaBroadcast? broadcast = null)
+    {
+        _limits = limits ?? new CanvasEventHubLimits();
+        _broadcast = broadcast;
+        broadcast?.Register(BroadcastKind, (key, payload) =>
+        {
+            if (JsonSerializer.Deserialize<CanvasEvent>(payload) is { } change)
+            {
+                PublishLocal(key, change);
+            }
+        });
+    }
 
     /// <summary>Subscribers currently attached to one canvas.</summary>
     public int SubscriberCount(string canvasKey)
@@ -102,6 +120,13 @@ public sealed class CanvasEventHub(CanvasEventHubLimits? limits = null)
     /// drops that subscriber. A <see cref="CanvasEventTypes.CanvasDeleted"/> event ends every stream after it.
     /// </summary>
     public void Publish(string canvasKey, CanvasEvent change)
+    {
+        PublishLocal(canvasKey, change);
+        _broadcast?.Send(BroadcastKind, canvasKey, JsonSerializer.Serialize(change));
+    }
+
+    /// <summary>Delivers to this replica's subscribers only (a change that arrived from another replica must not go round again).</summary>
+    internal void PublishLocal(string canvasKey, CanvasEvent change)
     {
         CanvasSubscription[] targets;
         lock (_gate)

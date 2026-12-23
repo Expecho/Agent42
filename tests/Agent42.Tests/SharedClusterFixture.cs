@@ -78,6 +78,7 @@ public class SharedClusterFixture : IAsyncLifetime
             services.GetRequiredService<RecordingChatDeliverySender>().Reset();
             services.GetRequiredService<FakeFleetLauncher>().Reset();
             services.GetRequiredService<FakeReplicaWorkEndpoint>().Reset();
+            services.GetRequiredService<Agent42.Backend.ReplicaBroadcast>().ForgetFailures();
             services.GetRequiredService<FakeCanvasWriter>().Reset();
             services.GetRequiredService<RecordingCanvasSweeper>().Reset();
             services.GetRequiredService<RecordingHindsightClient>().Reset();

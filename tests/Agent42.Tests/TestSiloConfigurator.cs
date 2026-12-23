@@ -136,6 +136,11 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             services.AddSingleton<FakeFleetLauncher>();
             services.AddSingleton<IFleetLauncher>(sp => sp.GetRequiredService<FakeFleetLauncher>());
             // The owner's end of the replica mailbox (ADR 0176): records which silo served a forwarded call.
+            // The live-stream hubs and their cross-replica broadcast (ADR 0178), one set per silo like a replica has.
+            services.AddSingleton<ReplicaBroadcast>();
+            services.AddSingleton<IReplicaBroadcastSink>(sp => sp.GetRequiredService<ReplicaBroadcast>());
+            services.AddSingleton<CanvasEventHub>();
+            services.AddSingleton<OfficePresenceHub>();
             services.AddSingleton<FakeReplicaWorkEndpoint>();
             services.AddSingleton<IReplicaWorkEndpoint>(sp => sp.GetRequiredService<FakeReplicaWorkEndpoint>());
             // The canvas writer port (plan canvas-chat-push): the recording stand-in, registered as its concrete type so a test can read

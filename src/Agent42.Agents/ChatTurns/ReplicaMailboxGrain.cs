@@ -38,6 +38,16 @@ public interface IReplicaWorkEndpoint
 }
 
 /// <summary>
+/// Receives a change another replica made, to hand to the local live-stream hubs (ADR 0178). Implemented by the Backend; resolved optionally by
+/// the mailbox. Works on THIS process only and never forwards again, so a broadcast cannot loop.
+/// </summary>
+public interface IReplicaBroadcastSink
+{
+    /// <summary>Delivers one change (<paramref name="kind"/> names the hub, <paramref name="key"/> its stream, <paramref name="payload"/> the JSON change) to the local subscribers.</summary>
+    void Receive(string kind, string key, string payload);
+}
+
+/// <summary>
 /// One replica's mailbox (ADR 0176, spike S2): a grain keyed by the replica's name that lives on that replica, so a call from ANY replica
 /// reaches the owner of in-process work (a running fleet task's stop, answer and event stream). The key is the replica id, which is the
 /// Orleans <c>SiloName</c> (ADR 0174). Only the work's owner serves it; nobody else can.
@@ -48,6 +58,10 @@ public interface IReplicaMailboxGrain : IGrainWithStringKey
     /// <summary>Activates the mailbox on its owner and answers; the owner's startup calls it, and a caller uses it to ask "is the owner alive".</summary>
     [Alias("PingAsync")]
     Task PingAsync();
+
+    /// <summary>A change another replica made to a live stream (canvas, office): handed to this replica's hubs (ADR 0178). Best effort; a missed one costs a client a re-sync.</summary>
+    [Alias("BroadcastAsync")]
+    Task BroadcastAsync(string kind, string key, string payload);
 
     [Alias("FleetStopAsync")]
     Task<ReplicaCallOutcome> FleetStopAsync(string userId, string taskId);
@@ -86,6 +100,12 @@ public sealed class ReplicaMailboxGrain(ILocalSiloDetails silo, ILogger<ReplicaM
     }
 
     public Task PingAsync() => Task.CompletedTask;
+
+    public Task BroadcastAsync(string kind, string key, string payload)
+    {
+        ServiceProvider.GetService<IReplicaBroadcastSink>()?.Receive(kind, key, payload);
+        return Task.CompletedTask;
+    }
 
     public async Task<ReplicaCallOutcome> FleetStopAsync(string userId, string taskId)
         => Endpoint is { } endpoint ? await endpoint.StopFleetTaskHereAsync(userId, taskId, CancellationToken.None) : ReplicaCallOutcome.NotFound;
