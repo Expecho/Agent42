@@ -147,7 +147,38 @@ public static class PostgresSilo
         return host;
     }
 
-    private static int FreePort()
+    /// <summary>
+    /// A silo through the SAME <c>UseClustering</c> and <c>UseLocalStorage</c> calls <c>Program.cs</c> reaches (ADR 0174), on the
+    /// given ports, with membership in the Postgres under test. Only the silo name is overridden, because two in-process silos
+    /// share one <see cref="Agent42.Agents.ReplicaName"/>.
+    /// </summary>
+    public static async Task<IHost> StartClusteredAsync(string connectionString, string siloName, int? siloPort = null, int? gatewayPort = null)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Storage:Provider"] = "local",
+            ["ConnectionStrings:postgres"] = connectionString,
+            [ClusteringRegistration.AdvertisedIpKey] = "127.0.0.1",
+            ["Orleans:SiloPort"] = (siloPort ?? FreePort()).ToString(),
+            ["Orleans:GatewayPort"] = (gatewayPort ?? FreePort()).ToString(),
+        });
+        builder.Services.AddPostgres(builder.Configuration);
+        builder.UseOrleans(silo =>
+        {
+            silo.UseClustering(builder.Configuration);
+            silo.Configure<Orleans.Configuration.SiloOptions>(o => o.SiloName = siloName);
+            silo.UseLocalStorage(builder.Configuration);
+        });
+
+        var host = builder.Build();
+        await host.StartAsync();
+        return host;
+    }
+
+    public static int FreePort()
+
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

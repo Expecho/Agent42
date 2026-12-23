@@ -128,7 +128,7 @@ verified set at plan time):
 - **Single replica is load-bearing (rule 12) and the token registry joins that list.** In-memory, so a revision
   rollover kills live tokens; the run is dying anyway and the tool re-mints. Rejected alternative: stateless
   Data-Protection time-limited tokens, which survive replicas and restarts but cannot be revoked at run end and add a
-  key-ring dependency. If the untracked `.agentic/specs/plan-orleans-clustering.md` is ever executed, this registry is
+  key-ring dependency. If the untracked `.agentic/specs/completed/plan-orleans-clustering.md` (superseded by `plan-multi-node-resilience.md`) is ever executed, this registry is
   one of the things it must move (say so in the ADR). Not read for this plan.
 - **Egress (rule 13):** agent code can send arbitrary content to any provider the user configured, including ones not
   chosen as a chat model. That is an ADR 0013 extension, recorded as one in ADR 0140. It is opt-in per chat/agent via a

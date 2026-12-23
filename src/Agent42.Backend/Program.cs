@@ -171,6 +171,7 @@ builder.Services.AddCanvasMaps(builder.Configuration);
 // The resumable chat turn (ADR 0153): a turn is pumped in the Backend and its replay log kept in the chat-turns Blob
 // container (files when self-hosting), so a dead socket, an F5 or a second device can rejoin a turn in flight.
 builder.Services.AddChatTurns(builder.Configuration);
+builder.Services.AddInFlightShutdown(builder.Configuration); // ADR 0174: the Interrupted barrier at the silo's Active stage + the host's shutdown timeout
 
 // Single-agent background runs (ADR 0165): one prompt detached to run in its own chat through the resumable-turn runner above, with
 // its result posted back to the origin. After AddChatTurns, before AddAgent42Silo (it is the grain's launcher port).
@@ -193,8 +194,8 @@ builder.Services.AddAgent42Api();
 builder.Services.AddAgent42Silo();
 
 // Orleans silo: clustering comes from the Aspire Orleans resource when running
-// under Aspire orchestration; localhost clustering is the fallback for a single
-// standalone instance (e.g. one Container App replica with no Aspire AppHost).
+// under Aspire orchestration, otherwise from the storage provider's membership table
+// (Cosmos, or Postgres when local; ClusteringRegistration, ADR 0174).
 // the agent state and reminders are persisted by the storage provider (Cosmos, or Postgres when local).
 builder.UseOrleans(silo =>
 {
@@ -211,10 +212,7 @@ builder.UseOrleans(silo =>
     silo.AddActivityPropagation();
     silo.AddDashboard(); // ADR 0062. Consequences + why NOT the community package: Directory.Packages.props.
 
-    if (string.IsNullOrEmpty(builder.Configuration["Orleans:Clustering:ProviderType"]))
-    {
-        silo.UseLocalhostClustering();
-    }
+    silo.UseClustering(builder.Configuration); // ADR 0174: real membership, the pinned ServiceId, the silo name = the replica id
 
     silo.UseStorageProvider(builder.Configuration);
 });

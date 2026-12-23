@@ -26,6 +26,8 @@ public static class PostgresSchema
         ("PostgreSQL-Main.sql", "orleansquery"),
         ("PostgreSQL-Persistence.sql", "orleansstorage"),
         ("PostgreSQL-Reminders.sql", "orleansreminderstable"),
+        // Cluster membership (ADR 0174). Inserts into OrleansQuery, so after Main. Orleans v10.4.2's own script.
+        ("PostgreSQL-Clustering.sql", "orleansmembershiptable"),
     ];
 
     public static async Task EnsureAsync(

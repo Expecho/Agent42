@@ -3,12 +3,14 @@ id: 0001
 date: 2026-07-05
 status: accepted
 tags: [architecture, orleans, agent-framework]
-amended_by: [0074, 0127]
+amended_by: [0074, 0127, 0174]
 ---
 
 # Host each conversation as an Orleans grain wrapping an Agent Framework agent
 
 > **Amended by [ADR 0127](0127-self-hosting-local-storage-provider.md) (2026-11-14): grain state and reminders can live in Postgres (`Storage:Provider = local`).** Cosmos persistence below is the `azure` provider.
+
+> **Amended by [ADR 0174](0174-real-clustering-and-graceful-interrupt.md) (2026-12-22): the silo no longer falls back to localhost clustering.** Membership is a Cosmos (Azure) or Postgres (local) table, so replicas form one cluster. The Container App is still pinned to one replica, now for the in-process state of CLAUDE.md rule 12, until the multi-node plan's Phase 4.
 
 > **Amended by [ADR 0074](0074-identity-alias-for-a-second-entra-account.md) (2026-09-13).**
 > The Consequences below say grain keys are `{userId}/{conversationId}`, "so one user can never

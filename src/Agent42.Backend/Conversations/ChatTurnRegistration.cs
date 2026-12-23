@@ -35,6 +35,7 @@ public static class ChatTurnRegistration
         services.AddSingleton<ChatTurnTail>();
         services.AddSingleton<ChatTurnRunner>();
         services.AddHostedService(sp => sp.GetRequiredService<ChatTurnRunner>());
+        services.AddSingleton<IInFlightWork>(sp => sp.GetRequiredService<ChatTurnRunner>());
         services.AddHostedService<ChatTurnSweeper>();
     }
 }

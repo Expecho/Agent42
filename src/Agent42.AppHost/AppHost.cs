@@ -14,6 +14,7 @@ var cosmos = builder.AddAzureCosmosDB("cosmos")
 var cosmosDb = cosmos.AddCosmosDatabase("agent42");
 cosmosDb.AddContainer("agent-state", "/PartitionKey");
 cosmosDb.AddContainer("reminders", "/PartitionKey");
+cosmosDb.AddContainer("membership", "/ClusterId"); // ADR 0174; unused under Aspire (its own clustering), seeded for parity with Bicep
 
 // Blob storage backs image attachments (Azurite emulator when running locally). Note: a local
 // full-stack run against the real model still can't deliver images to it — Azure OpenAI can't

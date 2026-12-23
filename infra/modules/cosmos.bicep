@@ -10,6 +10,9 @@ param databaseName string
 @description('Cosmos DB SQL container name used for Orleans grain storage.')
 param containerName string
 
+@description('Cosmos DB SQL container name used for Orleans cluster membership (ADR 0174). Partition key /ClusterId, which Orleans.Clustering.Cosmos requires.')
+param membershipContainerName string
+
 @description('Cosmos DB SQL container name used for Orleans durable reminders.')
 param remindersContainerName string
 
@@ -75,6 +78,25 @@ resource container 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/container
       id: containerName
       partitionKey: {
         paths: ['/PartitionKey']
+        kind: 'Hash'
+      }
+    }
+  }
+}
+
+// Orleans cluster membership (ADR 0174). Pre-created for the same reason as the containers above: the account has
+// disableLocalAuth: true and the AAD data-plane role cannot create containers, so UseCosmosClustering runs with
+// IsResourceCreationEnabled = false. Partition key /ClusterId is Orleans.Clustering.Cosmos's own (spike S3: one
+// version entity plus one entity per silo, all in the ClusterId partition). Tiny and write-light (an IAmAlive per silo
+// every ~30 s), so no indexing tuning.
+resource membershipContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2026-03-15' = {
+  parent: database
+  name: membershipContainerName
+  properties: {
+    resource: {
+      id: membershipContainerName
+      partitionKey: {
+        paths: ['/ClusterId']
         kind: 'Hash'
       }
     }

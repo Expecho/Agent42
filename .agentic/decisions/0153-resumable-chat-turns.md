@@ -14,7 +14,7 @@ amended_by: []
 ## Context
 A chat turn was the HTTP response of its own `POST`. A lost socket (a frozen PWA, an F5) lost the live view, and the client
 could only poll the history for about 30 seconds (ADR 0046). A research turn, or a second device, could not rejoin at all.
-The user also wants scale-out past one replica to stay possible (`.agentic/specs/plan-orleans-clustering.md`), so the feature
+The user also wants scale-out past one replica to stay possible (`.agentic/specs/completed/plan-orleans-clustering.md`), so the feature
 must be correct with N replicas by construction, not by the accident of one process.
 
 ## Decision
