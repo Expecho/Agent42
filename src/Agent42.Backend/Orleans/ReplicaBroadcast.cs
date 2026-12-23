@@ -12,7 +12,7 @@ namespace Agent42.Backend;
 /// the clients already tolerate a gap by re-reading by revision, so a lost message is cheap and a lossless transport is not worth a new dependency.
 ///
 /// <para><b>Best effort, in order per sender.</b> Each peer has a queue and a sender of its own (one message at a time, bounded by a timeout), so
-/// one replica's changes reach a peer in the order it made them. A full queue drops the new message; a peer that does not answer is skipped for 30 s (its backlog is dropped) and only it is affected. Peers are
+/// one replica's changes reach a peer in the order it made them. A full queue drops the new message; a peer that does not answer is skipped for 10 s (its backlog is dropped) and only it is affected. Peers are
 /// the other <c>Active</c> silos of the membership table; with no silo (DevHost without Orleans clustering, a unit test) there are none and a send is a no-op.</para>
 /// </summary>
 public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaBroadcast> logger) : IReplicaBroadcastSink, IDisposable
@@ -20,7 +20,7 @@ public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaB
     private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(5);
     private const int QueueDepth = 4096;
 
-    private static readonly TimeSpan CoolOff = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan CoolOff = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentDictionary<string, Action<string, string>> _handlers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, PeerQueue> _peers = new(StringComparer.Ordinal);
@@ -73,6 +73,15 @@ public sealed class ReplicaBroadcast(IServiceProvider services, ILogger<ReplicaB
         catch (Exception ex)
         {
             logger.LogWarning(ex, "A broadcast of kind {Kind} could not be applied", kind);
+        }
+    }
+
+    /// <summary>Clears every peer's cool-off (a test shares one silo across many tests, and one that broadcast before a mailbox existed must not mute the next).</summary>
+    public void ForgetFailures()
+    {
+        foreach (var peer in _peers.Values)
+        {
+            Interlocked.Exchange(ref peer.CoolUntilTicks, 0);
         }
     }
 
