@@ -12,9 +12,9 @@ namespace Agent42.Backend;
 ///
 /// <para><b>It is bounded by bytes as well as by count</b>, and truncates an oversize value on the way in
 /// — see <see cref="DiagnosticsConfig"/> for why a count-only bound is an out-of-memory bug rather than
-/// an untidiness. This is also a single-replica structure: <c>infra/main.bicep</c> pins
-/// <c>minReplicas = maxReplicas = 1</c>, so one buffer is the whole cluster's view. A future scale-out
-/// would make <c>/logs</c> show whichever replica answered the poll.</para>
+/// an untidiness. This is also a per-replica structure: <c>infra/main.bicep</c> defaults (ADR 0181)
+/// <c>maxReplicas</c> to 1, so one buffer is the whole view only at one replica. With more
+/// replicas <c>/logs</c> shows whichever replica answered the poll (documented per replica).</para>
 /// </summary>
 public sealed class LiveTelemetryBuffer
 {

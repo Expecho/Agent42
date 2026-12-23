@@ -27,7 +27,7 @@ public sealed record CanvasShareLiveSettings(
 }
 
 /// <summary>
-/// In-process count of the open public live streams, per share token and overall (CLAUDE.md rule 12: single replica, so a process
+/// In-process count of the open public live streams, per share token and overall (CLAUDE.md rule 12: per replica, so a process
 /// counter is the whole truth). Callers key it only by a token that RESOLVED, so a guesser cannot grow the dictionary; a key that
 /// reaches zero is dropped. Also owns the <c>canvas.share.live.connections</c> gauge.
 /// </summary>

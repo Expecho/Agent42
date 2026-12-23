@@ -4,7 +4,7 @@ namespace Agent42.Backend;
 
 /// <summary>
 /// The in-process, per-user aggregator behind <c>/office/</c> (ADR 0173): the last state of every avatar, a monotonically
-/// increasing seq per user, and bounded subscriber queues. Single replica is load-bearing (CLAUDE.md rule 12) and the state is
+/// increasing seq per user, and bounded subscriber queues. Each replica has its own hub (signals are broadcast to the others, ADR 0178) and the state is
 /// derived, never authoritative: a restart empties it and the snapshot rebuilds the roster from grains.
 ///
 /// <para><b>Refcount rule.</b> A stored agent can work in two turns at once. The hub keeps the active turn ids per avatar; the

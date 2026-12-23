@@ -21,7 +21,7 @@ namespace Agent42.Backend;
 /// parallel up to <see cref="MaxConcurrentTurns"/>.</item>
 /// </list>
 ///
-/// <para>The queue, the guards and the dedupe are in-process: correct only on a single replica (CLAUDE.md rule 12).</para>
+/// <para>The queue, the guards and the dedupe are in-process: correct only on the lease holder (CLAUDE.md rule 12, ADR 0179).</para>
 /// </summary>
 public sealed partial class ChatTurnPipeline : IChatInboundSink
 {
@@ -60,7 +60,7 @@ public sealed partial class ChatTurnPipeline : IChatInboundSink
     /// <summary>
     /// The model/agent commands, inbound files and voice notes are collaborators (cc-05), each owning its own optional
     /// ports; this keeps dispatch, the dedupe, the per-conversation queue and the turn driver, which are the in-process
-    /// single-replica state (CLAUDE.md rule 12) and so stay here.
+    /// lease-holder state (CLAUDE.md rule 12) and so stay here.
     /// </summary>
     public ChatTurnPipeline(
         IGrainFactory grains,

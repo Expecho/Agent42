@@ -21,7 +21,7 @@ public enum FleetOutcome { Ok, NotFound, Conflict }
 /// <summary>
 /// Runs agent fleet tasks in-process (ADR 0097), NOT in a grain: each task runs on a background <see cref="Task"/>,
 /// and its state, result and event log are persisted in <see cref="IFleetStore"/>. The registry of running tasks, their
-/// open questions and their live subscribers is in-process, which relies on the single replica (CLAUDE.md rule 12).
+/// open questions and their live subscribers is in-process, which is per replica and reached through the replica mailbox (CLAUDE.md rule 12, ADR 0176).
 /// Each user runs at most one task, and <c>Fleet:MaxConcurrentTasks</c> caps all users together. A task stored as
 /// running that is not in the registry (the app restarted) is rewritten as <c>interrupted</c> when it is read. On
 /// shutdown the running tasks are cancelled and persisted as <c>interrupted</c>, best effort.

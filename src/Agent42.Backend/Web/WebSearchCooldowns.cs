@@ -6,7 +6,7 @@ namespace Agent42.Backend;
 public sealed record BenchedProvider(string Name, WebSearchFailureKind Kind, DateTimeOffset Until);
 
 /// <summary>
-/// In-memory, per-process record of which keyed providers are benched and until when (ADR 0155). Single replica is
+/// In-memory, per-process record of which keyed providers are benched and until when (ADR 0155). Per replica is
 /// load-bearing (CLAUDE.md rule 12), so a restart relearns it. Takes a <see cref="TimeProvider"/> so tests control time.
 /// </summary>
 public sealed class WebSearchCooldowns(TimeProvider? time = null)

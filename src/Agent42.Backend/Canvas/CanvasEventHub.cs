@@ -31,7 +31,7 @@ public sealed record CanvasSubscribeResult(CanvasSubscribeStatus Status, CanvasS
 
 /// <summary>
 /// In-process fan-out of canvas changes to live SSE subscribers (plan-canvas K9). The canvas service publishes AFTER the
-/// grain write, carrying the grain's revision; the hub never invents one. Single replica is load-bearing (CLAUDE.md rule 12),
+/// grain write, carrying the grain's revision; the hub never invents one. Each replica has its own hub and a change is broadcast to the others (ADR 0178),
 /// durable truth is the grain plus the blob, so a restart only costs the clients a resubscribe.
 ///
 /// <para><b>Exactly once.</b> <see cref="SubscribeAsync"/> registers the subscriber FIRST, then takes the snapshot. An event

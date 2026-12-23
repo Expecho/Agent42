@@ -21,7 +21,7 @@ public interface ICopilotModelLister
 public sealed record CopilotListing(IReadOnlyList<CopilotListedModel> Models, bool AuthRejected = false);
 
 /// <summary>
-/// The models of each connected user's GitHub Copilot plan (ADR 0108), cached in process (single replica, CLAUDE.md
+/// The models of each connected user's GitHub Copilot plan (ADR 0108), cached in process (per replica, CLAUDE.md
 /// rule 12) so <c>/api/models</c> does not ask the runtime on every call. Keyed by a hash of the token, never the token
 /// itself, so a reconnect (a new token) is a new entry. A listing is bounded by <see cref="DefaultTimeout"/>, and any failure
 /// (runtime missing, GitHub down, a revoked token) gives an empty list and a log line, never an exception: the picker

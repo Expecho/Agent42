@@ -6,7 +6,7 @@ namespace Agent42.Backend;
 /// <summary>
 /// <see cref="ICanvasSweeper"/> over <see cref="CanvasService"/> (ADR 0166 amendment, plan 3 item B). The reminder tick asks, this
 /// runs the sweep on its own task so the index grain's mailbox is free when the sweep calls back into it. At most one sweep runs per
-/// user: a tick that lands while the previous one still runs is dropped (in-process, single replica, rule 12). Never runs a model.
+/// user: a tick that lands while the previous one still runs is dropped (in-process, per replica, rule 12). Never runs a model.
 /// </summary>
 public sealed class CanvasSweeper(CanvasService service, ILogger<CanvasSweeper> logger) : ICanvasSweeper
 {
