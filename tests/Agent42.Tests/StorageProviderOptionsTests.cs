@@ -65,7 +65,8 @@ public sealed class StorageProviderOptionsTests
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:cosmos"] = $"AccountEndpoint=https://localhost:8081/;AccountKey={EmulatorKey}",
-            ["Storage:BlobEndpoint"] = "https://example.blob.core.windows.net",
+            // The AppHost path (Azurite): the in-memory index twins are allowed there. A real blob endpoint without the index names fails the start (ProdStoreAssert).
+            ["ConnectionStrings:blobs"] = "UseDevelopmentStorage=true",
         });
 
         builder.AddStorageProvider(new DefaultAzureCredential());

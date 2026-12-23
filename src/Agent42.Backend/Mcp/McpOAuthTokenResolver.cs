@@ -91,8 +91,13 @@ public sealed class McpOAuthTokenResolver
 
         var gate = _gates.GetOrAdd((userId, serverId), _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
+        // The process gate keeps this replica's callers in a queue; the lease keeps the OTHER replicas out (ADR 0177): a rotating refresh token
+        // spent twice is a lost connection.
+        var lease = _grains.GetGrain<IClusterLeaseGrain>(RefreshLeaseKey(userId, serverId));
+        var holder = Guid.NewGuid().ToString("N");
         try
         {
+            await AcquireRefreshLeaseAsync(lease, holder, cancellationToken);
             // Re-read inside the gate: whoever held it before us has usually refreshed already.
             (server, tokens) = await ReadAsync(userId, serverId);
             if (server is null || tokens is null)
@@ -106,7 +111,43 @@ public sealed class McpOAuthTokenResolver
         }
         finally
         {
-            gate.Release();
+            try
+            {
+                await ReleaseRefreshLeaseAsync(lease, holder);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+    }
+
+    // A refresh is one HTTP call: a lease that outlives it by this much is a crashed holder, not a slow one.
+    private static readonly TimeSpan RefreshLeaseTtl = TimeSpan.FromSeconds(45);
+
+    private static string RefreshLeaseKey(string userId, string serverId) => $"mcp-oauth-refresh:{userId}:{serverId}";
+
+    // Waits for the lease, then proceeds either way once it has waited out a whole TTL: a holder that died has expired by then.
+    private static async Task AcquireRefreshLeaseAsync(IClusterLeaseGrain lease, string holder, CancellationToken cancellationToken)
+    {
+        var giveUp = DateTimeOffset.UtcNow + RefreshLeaseTtl;
+        while (!await lease.TryAcquireAsync(holder, RefreshLeaseTtl) && DateTimeOffset.UtcNow < giveUp)
+        {
+            await Task.Delay(RefreshLeasePoll, cancellationToken);
+        }
+    }
+
+    private static readonly TimeSpan RefreshLeasePoll = TimeSpan.FromMilliseconds(150);
+
+    private async Task ReleaseRefreshLeaseAsync(IClusterLeaseGrain lease, string holder)
+    {
+        try
+        {
+            await lease.ReleaseAsync(holder);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "The OAuth refresh lease could not be released; it expires by itself");
         }
     }
 

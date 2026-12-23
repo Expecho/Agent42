@@ -26,6 +26,26 @@ public sealed class AgentEvalRunnerTests(SharedClusterFixture fixture) : SharedC
     private Task<EvalRunReport> RunAsync(string user, AgentDefinition agent, EvalRunOptions? options, params EvalCase[] cases)
         => AgentEvalRunner.RunAsync(Cluster.GrainFactory, SiloServices, new EvalRunRequest(user, agent, cases), options ?? Quick);
 
+    // ADR 0177: the gate is a cluster lease, so a run that another replica holds refuses this one, and the lease is given back afterwards.
+    [Fact]
+    public async Task EvalGate_AcrossReplicas()
+    {
+        var user = NewUser();
+        var lease = Cluster.GrainFactory.GetGrain<IClusterLeaseGrain>("eval-run:" + user);
+        // Held under the name a fixed-holder implementation would use ("run"): a second run must still be refused.
+        Assert.True(await lease.TryAcquireAsync("run", TimeSpan.FromMinutes(5)));
+
+        var refused = await RunAsync(user, Agent(), null, Case("hi", new EvalAssertion("answerContains", Value: "Hello")));
+
+        Assert.Equal(AgentEvalRunner.InProgress, refused.Refusal);
+        Assert.False(AgentEvalRunner.IsRunning(user)); // this replica did not keep its own flag after losing the lease
+
+        await lease.ReleaseAsync("run");
+        var ran = await RunAsync(user, Agent(), null, Case("hi", new EvalAssertion("answerContains", Value: "Hello")));
+        Assert.Null(ran.Refusal);
+        await TestWait.WaitUntilAsync(async () => !await lease.IsHeldAsync(), "the eval lease to be given back");
+    }
+
     // AC7/AC1: the trajectory (tool name, arguments, result) is captured and asserted on.
     [Fact]
     public async Task EvalRun_CapturesTrajectory_AndPasses()

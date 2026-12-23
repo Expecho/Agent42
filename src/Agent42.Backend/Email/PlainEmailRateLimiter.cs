@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Agent42.Agents;
 
 namespace Agent42.Backend;
 
@@ -8,10 +9,10 @@ namespace Agent42.Backend;
 ///
 /// <para><b>What it bounds, honestly:</b> cost and noise. It does not bound injection (one email can instruct the
 /// agent), and it adds a denial channel: an attacker can use up the hour's quota so the owner's own forwards get 406.
-/// In-process like <see cref="MailgunReplayGuard"/> and only sound as a single replica (rule 12); it resets on
-/// restart. A limit of 0 means unlimited.</para>
+/// With a silo the window is a cluster-wide counter (<see cref="IClusterWindowGrain"/>, ADR 0177), so the cap does not multiply by the
+/// replica count; without one it is in-process and resets on restart. A limit of 0 means unlimited.</para>
 /// </summary>
-public sealed class PlainEmailRateLimiter(int maxPerHour)
+public sealed class PlainEmailRateLimiter(int maxPerHour, IGrainFactory? grains = null)
 {
     /// <summary>The default cap per agent per hour.</summary>
     public const int DefaultMaxPerHour = 30;
@@ -20,7 +21,12 @@ public sealed class PlainEmailRateLimiter(int maxPerHour)
 
     private readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> _hits = new(StringComparer.Ordinal);
 
-    /// <summary>Counts one message for <paramref name="agentKey"/>: true while under the cap, false once it is reached.</summary>
+    /// <summary>Counts one message for <paramref name="agentKey"/>: true while under the cap on all replicas together, false once it is reached.</summary>
+    public async Task<bool> TryAcquireAsync(string agentKey, DateTimeOffset now)
+        => maxPerHour <= 0 || (grains is null
+            ? TryAcquire(agentKey, now)
+            : await grains.GetGrain<IClusterWindowGrain>("email-plain:" + agentKey).TryAcquireAsync(maxPerHour, Window));
+
     public bool TryAcquire(string agentKey, DateTimeOffset now)
     {
         if (maxPerHour <= 0)

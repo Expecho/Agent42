@@ -58,7 +58,7 @@ public sealed partial class BackgroundRunService(
         }
 
         var handle = new RunHandle(userId, Guid.NewGuid().ToString("N"));
-        var (capRefusal, kind) = TryReserve(handle);
+        var (capRefusal, kind) = await TryReserveAsync(handle);
         if (capRefusal is not null)
         {
             return new BackgroundRunLaunchResult(null, capRefusal, kind);
@@ -95,6 +95,78 @@ public sealed partial class BackgroundRunService(
             : null;
     }
 
+    // The caps hold across replicas (ADR 0177): the process-local reservation first, then a lease for the user and one of N slot leases in the
+    // cluster. Taken BEFORE anything is started. A run's leases are held by its run id, so a re-drive of a dead replica's run re-takes its own.
+    private async Task<(string? Text, BackgroundRunRefusal Kind)> TryReserveAsync(RunHandle handle)
+    {
+        var local = TryReserve(handle);
+        if (local.Text is not null)
+        {
+            return local;
+        }
+
+        var cluster = await TryReserveClusterAsync(handle);
+        if (cluster.Text is not null)
+        {
+            lock (_gate)
+            {
+                _running.Remove(handle.RunId);
+            }
+        }
+
+        return cluster;
+    }
+
+    private IClusterLeaseGrain UserLease(string userId) => grains.GetGrain<IClusterLeaseGrain>("bgrun-user:" + userId);
+
+    private IClusterLeaseGrain SlotLease(int slot) => grains.GetGrain<IClusterLeaseGrain>("bgrun-slot:" + slot);
+
+    // Long enough for the run and the backstop that settles it; a replica that dies holding it frees the slot when it expires.
+    private TimeSpan LeaseTtl => options.Deadline + TimeSpan.FromMinutes(2);
+
+    private async Task<(string? Text, BackgroundRunRefusal Kind)> TryReserveClusterAsync(RunHandle handle)
+    {
+        if (!await UserLease(handle.UserId).TryAcquireAsync(handle.RunId, LeaseTtl))
+        {
+            return ("You already have a background run going. Wait for it to finish, or stop it, first.", BackgroundRunRefusal.UserBusy);
+        }
+
+        // A re-drive: the first attempt's replica is gone and its slot lease is still held under this run id. Free it, so the run does not
+        // occupy two slots until the old one expires.
+        for (var slot = 0; handle.AttemptsUsed > 0 && slot < options.MaxConcurrentRuns; slot++)
+        {
+            await SlotLease(slot).ReleaseAsync(handle.RunId);
+        }
+
+        for (var slot = 0; slot < options.MaxConcurrentRuns; slot++)
+        {
+            if (await SlotLease(slot).TryAcquireAsync(handle.RunId, LeaseTtl))
+            {
+                handle.Slot = slot;
+                return (null, BackgroundRunRefusal.Failed);
+            }
+        }
+
+        await UserLease(handle.UserId).ReleaseAsync(handle.RunId);
+        return ("Too many background runs are going right now. Try again in a few minutes.", BackgroundRunRefusal.AtCapacity);
+    }
+
+    private async Task ReleaseLeasesAsync(RunHandle handle)
+    {
+        try
+        {
+            await UserLease(handle.UserId).ReleaseAsync(handle.RunId);
+            if (handle.Slot >= 0)
+            {
+                await SlotLease(handle.Slot).ReleaseAsync(handle.RunId);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Background run {RunId}: its cluster leases could not be released; they expire by themselves", handle.RunId);
+        }
+    }
+
     // One running run per user, and a small global cap. Reserved under the lock BEFORE anything is started, so two starts cannot both pass.
     private (string? Text, BackgroundRunRefusal Kind) TryReserve(RunHandle handle)
     {
@@ -115,8 +187,13 @@ public sealed partial class BackgroundRunService(
         }
     }
 
-    private void Release(RunHandle handle)
+    // The run leaves the process registry only AFTER its cluster leases are released, so "no run here" also means "its slots are free": a
+    // start right after the last run ends is not refused by a lease that was still being given back.
+    private void Release(RunHandle handle) => _ = ReleaseAsync(handle);
+
+    private async Task ReleaseAsync(RunHandle handle)
     {
+        await ReleaseLeasesAsync(handle);
         lock (_gate)
         {
             _running.Remove(handle.RunId);
@@ -368,6 +445,9 @@ public sealed partial class BackgroundRunService(
 
         /// <summary>How many automatic re-drives this run had when this handle started (ADR 0175): 0 for the first go. Compared with <c>MaxRedrives</c> to decide whether a graceful stop leaves it for a re-drive.</summary>
         public int AttemptsUsed { get; init; }
+
+        /// <summary>The cluster slot lease this run holds (ADR 0177), or -1 before one is taken.</summary>
+        public int Slot { get; set; } = -1;
 
         public void StartWatchdog(TimeSpan after, TimeProvider time, Func<Task> onDeadline)
         {

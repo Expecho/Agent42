@@ -79,7 +79,7 @@ public static partial class AgentApi
 
         // A refusal ran nothing: busy is a conflict, everything else is a request the caller can change.
         return report.Refusal is { } refusal
-            ? Results.Text(refusal, "text/plain", statusCode: AgentEvalRunner.IsRunning(userId) && refusal.Contains("in progress", StringComparison.Ordinal)
+            ? Results.Text(refusal, "text/plain", statusCode: refusal == AgentEvalRunner.InProgress
                 ? StatusCodes.Status409Conflict
                 : StatusCodes.Status400BadRequest)
             : Results.Json(report);

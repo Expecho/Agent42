@@ -117,6 +117,28 @@ public sealed class McpOAuthTokenResolverTests(SharedClusterFixture fixture) : S
         Assert.All(results, r => Assert.Equal("access-new", r.AccessToken));
     }
 
+    // ADR 0177 (R10): two REPLICAS (two resolvers, so two process gates) refresh one rotating token once, through the cluster lease.
+    [Fact]
+    public async Task McpOAuthRefresh_TwoReplicas_SingleRefresh()
+    {
+        const string user = "oauth-res-two-replicas";
+        await SeedAsync(user, Tokens());
+        var replicaA = NewResolver();
+        var replicaB = NewResolver();
+        _endpoint.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = replicaA.ResolveAsync(user, "o1");
+        var second = replicaB.ResolveAsync(user, "o1");
+        await TestWait.WaitUntilAsync(() => _endpoint.Calls >= 1);
+        await Task.Delay(300); // long enough for the other replica to have called the endpoint too, if nothing held it back
+        _endpoint.Gate.SetResult();
+
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal(1, _endpoint.Calls);
+        Assert.All(results, r => Assert.Equal("access-new", r.AccessToken));
+    }
+
     // AC4b — a refresh whose write loses the compare-and-swap to the OAuth callback's fresh consent keeps the
     // consent's bundle, and returns ITS token.
     [Fact]

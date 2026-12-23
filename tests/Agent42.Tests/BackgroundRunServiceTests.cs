@@ -238,6 +238,34 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         Assert.NotNull((await harness.Service.StartAsync("bgcap-a", "", "after", null)).RunId);
     }
 
+    // ADR 0177 (plan step 15): the caps hold across replicas. A second service over the same cluster has an empty in-process registry, like the
+    // other replica; the user rule and the global cap come from the cluster leases.
+    [Fact]
+    public async Task BackgroundRunCaps_AcrossReplicas()
+    {
+        using var harness = new Harness(Cluster, new BackgroundRunOptions { MaxConcurrentRuns = 1 });
+        var replicaA = harness.Service;
+        var replicaB = harness.Create(new BackgroundRunOptions { MaxConcurrentRuns = 1 });
+        var first = (await replicaA.StartAsync("bgx-a", "", SlowTask, null)).RunId!;
+
+        var sameUser = await replicaB.StartAsync("bgx-a", "", "another", null);
+        var overGlobal = await replicaB.StartAsync("bgx-b", "", "third", null);
+
+        Assert.Null(sameUser.RunId);
+        Assert.Equal(BackgroundRunRefusal.UserBusy, sameUser.Refusal);
+        Assert.Null(overGlobal.RunId);
+        Assert.Equal(BackgroundRunRefusal.AtCapacity, overGlobal.Refusal);
+        Assert.Equal(0, replicaB.RunningRuns); // a refusal leaves nothing reserved on this replica
+
+        await Chat("bgx-a", first).StopAsync();
+        await WaitTerminalAsync("bgx-a", first);
+        await TestWait.WaitUntilAsync(() => replicaA.RunningRuns == 0, "the slot and the user lease to be released");
+        var afterwards = await replicaB.StartAsync("bgx-b", "", SlowTask, null);
+        Assert.NotNull(afterwards.RunId);
+        await Chat("bgx-b", afterwards.RunId!).StopAsync();
+        await WaitTerminalAsync("bgx-b", afterwards.RunId!);
+    }
+
     [Fact]
     public async Task Watchdog_StopsAtDeadline()
     {

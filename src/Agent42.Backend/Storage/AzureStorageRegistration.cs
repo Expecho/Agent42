@@ -16,6 +16,7 @@ public static class AzureStorageRegistration
     /// <summary>The Cosmos client (Aspire-provided "cosmos" connection), then the Blob-side and index ports.</summary>
     public static void AddAzureStorage(this IHostApplicationBuilder builder, TokenCredential credential)
     {
+        ProdStoreAssert.Check(builder.Configuration);
         builder.AddAzureCosmosClient("cosmos");
         builder.Services.AddAzureBlobStorage(builder.Configuration, credential);
         builder.Services.AddDocumentIndex(builder.Configuration);

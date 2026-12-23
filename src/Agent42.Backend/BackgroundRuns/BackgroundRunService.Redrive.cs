@@ -50,7 +50,7 @@ public sealed partial class BackgroundRunService
 
         // The user's slot, taken before the claim so a refusal does not spend the attempt.
         var handle = new RunHandle(userId, run.RunId) { AttemptsUsed = run.Attempts + 1 };
-        if (TryReserve(handle).Text is not null)
+        if ((await TryReserveAsync(handle)).Text is not null)
         {
             handle.Dispose();
             return RedriveResult.Deferred;
