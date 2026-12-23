@@ -609,8 +609,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   an allowed combination (CPU in 0.25 steps, memory ≈ 2 GiB per CPU) — an invalid sum is rejected at
   deploy, not at authoring. (Defaults at the 2026-11-21 audit: backend `0.25 CPU / 0.5Gi` + sidecar `0.5 CPU / 1Gi` = `0.75 CPU / 1.5Gi` per replica, `infra/main.bicep`.)
   The sidecar's cost history: ADR 0011, "Operational".
-  Replicas stay pinned at 1 (`@minValue(1) @maxValue(1)` — the in-process state of CLAUDE.md rule 12; clustering itself is real since ADR 0174), so there is
-  exactly one sidecar per deployment. `az bicep build` will not catch a bad combination; an
+  The replica count defaults to 1 (`maxReplicas` default 1, at most 10, ADR 0181), so there is one sidecar per replica: every extra replica adds one more sidecar and the whole per-replica total again. `az bicep build` will not catch a bad combination; an
   `az deployment group validate` against the real RG will.
 - **Evidence:** `infra/main.bicep` (`containerCpu`/`containerMemory` + `searxngCpu`/`searxngMemory`),
   `infra/modules/container-app.bicep` (two containers in `template.containers`)
@@ -2078,7 +2077,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   as success, and a retried email runs its turn again. Every deliberate rejection of a signed message is **406**, not
   400/401, or each one becomes a retry storm. 503 (no key) and 401 (bad signature, i.e. a key rotation) are left
   retryable on purpose, because a retry can succeed. The HMAC covers only `timestamp+token`, **not the body**, so the
-  in-process `MailgunReplayGuard` refuses a reused token, and it **releases** the token on an unexpected exception so
+  `MailgunReplayGuard` refuses a reused token (a cluster-wide lease when a silo is present, ADR 0177; in-process only as the no-silo fallback), and it **releases** the token on an unexpected exception so
   Mailgun's retry of a 500 is not refused as a replay. The 8h15m timestamp window exists because the docs do not say
   whether a retry is re-signed. Re-check both facts against the first real delivery.
 - **Evidence:** `src/Agent42.Backend/Email/AgentApi.Email.cs` (`ReceiveEmailAsync`, `AcceptEmailAsync`),
@@ -3650,7 +3649,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `.agentic/decisions/0071-show-reasoning-output.md`
 - **Verified:** 2026-11-24
 
-### A local-bridge key hash is GRAIN-OWNED — `SaveAsync` carries it unconditionally, and revocation must also close the live socket
+### A local-bridge key hash is GRAIN-OWNED — `SaveAsync` carries it unconditionally, and revocation must also close the live socket (on every replica since ADR 0180: `EvictBridgeAsync` also asks the other replicas)
 
 - **Claim:** `StoredMcpServer.BridgeKeyHash` (ADR 0076) is neither a setting nor `KnownToolNames`-style
   metadata with a `?? prev` clause: `UserMcpConfigGrain.SaveAsync` copies the stored hash forward

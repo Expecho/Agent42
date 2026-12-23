@@ -26,6 +26,6 @@ ADR 0175 made a task read from another replica no longer be rewritten as interru
 - **An in-memory dream claim:** loses the claim when the claim grain moves while the dream still runs; persisted costs one write per dream.
 
 ## Consequences
-- The fleet works with two replicas for: stop, answer, follow, delete, caps and the dream. Still single-replica (steps 13 to 17): the chat gateway, the local bridge, the replay guards, the canvas/office hubs' fan-out.
+- The fleet works with two replicas for: stop, answer, follow, caps and the dream. A delete is not routed: it answers Conflict while another replica runs the task (a stop comes first), which `FleetTaskService.DeleteAsync` does on purpose (corrected by the 2026-12-23 audit). Still single-replica (steps 13 to 17): the chat gateway, the local bridge, the replay guards, the canvas/office hubs' fan-out.
 - A call made in the few seconds before the owner has activated its mailbox (the replica is just starting) reads as "owner gone": a stop answers Conflict and the user retries.
 - `ReplicaMailboxTrigger` skips hosts whose silo name is not the replica id (the Aspire resource's own clustering, DevHost, test silos): they have no second replica.

@@ -4,8 +4,8 @@ date: 2026-12-23
 status: accepted
 tags: [orleans, resilience, multi-replica, in-flight, blob, janitor, fleet, chat-turns]
 supersedes: []
-extends: [0097, 0153, 0165, 0174]
-amends: []
+extends: [0097, 0174]
+amends: [0153, 0162, 0165]
 ---
 
 # An in-flight index of blob markers and a singleton janitor (Phase 2 of the multi-node plan)
