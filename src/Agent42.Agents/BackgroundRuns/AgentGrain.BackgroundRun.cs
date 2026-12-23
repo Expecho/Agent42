@@ -24,12 +24,12 @@ public sealed partial class AgentGrain
             Status = BackgroundRunStatus.Running,
             DeadlineUtc = record.DeadlineUtc,
         };
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         // The crash backstop (ADR 0165): first due at the deadline. A reminder cannot be due sooner than a minute.
         var due = (record.DeadlineUtc ?? record.StartedUtc) - _timeProvider.GetUtcNow();
         await this.RegisterOrUpdateReminder(
-            BackgroundRunLimits.ReminderName, due < TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : due, BackgroundRunLimits.TickPeriod);
+            BackgroundRunLimits.ReminderName, due < TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : due, BackgroundRunLimits.TickPeriod, CancellationToken.None);
     }
 
     /// <summary>
@@ -42,9 +42,9 @@ public sealed partial class AgentGrain
         var run = _state.State.BackgroundRun;
         if (run is not { Status: BackgroundRunStatus.Running })
         {
-            if (await this.GetReminder(BackgroundRunLimits.ReminderName) is { } reminder)
+            if (await this.GetReminder(BackgroundRunLimits.ReminderName, CancellationToken.None) is { } reminder)
             {
-                await this.UnregisterReminder(reminder);
+                await this.UnregisterReminder(reminder, CancellationToken.None);
             }
 
             return;
@@ -52,7 +52,7 @@ public sealed partial class AgentGrain
 
         try
         {
-            await _backgroundRunLauncher.ReconcileAsync(_userId, run.RunId);
+            await _backgroundRunLauncher.ReconcileAsync(_userId, run.RunId, CancellationToken.None);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -76,7 +76,7 @@ public sealed partial class AgentGrain
         run.Status = status;
         run.Reason = reason;
         run.FinishedUtc = finishedUtc;
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
         return run;
     }
 

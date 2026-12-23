@@ -454,7 +454,7 @@ public sealed partial class AgentGrain
         _agent = BuildAgent(_modelId);
         _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
 
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
             "Agent grain {GrainKey} set enabled tools to [{Tools}]",

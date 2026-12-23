@@ -464,7 +464,7 @@ public sealed partial class BackgroundRunService(
                 {
                     // The run ended first.
                 }
-            });
+            }, token);
         }
 
         public void Dispose()

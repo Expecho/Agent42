@@ -26,14 +26,14 @@ public sealed partial class AgentGrain
         }
 
         var period = RetentionLimits.SweepPeriod(TimeSpan.FromMinutes(minutes));
-        await this.RegisterOrUpdateReminder(RetentionLimits.SweepReminderName, period, period);
+        await this.RegisterOrUpdateReminder(RetentionLimits.SweepReminderName, period, period, CancellationToken.None);
     }
 
     private async Task UnregisterRetentionSweepAsync()
     {
-        if (await this.GetReminder(RetentionLimits.SweepReminderName) is { } reminder)
+        if (await this.GetReminder(RetentionLimits.SweepReminderName, CancellationToken.None) is { } reminder)
         {
-            await this.UnregisterReminder(reminder);
+            await this.UnregisterReminder(reminder, CancellationToken.None);
         }
     }
 

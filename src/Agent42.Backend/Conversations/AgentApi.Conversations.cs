@@ -237,9 +237,9 @@ public static partial class AgentApi
             return;
         }
 
-        await foreach (var evt in stream)
+        await foreach (var evt in stream) // NOSONAR S9426: aborting the enumeration would cancel the grain stream and with it the turn, which must still persist (ADR 0078, ADR 0153)
         {
-            await http.Response.WriteAsync(JsonSerializer.Serialize(evt, ChatStreamJson.Options) + "\n");
+            await http.Response.WriteAsync(JsonSerializer.Serialize(evt, ChatStreamJson.Options) + "\n", CancellationToken.None);
             await http.Response.Body.FlushAsync(cancellationToken: CancellationToken.None);
         }
     }

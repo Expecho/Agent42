@@ -3881,7 +3881,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   reminder or an `EnqueuePromptAsync` run executes in the gap (the fact the "Per-run state is a `TurnContext`"
   entry rests on). Assign it blindly and a background turn steals the handle, so the user's press cancels
   **that** turn instead; clear it blindly and one turn's disposal faults another turn's live run. The shape that
-  works is publish-by-identity (`_turnCts ??= mine`, only when `turn.Interactive`, in `PublishStopHandle`) and
+  works is publish-by-identity (`_turnCts ??= mine`, only when `interactive || turn.BackgroundRun` (ADR 0165), in `PublishStopHandle`) and
   unpublish-by-identity (`if (ReferenceEquals(_turnCts, mine))`, in `UnpublishStopHandle`), with **no**
   `ReceiveReminder` site. **Mutation-checked:** dropping the interactive gate turns exactly one test red
   (`Stop_DoesNotCancelABackgroundTurn`), so that test is the whole guard.
@@ -3896,6 +3896,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   it throws `ObjectDisposedException` after disposal and runs registered callbacks **inline on the grain's
   thread**, so `CancelAsync()` inside a try/catch is what keeps a working button press from surfacing as a
   failed grain call — and the unpublish must happen before the `using` disposes the source.
+  **(5) `_turnCts.Token` is never the token for a state write, a reminder call or any other call outside the streaming loop.** SonarCloud rule S8949 suggests it at every `WriteStateAsync()` and reminder call; that is wrong: the field is a nullable stop handle of ONE turn (at a non-turn site it is null or another turn's handle, and after that turn ends its source is disposed, so `.Token` throws), and a stop must still persist what streamed (ADR 0078). Those calls pass `CancellationToken.None`, written out so the choice is visible.
 - **Evidence:** `src/Agent42.Agents/Conversations/AgentGrain.cs` (`_turnCts` remarks, `StopAsync`,
   `PublishStopHandle`, `UnpublishStopHandle`, `StreamModelReplyAsync`),
   `src/Agent42.Agents/Conversations/IAgentGrain.cs` (`StopAsync`'s attributes and their remarks),

@@ -95,11 +95,11 @@ public sealed partial class AgentGrain
         await this.RegisterOrUpdateReminder(
             name,
             TimeSpan.FromMinutes(dueInMinutes.Value),
-            TimeSpan.FromMinutes(repeatEveryMinutes.Value));
+            TimeSpan.FromMinutes(repeatEveryMinutes.Value), CancellationToken.None);
 
         _state.State.ScheduledPrompts[name] = new ReminderInfo(
             name, prompt, dueInMinutes.Value, repeatEveryMinutes.Value, DateTimeOffset.UtcNow, TimesFired: 0);
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
             "Agent grain {GrainKey} scheduled reminder '{Reminder}' (first in {Due} min, every {Period} min)",
@@ -138,11 +138,11 @@ public sealed partial class AgentGrain
         await this.RegisterOrUpdateReminder(
             name,
             SchedulingLimits.DueTimeFor(first.Value, now),
-            TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes));
+            TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes), CancellationToken.None);
 
         _state.State.ScheduledPrompts[name] = new ReminderInfo(
             name, prompt, 0, 0, now, TimesFired: 0, Schedule: schedule, NextDueUtc: first);
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
             "Agent grain {GrainKey} scheduled clock reminder '{Reminder}' ({Schedule}), first at {First:o}",
@@ -187,9 +187,9 @@ public sealed partial class AgentGrain
             await this.RegisterOrUpdateReminder(
                 reminderName,
                 SchedulingLimits.DueTimeFor(next.Value, now),
-                TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes));
+                TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes), CancellationToken.None);
             _state.State.ScheduledPrompts[reminderName] = info with { NextDueUtc = next };
-            await _state.WriteStateAsync();
+            await _state.WriteStateAsync(CancellationToken.None);
         }
 
         var late = now - due > TimeSpan.FromMinutes(SchedulingLimits.GraceMinutes);
@@ -213,14 +213,14 @@ public sealed partial class AgentGrain
     // harmless orphan entry rather than a registration that ticks forever with no metadata.
     private async Task DropClockReminderAsync(string name)
     {
-        var reminder = await this.GetReminder(name);
+        var reminder = await this.GetReminder(name, CancellationToken.None);
         if (reminder is not null)
         {
-            await this.UnregisterReminder(reminder);
+            await this.UnregisterReminder(reminder, CancellationToken.None);
         }
 
         _state.State.ScheduledPrompts.Remove(name);
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
     }
 
     /// <summary>
@@ -237,10 +237,10 @@ public sealed partial class AgentGrain
 
         if (current.Schedule is { IsOnce: true })
         {
-            var reminder = await this.GetReminder(name);
+            var reminder = await this.GetReminder(name, CancellationToken.None);
             if (reminder is not null)
             {
-                await this.UnregisterReminder(reminder);
+                await this.UnregisterReminder(reminder, CancellationToken.None);
             }
 
             _state.State.ScheduledPrompts.Remove(name);
@@ -269,14 +269,14 @@ public sealed partial class AgentGrain
 
         // The durable reminder keeps ticking unless it is explicitly unregistered —
         // clearing the state entry alone would leave it firing (see PurgeAsync).
-        var reminder = await this.GetReminder(name);
+        var reminder = await this.GetReminder(name, CancellationToken.None);
         if (reminder is not null)
         {
-            await this.UnregisterReminder(reminder);
+            await this.UnregisterReminder(reminder, CancellationToken.None);
         }
 
         _state.State.ScheduledPrompts.Remove(name);
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
             "Agent grain {GrainKey} cancelled reminder '{Reminder}'",
@@ -301,17 +301,17 @@ public sealed partial class AgentGrain
         // Durable reminders must each be unregistered explicitly, or they keep firing
         // after the state is cleared (same reason PurgeAsync iterates them).
         // Except the retention sweep (ADR 0140), the mail-watch tick (ADR 0162) and a background run's crash backstop (ADR 0165): they are not the model's to cancel.
-        foreach (var reminder in await this.GetReminders())
+        foreach (var reminder in await this.GetReminders(CancellationToken.None))
         {
             if (reminder.ReminderName != RetentionLimits.SweepReminderName && reminder.ReminderName != MailWatchLimits.ReminderName
                 && reminder.ReminderName != BackgroundRunLimits.ReminderName)
             {
-                await this.UnregisterReminder(reminder);
+                await this.UnregisterReminder(reminder, CancellationToken.None);
             }
         }
 
         _state.State.ScheduledPrompts.Clear();
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
             "Agent grain {GrainKey} cancelled all {Count} scheduled reminder(s)",

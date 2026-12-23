@@ -132,10 +132,10 @@ public sealed partial class AgentGrain
         if (wasEmpty)
         {
             await this.RegisterOrUpdateReminder(
-                MailWatchLimits.ReminderName, TimeSpan.FromMinutes(1), TimeSpan.FromHours(MailWatchLimits.TickPeriodHours));
+                MailWatchLimits.ReminderName, TimeSpan.FromMinutes(1), TimeSpan.FromHours(MailWatchLimits.TickPeriodHours), CancellationToken.None);
         }
 
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
         _logger.LogInformation(
             "Agent grain {GrainKey} created {Kind} mail watch '{Watch}' on {Server}", this.GetPrimaryKeyString(), kind, watchName, chosen.ServerId);
 
@@ -191,7 +191,7 @@ public sealed partial class AgentGrain
         }
 
         await UnregisterMailWatchReminderIfNoneAsync();
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
         return $"Email watch '{name}' cancelled.";
     }
 
@@ -202,10 +202,10 @@ public sealed partial class AgentGrain
             return;
         }
 
-        var reminder = await this.GetReminder(MailWatchLimits.ReminderName);
+        var reminder = await this.GetReminder(MailWatchLimits.ReminderName, CancellationToken.None);
         if (reminder is not null)
         {
-            await this.UnregisterReminder(reminder);
+            await this.UnregisterReminder(reminder, CancellationToken.None);
         }
     }
 
@@ -231,7 +231,7 @@ public sealed partial class AgentGrain
         if (_state.State.MailWatches.Count == 0)
         {
             await UnregisterMailWatchReminderIfNoneAsync();
-            await _state.WriteStateAsync();
+            await _state.WriteStateAsync(CancellationToken.None);
             return;
         }
 
@@ -269,7 +269,7 @@ public sealed partial class AgentGrain
                 Attempts = earlier?.Attempts ?? 0,
             };
         }
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         if (prompt is not null)
         {
