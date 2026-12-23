@@ -24,14 +24,17 @@ public sealed class ChatDeliverySender : IChatDeliverySender
     private readonly ChatReplyStreamer _streamer;
     private readonly Dictionary<string, IChatPlatformAdapter> _adapters;
     private readonly ILogger<ChatDeliverySender> _logger;
+    private readonly IServiceProvider? _services;
 
     public ChatDeliverySender(
         IGrainFactory grains,
         ChatSessionRegistry sessions,
         ChatReplyStreamer streamer,
         IEnumerable<IChatPlatformAdapter> adapters,
-        ILogger<ChatDeliverySender> logger)
+        ILogger<ChatDeliverySender> logger,
+        IServiceProvider? services = null)
     {
+        _services = services;
         _grains = grains;
         _sessions = sessions;
         _streamer = streamer;
@@ -46,6 +49,13 @@ public sealed class ChatDeliverySender : IChatDeliverySender
     /// </summary>
     public Task DeliverAsync(string userId, ChatDelivery delivery, CancellationToken cancellationToken = default)
     {
+        // Sessions live on the replica that holds the gateway lease (ADR 0179): anywhere else the delivery is handed to it.
+        if (_services?.GetService<ClusterChatGatewayControl>() is { HoldsLease: false } cluster)
+        {
+            cluster.Forward(userId, delivery);
+            return Task.CompletedTask;
+        }
+
         _ = Task.Run(() => DeliverNowAsync(userId, delivery, CancellationToken.None), CancellationToken.None);
         return Task.CompletedTask;
     }

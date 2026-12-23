@@ -123,6 +123,9 @@ public sealed class ChatGatewayService(
         }
     }
 
+    /// <summary>The connections that have a live session on this instance.</summary>
+    public string[] LiveConnections() => [.. _runners.Where(r => r.Value.Live).Select(r => r.Key)];
+
     public bool IsLive(string connectionId) => _runners.TryGetValue(connectionId, out var runner) && runner.Live;
 
     private async Task RunWhileLeasedAsync(CancellationToken stoppingToken)
@@ -155,7 +158,40 @@ public sealed class ChatGatewayService(
         }
 
         await NotifyParticipantsAsync(renewed: true);
+        await ReconcileAsync();
         return true;
+    }
+
+    // The persisted connection directory is the desired state; a restart or stop that another replica could not tell us about (a lost broadcast)
+    // is repaired here, on each renewal (ADR 0179).
+    private async Task ReconcileAsync()
+    {
+        try
+        {
+            var entries = await grains.GetGrain<IChatConnectionDirectoryGrain>(IChatConnectionDirectoryGrain.Key).ListAsync();
+            await _gate.WaitAsync(_stopping);
+            try
+            {
+                var wanted = entries.Select(e => e.ConnectionId).ToHashSet(StringComparer.Ordinal);
+                foreach (var entry in entries)
+                {
+                    StartRunner(entry);
+                }
+
+                foreach (var gone in _runners.Keys.Where(id => !wanted.Contains(id)).ToList())
+                {
+                    await StopRunnerAsync(gone);
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The chat gateway could not reconcile its connections with the directory.");
+        }
     }
 
     // Concurrent, each bounded, each caught: one hung or throwing participant must not block the others or the supervisor.

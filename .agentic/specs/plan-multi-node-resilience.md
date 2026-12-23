@@ -508,6 +508,8 @@ Branch `feature/orleans-clustering-phase1` (the name `feature/orleans-clustering
 
 - **Step 16 (Phase 3), as built (ADR 0178).** S2b chose the mailbox broadcast with client re-sync (the leading candidate): `ReplicaBroadcast` + `IReplicaMailboxGrain.BroadcastAsync` + `IReplicaBroadcastSink`, wired into `CanvasEventHub` and `OfficePresenceHub`. `FleetEventLog` needed nothing (step 12 routes a fleet stream to its owner). `CanvasService._locks` is covered by the canvas grain's serialisation (the grain assigns the revision); the lock only orders one replica's own writes. The plan's `CrossNode_FanOut_ReachesRemoteSubscriber` is split by hub in `CrossNodeFanOutTests` (`..._Canvas`, `..._Office`), plus an order/no-echo test and a no-peer test. Not measured: latency over two real replicas (Phase 4).
 
+- **Step 13 (Phase 3), as built (ADR 0179).** R5/R6 ride ADR 0178's broadcast instead of a new persisted desired-state record: the persisted connection directory already IS the desired state, so the holder reconciles with it on each lease renewal and the broadcast is the fast path. R11 is `SignalReplicaAssert` on a new `Scale__MaxReplicas` env (Bicep from `maxReplicas`), not a runtime replica count, because a rollover overlaps two replicas by design. Plan test names: `Gateway_SaveOnNonHolder_AppliedByHolder`, `Delivery_FromNonHolder_ReachesHolder`, `Signal_RefusesMultiReplica` are in `ChatGatewayReplicasTests` (not `ChatGatewaySe...`), plus reconcile and stop tests. Not verified against a real Blob lease with two replicas.
+
 ## Review
 
 Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,
