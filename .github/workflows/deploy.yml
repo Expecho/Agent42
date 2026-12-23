@@ -249,6 +249,7 @@ jobs:
           EMAIL_INBOUND_DOMAIN: ${{ vars.EMAIL_INBOUND_DOMAIN }}
           ACCESS_OWNERS: ${{ vars.ACCESS_OWNERS }}
           IDENTITY_ALIASES: ${{ vars.IDENTITY_ALIASES }}
+          MAX_REPLICAS: ${{ vars.MAX_REPLICAS }}
           WEB_SEARCH_PROVIDERS: ${{ vars.WEB_SEARCH_PROVIDERS }}
           WEB_SEARCH_ANTHROPIC_HOSTED: ${{ vars.WEB_SEARCH_ANTHROPIC_HOSTED }}
           AAD_CLIENT_SECRET: ${{ secrets.AAD_CLIENT_SECRET }}
@@ -288,6 +289,12 @@ jobs:
           if [ -n "$IDENTITY_ALIASES" ]; then
             echo "$IDENTITY_ALIASES" | jq -e 'type == "object"' > /dev/null || { echo "IDENTITY_ALIASES must be a JSON object."; exit 1; }
             optional+=(identityAliases="$IDENTITY_ALIASES")
+          fi
+
+          # MAX_REPLICAS (ADR 0181): absent keeps the Bicep default (1). The deploy is declarative, so a count set by hand with az is reset by the next push.
+          if [ -n "$MAX_REPLICAS" ]; then
+            [[ "$MAX_REPLICAS" =~ ^([1-9]|10)$ ]] || { echo "MAX_REPLICAS must be an integer from 1 to 10."; exit 1; }
+            optional+=(maxReplicas="$MAX_REPLICAS")
           fi
 
           # The deployment's backendUrl output (the revision FQDN, never a tenant literal) feeds the smoke job.

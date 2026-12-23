@@ -20,6 +20,22 @@ public sealed class ClusteringInfraTests
         Assert.Contains("membershipContainerName: cosmosMembershipContainerName", main, StringComparison.Ordinal);
     }
 
+    // Phase 4 (plan step 18): the pin is lifted, but the default stays one replica, min stays one, the ceiling is bounded, and the
+    // HTTP scale rule is declared (its default equals what Container Apps applies anyway, so nothing changes until max is raised).
+    [Fact]
+    public void ReplicaScale_DefaultsToOne_IsBounded_AndDeclaresTheHttpRule()
+    {
+        var main = Read("infra", "main.bicep");
+        var app = Read("infra", "modules", "container-app.bicep");
+
+        Assert.Equal(1, IntParam(main, "maxReplicas"));
+        Assert.Equal(1, IntParam(main, "minReplicas"));
+        Assert.Matches(@"@maxValue\(10\)\s+param maxReplicas", main);
+        Assert.Matches(@"@maxValue\(1\)\s+param minReplicas", main);
+        Assert.Equal(10, IntParam(main, "httpScaleConcurrentRequests"));
+        Assert.Contains("concurrentRequests: string(httpScaleConcurrentRequests)", app, StringComparison.Ordinal);
+        Assert.Contains("httpScaleConcurrentRequests: httpScaleConcurrentRequests", main, StringComparison.Ordinal);
+    }
     [Fact]
     public void MembershipContainer_IsPartitionedByClusterId_AsOrleansRequires()
     {
@@ -72,6 +88,13 @@ public sealed class ClusteringInfraTests
         var match = Regex.Match(bicep, $@"param {name} string = '([^']+)'");
         Assert.True(match.Success, $"main.bicep has no default for {name}");
         return match.Groups[1].Value;
+    }
+
+    private static int IntParam(string bicep, string name)
+    {
+        var match = Regex.Match(bicep, $@"param {name} int = (\d+)");
+        Assert.True(match.Success, $"main.bicep has no int default for {name}");
+        return int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static string Read(params string[] relativePath) =>

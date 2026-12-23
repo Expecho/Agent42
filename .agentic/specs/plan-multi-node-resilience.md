@@ -530,3 +530,10 @@ Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low.
 | 7 | Wrong parallelism (12 vs 13–16, S2/S2b, 12/16 overlap on `FleetEventLog`) | **Accepted.** Step 12 sequential and first; fleet owns event-log routing, step 16 only adds fan-out; S2b after S2 |
 | 8 | `ClusterId`/Cosmos `ServiceId` coverage | **Partly accepted:** Cosmos covered by S3 + options-without-network test, stated honestly in the gate section; `ClusterId` change on first deploy remains "accept" (it only affects membership) |
 | 9–11 | Stale path references, wrong paths, bicep `@description`, Feature-map row | **Accepted.** Fixed in Affected areas, Step 11, 18, 19 |
+
+## Phase 4 as built (steps 18-20, ADR 0181)
+
+- **Step 18:** live scale observed read-only (min 1, max 1, no rules, Single). `maxReplicas` is a parameter (default 1, max 10), `minReplicas` stays 1, the HTTP scale rule is declared at ACA's own default of 10 (no behaviour change until max > 1), `CopilotFilesMountTests`' `scale: {` boundary kept. **Diverged: no HTTP probes**, because a production health endpoint would be a new Easy Auth exclusion; the default TCP probes stay (reasoning in the ADR). `SiloName` needed no change. `ClusteringInfraTests.ReplicaScale_...` pins the defaults and the rule. `bicep build` passes; `what-if` is the user's.
+- **Step 19:** CLAUDE.md rule 12, the onboarding line and two gotcha claims rewritten from "single replica" to "per replica". The ADR 0153 / `plan-model-proxy.md` repoints were already done in Phase 1.
+- **Step 20:** rollout notes are in ADR 0181 (first rollover at max 1, then 2, what to watch).
+- **Still open (only checkable on two real replicas):** S2b real-network latency, S6 token after SIGTERM, Cosmos AAD membership with two silos, the Azure ETag path, Copilot chats on two replicas.
