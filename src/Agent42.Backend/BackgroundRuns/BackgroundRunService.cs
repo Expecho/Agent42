@@ -341,9 +341,10 @@ public sealed partial class BackgroundRunService(
             return;
         }
 
-        if (active is { Status: ChatTurnStatus.Interrupted } && await TryRedriveAsync(userId, run, active.TurnId, cancellationToken))
+        if (active is { Status: ChatTurnStatus.Interrupted }
+            && await TryRedriveAsync(userId, run, active.TurnId, cancellationToken) is not RedriveResult.NotEligible)
         {
-            return;
+            return; // started, or deferred (a slot or a claim was taken by someone else): the run stays running and the next pass looks again
         }
 
         var (status, reason) = active?.Status switch
@@ -365,8 +366,8 @@ public sealed partial class BackgroundRunService(
 
         public volatile bool TimedOut;
 
-        /// <summary>True for the handle of an automatic re-drive (ADR 0175): if it is interrupted too, the run ends Interrupted for good.</summary>
-        public bool Redriven { get; init; }
+        /// <summary>How many automatic re-drives this run had when this handle started (ADR 0175): 0 for the first go. Compared with <c>MaxRedrives</c> to decide whether a graceful stop leaves it for a re-drive.</summary>
+        public int AttemptsUsed { get; init; }
 
         public void StartWatchdog(TimeSpan after, TimeProvider time, Func<Task> onDeadline)
         {

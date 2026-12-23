@@ -255,10 +255,18 @@ public sealed partial class AgentGrain
         await EnforceConversationCapAsync(items);
         await UnregisterMailWatchReminderIfNoneAsync();
 
-        // Persist BEFORE the turn: a crash or a throwing turn loses one notification, never duplicates it. The turn that was about to run is written
-        // with it (ADR 0175), so a turn cut off by a restart is re-run once by the janitor instead of lost.
+        // Persist BEFORE the turn: the news is marked seen first, so it is never run twice by a tick. The turn that was about to run is written with it
+        // (ADR 0175), so a turn cut off by a restart or a failure is re-run once by the janitor instead of lost.
         var prompt = items.Count > 0 ? MailWatchPrompt.Build(items) : null;
-        _state.State.PendingMailTurn = prompt is null ? _state.State.PendingMailTurn : new PendingMailTurn { Prompt = prompt, StartedUtc = now };
+        if (prompt is not null)
+        {
+            // An unresolved earlier turn (it threw, and the janitor has not got to it) is folded in, never overwritten: that mail is already marked seen.
+            var earlier = _state.State.PendingMailTurn;
+            _state.State.PendingMailTurn = new PendingMailTurn
+            {
+                Prompt = earlier is null ? prompt : earlier.Prompt + "\n\n" + prompt, StartedUtc = now, Attempts = earlier?.Attempts ?? 0,
+            };
+        }
         await _state.WriteStateAsync();
 
         if (prompt is not null)
@@ -335,7 +343,7 @@ public sealed partial class AgentGrain
         pending.Attempts++;
         pending.StartedUtc = _timeProvider.GetUtcNow();
         await _state.WriteStateAsync();
-        await SendMailWatchPushAsync("An email watch turn was interrupted by a restart and is being retried.");
+        await SendMailWatchPushAsync("An email watch turn was interrupted and is being retried.");
         PublishUsageApplication();
 
         // Started on a one-shot timer, not awaited: the janitor's call must return, and a model turn outlasts a grain call. The turn removes its own

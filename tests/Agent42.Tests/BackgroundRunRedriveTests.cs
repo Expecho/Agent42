@@ -162,6 +162,27 @@ public sealed class BackgroundRunRedriveTests(SharedClusterFixture fixture) : Sh
     }
 
     [Fact]
+    public async Task UserBusyWithAnotherRun_DefersTheReDrive_TheRunStaysRunning_AndTheAttemptIsNotSpent()
+    {
+        using var harness = new Harness(Cluster);
+        var child = await SeedInterruptedAsync(harness, "bgre-busy", "run-busy", Task, Tool("web_search"));
+        var other = (await harness.Service.StartAsync("bgre-busy", "", FakeChatClient.SlowStreamMarker + " another job", null)).RunId!;
+
+        await harness.Service.ReconcileAsync("bgre-busy", "run-busy");
+
+        var record = (await child.GetBackgroundRunAsync())!;
+        Assert.Equal((BackgroundRunStatus.Running, 0), (record.Status, record.Attempts));
+        Assert.Equal(0, RedrivePushes(harness));
+
+        await Chat("bgre-busy", other).StopAsync();
+        await WaitTerminalAsync("bgre-busy", other);
+        await TestWait.WaitUntilAsync(() => harness.Service.RunningRuns == 0, "the other run to release its slot"); // the record turns terminal just before the slot is released
+        await harness.Service.ReconcileAsync("bgre-busy", "run-busy"); // the slot is free now: the next pass re-drives it
+        Assert.Equal(1, (await child.GetBackgroundRunAsync())!.Attempts);
+        await WaitTerminalAsync("bgre-busy", "run-busy");
+    }
+
+    [Fact]
     public async Task ReDriveOff_EndsInterruptedAsBefore()
     {
         using var harness = new Harness(Cluster, new BackgroundRunOptions { MaxRedrives = 0 });
@@ -239,6 +260,9 @@ public sealed class BackgroundRunRedriveTests(SharedClusterFixture fixture) : Sh
     public void RedriveSafe_ReadOnlyOnly_IsSafe_AnEmptyLogIsSafe_AMissingOneIsNot()
     {
         Assert.True(ChatTurnContinuation.RedriveSafe(Log(Tool("web_search").Concat(Tool("read_web_page")).ToArray())));
+        // The allowlist is built from the real tool-name constants, so a rename cannot leave it naming a tool that no longer exists.
+        Assert.Contains(ToolCatalog.WebSearch, ChatTurnContinuation.ReadOnlyTools);
+        Assert.Contains(PastChatLimits.ReadToolName, ChatTurnContinuation.ReadOnlyTools);
         Assert.True(ChatTurnContinuation.RedriveSafe([]));
         Assert.False(ChatTurnContinuation.RedriveSafe(null));
         Assert.False(ChatTurnContinuation.RedriveSafe(Log(Tool("web_search").Concat(Tool("create_calendar_event")).ToArray())));

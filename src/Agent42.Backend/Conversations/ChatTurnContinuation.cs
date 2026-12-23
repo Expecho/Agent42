@@ -43,8 +43,8 @@ public static class ChatTurnContinuation
     /// </summary>
     public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
     {
-        "web_search", "read_web_page", "read_document", "search_documents", "get_date", "recall_memory",
-        "search_past_chats", "read_past_chat", "list_email_watches", "skill",
+        ToolCatalog.WebSearch, ToolCatalog.ReadWebPage, ToolCatalog.ReadDocument, ToolCatalog.AlwaysOnDateTool,
+        PastChatLimits.SearchToolName, PastChatLimits.ReadToolName, "list_email_watches",
     };
 
     /// <summary>

@@ -330,6 +330,25 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Null(Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(new AgentGrainState())).BackgroundRun);
     }
 
+    // ADR 0175 (step 10): BackgroundRunRecord.Attempts [Id(7)] and AgentGrainState.PendingMailTurn [Id(24)] round-trip on the Cosmos JSON path, and
+    // state written before them reads 0 and null.
+    [Fact]
+    public void Redrive_Attempts_AndPendingMailTurn_RoundTrip_AndOldStateReadsDefaults()
+    {
+        var started = new DateTimeOffset(2026, 12, 23, 10, 0, 0, TimeSpan.Zero);
+        var restored = Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(new AgentGrainState
+        {
+            BackgroundRun = new BackgroundRunRecord { RunId = "run1", StartedUtc = started, Attempts = 1 },
+            PendingMailTurn = new PendingMailTurn { Prompt = "[Mail watch] news", StartedUtc = started, Attempts = 1 },
+        }));
+
+        Assert.Equal(1, restored.BackgroundRun!.Attempts);
+        Assert.Equal(("[Mail watch] news", started, 1), (restored.PendingMailTurn!.Prompt, restored.PendingMailTurn.StartedUtc, restored.PendingMailTurn.Attempts));
+
+        var old = Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(new AgentGrainState { BackgroundRun = new BackgroundRunRecord { RunId = "run2" } }));
+        Assert.Equal(0, old.BackgroundRun!.Attempts);
+        Assert.Null(old.PendingMailTurn);
+    }
     // AC20 (ADR 0165): the run index round-trips on the Cosmos JSON path, with its rows.
     [Fact]
     public void BackgroundRunRegistry_RoundTrips()
