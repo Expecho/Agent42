@@ -335,7 +335,7 @@ Pages: ACA "Application lifecycle management", "Ingress in Azure Container Apps"
 9. **Continue primitive.** Interrupted chat turn exposes `Continue` (API + UI action; frontend change bumps `CACHE` in `sw.js`):
    starts a new turn seeded from the turn log (S5), framed as untrusted data ("a previous attempt was interrupted; here is
    what completed; do not repeat finished actions"), only while the log exists; incognito/expired turns say why not.
-   Verify: API test + a JS module test; DevHost e2e smoke for the button.
+   Verify: API test + a JS module test; DevHost e2e smoke for the button (not feasible, see the Phase 2 divergence section: API test over Kestrel + source-text asset tests instead).
 10. **Auto re-drive once (D1, with the narrowing in D1)** for background runs and `__mailwatch` through the Continue
     primitive, with an attempt counter in the durable record (a duplicate reminder tick or janitor poke is a no-op). Skip and
     end *Interrupted* + notify when no log exists or the log shows a completed side-effecting tool call; always push/notice
@@ -396,7 +396,7 @@ Pages: ACA "Application lifecycle management", "Ingress in Azure Container Apps"
 | One finaliser rule: owner, drain, janitor, `__bgrun` and read-time all finalising the same run leave one terminal status | `Finalise_ConcurrentCallers_SingleTransition` | `InFlightLifecycleTests.cs` |
 | Auto re-drive skips a run with a completed side-effecting tool call or no log; a re-drive is always notified | `AutoRedrive_SideEffectOrNoLog_EndsInterrupted`, `AutoRedrive_Notifies` | `InFlightLifecycleTests.cs` |
 | Continue framing is delivered as untrusted data | `Continue_Framing_IsUntrustedData` | `ChatTurnContinueTests.cs` |
-| Continue UI action works end to end; sw.js `CACHE` bumped | JS module test + DevHost e2e smoke | `tests/e2e` (devhost), existing sw.js pin tests |
+| Continue UI action works end to end; sw.js `CACHE` bumped | Source-text asset tests (no JS runner; DevHost e2e not feasible, see Phase 2 divergence) | `tests/Agent42.Tests/ChatTurnContinueAssetsTests.cs`, existing sw.js pin tests |
 | Cosmos: `ServiceId` visibility of grain state and reminders (spike result, not CI) | S3 spike record + `ClusteringRegistrationTests` options built without network | spec Spike results, `ClusteringRegistrationTests.cs` |
 | OAuth refresh single-flight across replicas (R10) | `McpOAuthRefresh_TwoReplicas_SingleRefresh` | `tests/Agent42.Tests/McpOAuthTokenResolverTests.cs` |
 | Background-run caps, eval gate, email limiter hold across replicas | `BackgroundRunCaps_AcrossReplicas`, `EvalGate_AcrossReplicas`, `PlainEmailLimiter_AcrossReplicas` | `tests/Agent42.Tests/CrossReplicaLimitsTests.cs` |
@@ -417,7 +417,7 @@ Thresholds copied from `.agentic/quality-gates.yaml` at plan time (re-read at ex
   too per CLAUDE.md. `ClusteringRegistration`, the janitor and fleet ownership are the likely offenders: split early.
 - `vulnerable_packages`: **0** (hard block); the new clustering packages come from the feed.
 - `dotnet format Agent42.slnx --verify-no-changes`, `dotnet build Agent42.slnx`, `dotnet test Agent42.slnx`, CI `bicep build`;
-  Phase 2 step 9 also runs the DevHost e2e smoke.
+  Phase 2 step 9 has no DevHost e2e smoke (see the Phase 2 divergence section).
 
 Coverage honesty: the Cosmos membership path has no CI emulator, so its new lines are covered only by the registration
 test that builds options without the network. If the coverage gate fails there, report the measured number; never estimate it
@@ -492,6 +492,14 @@ Branch `feature/orleans-clustering-phase1` (the name `feature/orleans-clustering
 - **Found by the critic, recorded in ADR 0174:** the silo and gateway ports now listen on the pod IP with no TLS (accepted risk, Phase 4 decision: Orleans mTLS before `maxReplicas` is lifted); shutdown write failures are only logged (check the log line after the first deploys); `ReceiveBackgroundResultAsync` is not covered by the barrier.
 - **Still open for the first deploy (not measurable before):** managed-identity token after SIGTERM, Cosmos membership under AAD, the one-time split brain.
 
+## Phase 2 — where the implementation diverged from the plan (2026-12-23)
+
+- **Step 8: blob markers, not `InFlightIndexGrain`.** The in-flight index is one small blob per running item under `_inflight/{replica}/...` over the `IChatTurnBlobs` seam (Azure Blob in prod, the data volume when self-hosted, memory in tests), as decided with the user after the grain was questioned. `IChatTurnBlobs` gained a compare-and-set (`GetVersionedAsync`/`PutIfVersionAsync`). ADR 0175.
+- **Step 8: the fleet finaliser is check-then-save**, not a compare-and-set (the fleet store has no conditional write); safe because the janitor is one activation and the owner is gone by the staleness rule.
+- **Step 8: the owner's heartbeat write is unconditional.** A paused owner can overwrite the janitor's *Interrupted* with a heartbeat; the next janitor pass settles it again. Recorded in ADR 0175 as a known gap.
+- **Step 9: the prompt is its own blob** (`{turnId}.prompt.txt`), not a `prompt` field on `ChatTurnMeta` (the meta is rewritten every heartbeat). Continue reuses the normal chat path with a framed message, so the new turn's user message in history is the framed text. A continued turn stores the original prompt, so a Continue of a Continue stays correctly framed.
+- **Step 9: only the newest turn can be continued** (starting any turn deletes earlier finished ones), and the UI offers it on opening the conversation. Attachments, agent id and app context are not carried over. Documented in ADR 0175.
+- **Step 9: no DevHost e2e smoke for the button.** DevHost's canned LLM cannot produce an interrupted turn; the route is covered over real Kestrel (`ChatTurnApiTests`) and the UI wiring by source-text asset tests (the repo has no JS runner, so "a JS module test" is those).
 ## Review
 
 Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,

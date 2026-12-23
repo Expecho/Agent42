@@ -13,6 +13,9 @@ public static partial class AgentApi
     private const string TurnIdHeader = "X-Turn-Id";
     private const string ReplayThroughHeader = "X-Turn-Replay-Through";
 
+    // Set by Continue (ADR 0175): the prompt the new turn stores, the original one, not the framed text it is run with.
+    private const string StoredPromptItem = "chatturn.storedPrompt";
+
     private static void MapChatTurnEndpoints(IEndpointRouteBuilder app)
     {
         // The conversation's newest turn and its status, or 204. `running` means a page may rejoin it; anything else means the
@@ -30,6 +33,8 @@ public static partial class AgentApi
                 ? Results.Json(turn, ChatStreamJson.Options)
                 : Results.NoContent();
         });
+
+        app.MapPost("/api/chat/{conversationId}/turns/{turnId}/continue", ContinueChatTurnAsync);
 
         // Replays a turn from `after` (the last seq the page saw), then follows it live, as NDJSON like the POST. The replay-through
         // header is the highest seq at attach time: the page renders events up to it but only runs client tools from events above it.
@@ -61,11 +66,41 @@ public static partial class AgentApi
         });
     }
 
+    // Continue an interrupted turn (ADR 0175): a NEW turn whose prompt is the interrupted one's request plus what it completed, framed as data.
+    // The old turn is read first, because starting the new one deletes it. Only the turn's own user can reach it (keyed by GetUserId()).
+    private static async Task ContinueChatTurnAsync(
+        string conversationId, string turnId, bool? ephemeral, ContinueRequest? body, IGrainFactory grains, IAttachmentStore attachments, HttpContext http)
+    {
+        if (http.RequestServices.GetService<ChatTurnRunner>() is not { Enabled: true } runner)
+        {
+            await ChatTurnsUnavailable().ExecuteAsync(http);
+            return;
+        }
+
+        var incognito = ephemeral == true;
+        var result = await runner.ContinuationAsync(http.GetUserId(), conversationId, turnId, incognito, http.RequestAborted);
+        if (result.Outcome != ContinueOutcome.Ok)
+        {
+            await ContinueRefusal(result.Outcome).ExecuteAsync(http);
+            return;
+        }
+
+        http.Items[StoredPromptItem] = result.OriginalPrompt;
+        await ChatAsync(conversationId, new ChatRequest(result.Message!, body?.Model, Ephemeral: incognito, ClientTools: body?.ClientTools), grains, attachments, http);
+    }
+
+    private static IResult ContinueRefusal(ContinueOutcome outcome) => outcome switch
+    {
+        ContinueOutcome.NotFound => Results.Json(new { error = "That turn is no longer available to continue", reason = "gone" }, statusCode: StatusCodes.Status404NotFound),
+        ContinueOutcome.NotInterrupted => Results.Json(new { error = "That turn is not interrupted", reason = "not-interrupted" }, statusCode: StatusCodes.Status409Conflict),
+        _ => Results.Json(new { error = "That turn predates Continue and cannot be resumed", reason = "no-prompt" }, statusCode: StatusCodes.Status409Conflict),
+    };
+
     // The originating POST: stream the turn from its first event through the pump's feed (ADR 0153).
     private static async Task StreamThroughPumpAsync(
-        ChatTurnRunner runner, IAsyncEnumerable<AgentStreamEvent> stream, string userId, string conversationId, bool ephemeral, HttpContext http)
+        ChatTurnRunner runner, IAsyncEnumerable<AgentStreamEvent> stream, string userId, string conversationId, bool ephemeral, string prompt, HttpContext http)
     {
-        var started = await runner.StartAsync(userId, conversationId, ephemeral, stream);
+        var started = await runner.StartAsync(userId, conversationId, ephemeral, stream, prompt: prompt);
         http.Response.Headers[TurnIdHeader] = started.TurnId;
         await NdjsonStreamWriter.WriteAsync(http.Response, started.Session, runner.KeepAliveInterval, http.RequestAborted);
         AbortUnlessClean(started.Session, http);

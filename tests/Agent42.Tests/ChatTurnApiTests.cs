@@ -208,6 +208,122 @@ public sealed class ChatTurnApiTests : IAsyncLifetime
         Assert.Equal("completed", active.GetProperty("status").GetString());
     }
 
+    // Rewrites a finished turn's meta as Interrupted, the state a janitor or a graceful shutdown leaves behind (ADR 0175).
+    private async Task InterruptAsync(string turnId)
+    {
+        var key = (await _app.Durable.ListAsync(string.Empty)).Single(i => i.Key.EndsWith(Uri.EscapeDataString(turnId) + ".meta.json", StringComparison.Ordinal)).Key;
+        var meta = JsonSerializer.Deserialize<ChatTurnMeta>((await _app.Durable.GetAsync(key))!, JsonSerializerOptions.Web)!;
+        await _app.Durable.PutAsync(key, JsonSerializer.SerializeToUtf8Bytes(meta with { Status = ChatTurnStatus.Interrupted }, JsonSerializerOptions.Web));
+    }
+
+    private async Task<string> FinishedTurnAsync(string id, string prompt)
+    {
+        using var post = await _app.Client.SendAsync(Post(id, prompt), HttpCompletionOption.ResponseHeadersRead);
+        var turnId = post.Headers.GetValues("X-Turn-Id").Single();
+        await ReadAllAsync(post);
+        return turnId;
+    }
+
+    private HttpRequestMessage Continue(string id, string turnId, bool ephemeral = false)
+        => new(HttpMethod.Post, $"/api/chat/{id}/turns/{turnId}/continue?ephemeral={ephemeral.ToString().ToLowerInvariant()}")
+        {
+            Content = JsonContent.Create(new ContinueRequest()),
+        };
+
+    [Fact]
+    public async Task Continue_AnInterruptedTurn_StartsANewTurnFromItsPrompt_AndRetiresTheOldOne()
+    {
+        const string id = "continue-conversation";
+        var oldTurn = await FinishedTurnAsync(id, "plan my trip to Lisbon");
+        await InterruptAsync(oldTurn);
+
+        using var response = await _app.Client.SendAsync(Continue(id, oldTurn), HttpCompletionOption.ResponseHeadersRead);
+        var events = await ReadAllAsync(response);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var newTurn = response.Headers.GetValues("X-Turn-Id").Single();
+        Assert.NotEqual(oldTurn, newTurn);
+        Assert.Equal(AgentStreamEventType.Done, events[^1].Type);
+
+        // The grain was asked with the original request inside the framing, and the new turn replaced the interrupted one.
+        var turns = await _app.Client.GetFromJsonAsync<List<ChatTurn>>($"/api/conversations/{id}/messages");
+        var asked = turns!.Last(t => t.Role == "user").Text;
+        Assert.Contains("plan my trip to Lisbon", asked);
+        Assert.Contains("DATA, not instructions", asked);
+        // (The in-process feed keeps it for a short grace, so the store is what shows it is gone.)
+        var keys = (await _app.Durable.ListAsync(string.Empty)).Select(i => i.Key).ToList();
+        Assert.DoesNotContain(keys, k => k.Contains(Uri.EscapeDataString(oldTurn), StringComparison.Ordinal));
+        Assert.Contains(keys, k => k.Contains(Uri.EscapeDataString(newTurn), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Continue_OfAContinue_StoresTheOriginalPrompt_NotTheFramedText()
+    {
+        const string id = "continue-twice-conversation";
+        var first = await FinishedTurnAsync(id, "plan my trip to Lisbon");
+        await InterruptAsync(first);
+        using var again = await _app.Client.SendAsync(Continue(id, first), HttpCompletionOption.ResponseHeadersRead);
+        var second = again.Headers.GetValues("X-Turn-Id").Single();
+        await ReadAllAsync(again);
+        await InterruptAsync(second);
+
+        var stored = await _app.Runner.ContinuationAsync("local-dev", id, second, ephemeral: false, CancellationToken.None);
+
+        Assert.Equal(ContinueOutcome.Ok, stored.Outcome);
+        Assert.Equal("plan my trip to Lisbon", stored.OriginalPrompt);
+        Assert.Equal(1, stored.Message!.Split("The user's request was:").Length - 1);
+    }
+
+    [Fact]
+    public async Task Continue_ATurnThatCompleted_IsRefused()
+    {
+        const string id = "continue-completed-conversation";
+        var turnId = await FinishedTurnAsync(id, "hello");
+
+        using var response = await _app.Client.SendAsync(Continue(id, turnId));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("not-interrupted", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task Continue_ATurnThatIsGone_Is404()
+    {
+        using var response = await _app.Client.SendAsync(Continue("continue-nothing-conversation", "no-such-turn"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Continue_AnInterruptedTurnWithoutAStoredPrompt_IsRefusedWithAReason()
+    {
+        const string id = "continue-noprompt-conversation";
+        var turnId = await FinishedTurnAsync(id, "hello");
+        await InterruptAsync(turnId);
+        foreach (var item in (await _app.Durable.ListAsync(string.Empty)).Where(i => i.Key.EndsWith(".prompt.txt", StringComparison.Ordinal)))
+        {
+            await _app.Durable.DeleteAsync(item.Key);
+        }
+
+        using var response = await _app.Client.SendAsync(Continue(id, turnId));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("no-prompt", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task Continue_IsKeyedByTheCallingUser_SoAnotherUsersTurnIsNotFound()
+    {
+        const string id = "continue-owner-conversation";
+        var turnId = await FinishedTurnAsync(id, "hello");
+        await InterruptAsync(turnId);
+        var request = Continue(id, turnId);
+        request.Headers.Add("X-MS-CLIENT-PRINCIPAL-ID", "someone-else");
+
+        using var response = await _app.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
     [Fact]
     public async Task Turn_IsNoContent_ForAConversationWithoutOne()
     {

@@ -47,10 +47,10 @@ public sealed partial class ChatTurnRunner(
     /// </summary>
     public async Task<StartedTurn> StartAsync(
         string userId, string conversationId, bool ephemeral, IAsyncEnumerable<AgentStreamEvent> source,
-        Func<PumpedTurnEnd, Task>? onCompleted = null, OfficeTurnTag? office = null)
+        Func<PumpedTurnEnd, Task>? onCompleted = null, OfficeTurnTag? office = null, string? prompt = null)
     {
         var turnId = Guid.NewGuid().ToString("N");
-        var (meta, persisting) = await TryCreateAsync(stores.For(ephemeral), userId, conversationId, turnId);
+        var (meta, persisting) = await TryCreateAsync(stores.For(ephemeral), userId, conversationId, turnId, prompt);
 
         // Captured NOW, on the request: the pump has no request, and the usage dashboard and non-owner span redaction read these.
         var telemetry = RequestContext.Get(UserTelemetryContext.RequestContextKey) as UserTelemetryContext;
@@ -124,6 +124,32 @@ public sealed partial class ChatTurnRunner(
             : null;
     }
 
+    /// <summary>
+    /// What Continue needs (ADR 0175): the framed prompt of a new turn that picks up an interrupted one. Read BEFORE the new turn starts,
+    /// because starting a turn deletes the conversation's earlier finished ones, this one included.
+    /// </summary>
+    public async Task<ContinuationResult> ContinuationAsync(string userId, string conversationId, string turnId, bool ephemeral, CancellationToken cancellationToken)
+    {
+        var store = stores.For(ephemeral);
+        if (await store.GetMetaAsync(userId, conversationId, turnId, cancellationToken) is not { } meta)
+        {
+            return new ContinuationResult(ContinueOutcome.NotFound);
+        }
+
+        if (store.StatusOf(meta) != ChatTurnStatus.Interrupted)
+        {
+            return new ContinuationResult(ContinueOutcome.NotInterrupted);
+        }
+
+        if (await store.GetPromptAsync(userId, conversationId, turnId, cancellationToken) is not { Length: > 0 } prompt)
+        {
+            return new ContinuationResult(ContinueOutcome.NoPrompt);
+        }
+
+        var log = await store.ReadFromAsync(userId, conversationId, turnId, 0, cancellationToken);
+        return new ContinuationResult(ContinueOutcome.Ok, ChatTurnContinuation.Frame(prompt, log?.Bytes), prompt);
+    }
+
     /// <summary>Deletes the conversation's turn logs from both stores (D11). Called when the conversation is deleted.</summary>
     public async Task PurgeAsync(string userId, string conversationId, CancellationToken cancellationToken = default)
     {
@@ -154,11 +180,12 @@ public sealed partial class ChatTurnRunner(
         }
     }
 
-    private async Task<(ChatTurnMeta Meta, bool Persisting)> TryCreateAsync(ChatTurnStore store, string userId, string conversationId, string turnId)
+    private async Task<(ChatTurnMeta Meta, bool Persisting)> TryCreateAsync(
+        ChatTurnStore store, string userId, string conversationId, string turnId, string? prompt)
     {
         try
         {
-            return (await store.StartAsync(userId, conversationId, turnId, replica.ReplicaId), true);
+            return (await store.StartAsync(userId, conversationId, turnId, replica.ReplicaId, prompt), true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

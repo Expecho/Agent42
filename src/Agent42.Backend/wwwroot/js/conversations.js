@@ -10,11 +10,11 @@ import { closeDrawer } from "./drawer.js";
 import { syncMessageActions } from "./editfork.js";
 import { applyDefaultModel, setModel } from "./models.js";
 import { profile } from "./profile.js";
-import { attachToRunningTurn, detachPassive, isPassiveAttach, streaming, voice } from "./send.js";
+import { attachToRunningTurn, detachPassive, isPassiveAttach, send, streaming, voice } from "./send.js";
 import { loadSharedState } from "./sharedstate.js";
 import { setTopbarShare } from "./sharelinks.js";
 import { conversations, renderSidebar } from "./sidebar.js";
-import { addAgentImage, addCopyButton, addMessage, clearThread, fillUserBubble, replayToolCalls, scrollToBottom, setAgentMarkdown, setEmptyVisible, setThreadLoading } from "./thread.js";
+import { addAgentImage, addCopyButton, addMessage, clearThread, fillUserBubble, renderContinueNotice, replayToolCalls, scrollToBottom, setAgentMarkdown, setEmptyVisible, setThreadLoading } from "./thread.js";
 import { allToolKeys, setChatTools } from "./tools.js";
 
 export let activeId = crypto.randomUUID();
@@ -95,6 +95,9 @@ export async function selectConversation(id) {
     const turn = turnRes?.status === 200 ? await turnRes.json().catch(() => null) : null;
     if (turn?.status === "running" && id === activeId) {
       void attachToRunningTurn(id, turn.turnId, (finished) => repaintOpenConversation(id));
+    } else if (turn?.status === "interrupted" && id === activeId) {
+      // The server stopped under it (ADR 0175): offer to pick it up. The server refuses when the turn is already gone.
+      renderContinueNotice(() => void send("Continue", { attachments: [], continueTurnId: turn.turnId }));
     }
   } catch {
     // Offline: render this chat's history from the cache if it was opened while online before.
