@@ -52,21 +52,10 @@ public sealed class CrossNodeFanOutTests(SharedClusterFixture fixture) : SharedC
             OnSilo<CanvasEventHub>(0).Publish(key, new CanvasEvent(rev, CanvasEventTypes.WidgetRemoved, WidgetId: "w" + rev));
         }
 
-        var onBIds = new List<string?>();
-        for (var i = 0; i < 5; i++)
-        {
-            onBIds.Add((await NextEventAsync(onB)).WidgetId);
-        }
-
+        var onBIds = await ReadEventIdsAsync(onB, 5);
         Assert.Equal(["w1", "w2", "w3", "w4", "w5"], onBIds); // in the order the other replica made them
-        var onAIds = new List<string?>();
-        for (var i = 0; i < 5; i++)
-        {
-            onAIds.Add((await NextEventAsync(onA)).WidgetId);
-        }
-
-        Assert.Equal(onBIds, onAIds); // exactly five on the writer: nothing came back around
-        await Task.Delay(300);
+        var onAIds = await ReadEventIdsAsync(onA, 5);
+        Assert.Equal(onBIds, onAIds); // exactly five on the writer: nothing came back around        await Task.Delay(300);
         Assert.Equal(0, OnSilo<CanvasEventHub>(0).SubscriberCount("none")); // the hub is still healthy
     }
 
@@ -93,6 +82,26 @@ public sealed class CrossNodeFanOutTests(SharedClusterFixture fixture) : SharedC
         OnSilo<CanvasEventHub>(0).Publish(key, new CanvasEvent(1, CanvasEventTypes.WidgetRemoved, WidgetId: "solo"));
 
         Assert.Equal("solo", (await NextEventAsync(onA)).WidgetId);
+    }
+
+    // One enumeration for all events: ReadAsync detaches the subscriber when its enumerator is disposed, so a later call would miss what arrives after the first.
+    private static async Task<List<string?>> ReadEventIdsAsync(CanvasSubscription subscription, int count)
+    {
+        var ids = new List<string?>();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await foreach (var item in subscription.ReadAsync(cts.Token))
+        {
+            if (item.Kind == CanvasStreamItemKind.Event)
+            {
+                ids.Add(item.Event!.WidgetId);
+                if (ids.Count == count)
+                {
+                    break;
+                }
+            }
+        }
+
+        return ids;
     }
 
     private static async Task<CanvasEvent> NextEventAsync(CanvasSubscription subscription)

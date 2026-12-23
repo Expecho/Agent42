@@ -3,6 +3,8 @@ using System.Threading.Channels;
 using Agent42.Agents;
 using Agent42.Backend;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
@@ -221,4 +223,113 @@ public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClu
         Assert.True(socket.Channels[0].Disposed);
         Assert.Equal(0, endpoint.OpenCount);
     }
-}
+
+    // The helper may speak before the consumer has registered its transport: nothing it says is lost.
+    [Fact]
+    public async Task Bridge_HelperSpeaksFirst_IsNotLost()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new SpeakingSocket();
+        OnSilo<LocalBridgeRegistry>(1).Register("u", "srv", hash, socket);
+
+        await using var transport = await OnSilo<ReplicaBridgeClient>(0).OpenAsync(hash, CancellationToken.None) ?? throw new InvalidOperationException("no channel");
+
+        Assert.Equal("hello", Assert.IsType<JsonRpcNotification>(await ReadAsync(transport)).Method);
+    }
+
+    private sealed class SpeakingSocket : ILocalBridgeConnection
+    {
+        public Task<ITransport> OpenChannelAsync(CancellationToken cancellationToken)
+        {
+            var channel = new FakeChannel();
+            channel.HelperSays(new JsonRpcNotification { Method = "hello" });
+            return Task.FromResult<ITransport>(channel);
+        }
+
+        public Task CloseAsync(string reason) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Bridge_OwnerRefusesWhatIsNotAnOpenChannelOrAMessage()
+    {
+        var endpoint = OnSilo<ReplicaBridgeEndpoint>(1);
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        OnSilo<LocalBridgeRegistry>(1).Register("u", "srv", hash, new FakeSocket());
+        var handle = await endpoint.OpenAsync(hash, Cluster.Silos[0].Name, CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => endpoint.SendAsync(handle + 1, "{}", CancellationToken.None)); // unknown channel
+        await Assert.ThrowsAnyAsync<Exception>(() => endpoint.SendAsync(handle, "null", CancellationToken.None)); // not a message
+        await endpoint.CloseAsync(handle + 1); // unknown: nothing to do
+        await endpoint.CloseAsync(handle);
+        Assert.Equal(0, endpoint.OpenCount);
+    }
+
+    [Fact]
+    public async Task Bridge_ConsumerSideEdges_UnknownHandles_Overflow_AndClose()
+    {
+        var client = OnSilo<ReplicaBridgeClient>(0);
+        var message = JsonSerializer.Serialize<JsonRpcMessage>(new JsonRpcNotification { Method = "x" }, McpJsonUtilities.DefaultOptions);
+
+        // Messages for handles nobody opened are held briefly, bounded per handle and in all, and a close forgets them.
+        for (var i = 0; i < 150; i++)
+        {
+            client.Deliver(900001, message);
+        }
+
+        for (var handle = 910000; handle < 910100; handle++)
+        {
+            client.Deliver(handle, message);
+        }
+
+        client.Closed(900001, "gone");
+        client.Closed(424242, "never opened"); // unknown: ignored
+    }
+
+    [Fact]
+    public async Task Bridge_EvictPeers_WithoutAClusterOrWithABrokenOne_NeverThrows()
+    {
+        var logging = new ServiceCollection().AddLogging().BuildServiceProvider().GetRequiredService<ILoggerFactory>();
+
+        // No grain factory at all.
+        await new ReplicaBridgeClient(new ServiceCollection().BuildServiceProvider(), logging).EvictPeersAsync("u", "s", "r");
+        Assert.Null(await new ReplicaBridgeClient(new ServiceCollection().BuildServiceProvider(), logging).OpenAsync("h", CancellationToken.None));
+
+        // A broadcast that cannot list its peers (no membership service in this provider).
+        var broken = new ServiceCollection().AddLogging().AddSingleton(Cluster.GrainFactory).AddSingleton<ReplicaBroadcast>().BuildServiceProvider();
+        await new ReplicaBridgeClient(broken, logging).EvictPeersAsync("u", "s", "r");
+    }
+
+    [Fact]
+    public async Task Bridge_EndpointLifecycle_StartsAndStops()
+    {
+        var registry = new LocalBridgeRegistry();
+        var endpoint = new ReplicaBridgeEndpoint(registry, new ServiceCollection().BuildServiceProvider(), NullLogger<ReplicaBridgeEndpoint>.Instance);
+
+        await endpoint.StartAsync(CancellationToken.None);
+        await endpoint.SweepAsync(); // no membership service: nothing to compare against
+        await endpoint.StopAsync(CancellationToken.None);
+        Assert.Equal(0, await endpoint.OpenAsync("nobody", "x", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AddLocalBridge_RegistersTheCrossReplicaParts_AndTheFactoryUsesThem()
+    {
+        var services = new ServiceCollection().AddLogging().AddSingleton(TimeProvider.System);
+        services.AddSingleton<IMcpConnectionFactory>(new ThrowingInnerFactory());
+        services.AddLocalBridge();
+        using var provider = services.BuildServiceProvider();
+
+        Assert.NotNull(provider.GetRequiredService<ReplicaBridgeEndpoint>());
+        Assert.Same(provider.GetRequiredService<ReplicaBridgeClient>(), provider.GetRequiredService<IReplicaBridgeSink>());
+        Assert.IsType<LocalBridgeConnectionFactory>(provider.GetRequiredService<IMcpConnectionFactory>());
+        var server = new StoredMcpServer("b1", "bridge", "", nameof(McpAuthMode.LocalBridge), true, BridgeKeyHash: "no-such-hash");
+        await Assert.ThrowsAsync<LocalBridgeNotConnectedException>(
+            () => provider.GetRequiredService<IMcpConnectionFactory>().ConnectAsync(server, new McpConnectionSecrets(null, null), CancellationToken.None));
+    }
+
+    private sealed class ThrowingInnerFactory : IMcpConnectionFactory
+    {
+        public Task<McpServerConnection> ConnectAsync(StoredMcpServer server, McpConnectionSecrets secrets, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }}
