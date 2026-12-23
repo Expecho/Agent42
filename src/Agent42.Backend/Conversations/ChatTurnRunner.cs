@@ -62,8 +62,12 @@ public sealed partial class ChatTurnRunner(
             ephemeral ? null : await OfficeObserverAsync(userId, conversationId, turnId, office));
 
         var id = Guid.NewGuid();
+        // The pump must not finish (and try to remove itself) before it is registered: a turn that ends at once would be added after its own
+        // removal and then count as running forever.
+        var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _running[id] = Task.Run(async () =>
         {
+            await registered.Task;
             var end = new PumpedTurnEnd(ChatTurnStatus.Failed, Stopped: false);
             try
             {
@@ -81,6 +85,7 @@ public sealed partial class ChatTurnRunner(
             registry.EvictAfterGrace(userId, conversationId, turnId, ephemeral);
             _running.TryRemove(id, out _);
         });
+        registered.SetResult();
 
         return new StartedTurn(turnId, tail.Open(userId, conversationId, turnId, ephemeral, 0));
     }
