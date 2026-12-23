@@ -1,6 +1,6 @@
 # Plan — Real Orleans clustering (Cosmos / Postgres membership) and multi-replica readiness
 
-> **SUPERSEDED 2026-12-22** by `.agentic/specs/plan-multi-node-resilience.md` (never executed; stale ADR numbers and file facts). Kept for its spike list and inventory history only.
+> **SUPERSEDED 2026-12-22** by `.agentic/specs/completed/plan-multi-node-resilience.md` (never executed; stale ADR numbers and file facts). Kept for its spike list and inventory history only.
 
 planned-against: main @ a5d20e9
 

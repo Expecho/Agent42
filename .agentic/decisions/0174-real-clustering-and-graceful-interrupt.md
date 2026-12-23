@@ -13,7 +13,7 @@ amends: []
 ## Context
 The silo used `UseLocalhostClustering()`, so every replica was its own one-silo cluster: during a revision rollover two replicas overlapped without knowing each other and
 could activate the same grain twice. Nothing hooked the Orleans lifecycle either, so an in-flight chat turn, background run or fleet task was only ever *read* as interrupted
-after its heartbeat went stale. The plan is `.agentic/specs/plan-multi-node-resilience.md` (Phase 0 spike results are recorded there and quoted below). This ADR is Phase 1:
+after its heartbeat went stale. The plan is `.agentic/specs/completed/plan-multi-node-resilience.md` (Phase 0 spike results are recorded there and quoted below). This ADR is Phase 1:
 `maxReplicas` stays 1; nothing here scales out.
 
 ## Decision
