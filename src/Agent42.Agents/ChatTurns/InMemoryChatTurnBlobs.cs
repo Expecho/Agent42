@@ -29,6 +29,23 @@ public sealed class InMemoryChatTurnBlobs(TimeProvider? time = null) : IChatTurn
         return Task.FromResult<ChatTurnSlice?>(new ChatTurnSlice(entry.Bytes[start..], entry.Bytes.Length));
     }
 
+    public Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default)
+        => Task.FromResult<ChatTurnVersioned?>(_blobs.TryGetValue(key, out var entry) ? new ChatTurnVersioned(entry.Bytes.ToArray(), ContentVersion.Of(entry.Bytes)) : null);
+
+    public Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (!_blobs.TryGetValue(key, out var existing) || ContentVersion.Of(existing.Bytes) != version)
+            {
+                return Task.FromResult(false);
+            }
+
+            _blobs[key] = new Entry(content.ToArray(), _time.GetUtcNow());
+            return Task.FromResult(true);
+        }
+    }
+
     public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken = default)
     {
         _blobs[key] = new Entry(content.ToArray(), _time.GetUtcNow());

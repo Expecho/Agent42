@@ -220,6 +220,11 @@ public sealed class ChatTurnStoreTests
 
         public Task<long?> GetLengthAsync(string key, CancellationToken cancellationToken = default) => inner.GetLengthAsync(key, cancellationToken);
 
+        public Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default) => inner.GetVersionedAsync(key, cancellationToken);
+
+        public Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default)
+            => inner.PutIfVersionAsync(key, content, version, cancellationToken);
+
         public Task<ChatTurnSlice?> GetRangeAsync(string key, long offset, CancellationToken cancellationToken = default)
             => inner.GetRangeAsync(key, offset, cancellationToken);
 

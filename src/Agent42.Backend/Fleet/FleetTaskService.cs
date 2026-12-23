@@ -42,7 +42,8 @@ public sealed partial class FleetTaskService(
     FleetLessonService? lessons = null,
     FleetSettingsService? settings = null,
     IOfficeActivity? office = null,
-    IReplicaIdentity? replica = null) : IHostedService, IInFlightWork
+    IReplicaIdentity? replica = null,
+    InFlightMarkers? markers = null) : IHostedService, IInFlightWork, IInFlightFinalizer
 {
     /// <summary>The usage dashboard's application dimension for fleet tokens (ADR 0031).</summary>
     public const string ApplicationName = "Agent42 fleet";
@@ -133,6 +134,7 @@ public sealed partial class FleetTaskService(
         {
             await StoreInputsAsync(record, inputs, cancellationToken);
             await store.SaveTaskAsync(record, cancellationToken);
+            await MarkInFlightAsync(record);
         }
         catch
         {
@@ -396,14 +398,83 @@ public sealed partial class FleetTaskService(
             return current;
         }
 
-        var interrupted = current with
-        {
-            Status = FleetTaskStatus.Interrupted,
-            Reason = current.OwnerReplicaId is null ? "The app restarted while this task ran." : "The replica running this task stopped responding.",
-            FinishedAt = record.FinishedAt ?? _time.GetUtcNow(),
-        };
+        var interrupted = InterruptedCopy(current, record.FinishedAt);
         await store.SaveTaskAsync(interrupted, cancellationToken);
         return interrupted;
+    }
+
+    private FleetTaskRecord InterruptedCopy(FleetTaskRecord current, DateTimeOffset? finishedAt) => current with
+    {
+        Status = FleetTaskStatus.Interrupted,
+        Reason = current.OwnerReplicaId is null ? "The app restarted while this task ran." : "The replica running this task stopped responding.",
+        FinishedAt = finishedAt ?? _time.GetUtcNow(),
+    };
+
+    /// <inheritdoc />
+    string IInFlightFinalizer.Kind => InFlightKinds.FleetTask;
+
+    /// <summary>
+    /// The janitor's settle of a fleet task whose owner is gone (ADR 0175): never a task this process runs, and only one whose owner is named
+    /// dead or whose heartbeat is stale. Not a compare-and-set (the fleet store has no conditional write), which is safe because the janitor is a
+    /// single activation and the owner is gone by the rule above; the read-time rewrite of <see cref="NormalizeAsync"/> is the same write.
+    /// </summary>
+    public async Task<InFlightOutcome> FinalizeAsync(InFlightMarker marker, IReadOnlySet<string> deadReplicas, CancellationToken cancellationToken)
+    {
+        if (_running.ContainsKey(marker.Id))
+        {
+            return InFlightOutcome.Live;
+        }
+
+        if (await store.GetTaskAsync(marker.UserId, marker.Id, cancellationToken) is not { Status: FleetTaskStatus.Running } record)
+        {
+            return InFlightOutcome.Settled;
+        }
+
+        var owner = record.OwnerReplicaId ?? marker.OwnerReplicaId;
+        if (!deadReplicas.Contains(owner) && !InFlightOwnership.IsHeartbeatStale(record.LastHeartbeatUtc, _time.GetUtcNow(), options.OwnerStaleAfter))
+        {
+            return InFlightOutcome.Live;
+        }
+
+        await store.SaveTaskAsync(InterruptedCopy(record, null), cancellationToken);
+        return InFlightOutcome.Settled;
+    }
+
+    private InFlightMarker MarkerOf(FleetTaskRecord record) => new(InFlightKinds.FleetTask, record.UserId, "", record.Id, ReplicaId, record.StartedAt);
+
+    // Best effort both ways: a missing marker only means the janitor cannot find this task, and the read-time rewrite still covers it.
+    private async Task MarkInFlightAsync(FleetTaskRecord record)
+    {
+        if (markers is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await markers.PutAsync(MarkerOf(record));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Fleet task {TaskId}: its in-flight marker could not be written", record.Id);
+        }
+    }
+
+    private async Task UnmarkInFlightAsync(FleetTaskRecord record)
+    {
+        if (markers is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await markers.RemoveAsync(MarkerOf(record));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Fleet task {TaskId}: its in-flight marker could not be removed", record.Id);
+        }
     }
 
     /// <summary>

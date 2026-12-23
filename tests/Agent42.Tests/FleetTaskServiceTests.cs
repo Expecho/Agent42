@@ -23,6 +23,9 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
     // The replica id the next Service() reports as its own (ADR 0175); null keeps the process default. A field, not a parameter: S107.
     private string? _replica;
 
+    // The in-flight index the next Service() writes markers to (ADR 0175); null writes none.
+    private InFlightMarkers? _markers;
+
     public async ValueTask DisposeAsync()
     {
         foreach (var service in _services)
@@ -55,7 +58,8 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
             push: push,
             settings: userSettings ? new FleetSettingsService(effective, store, new FixedCatalogs()) : null,
             office: office,
-            replica: _replica is null ? null : new FixedReplica(_replica));
+            replica: _replica is null ? null : new FixedReplica(_replica),
+            markers: _markers);
         _services.Add(service);
         return service;
     }
@@ -1179,6 +1183,46 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
         Assert.Equal("replica-a", started.OwnerReplicaId);
         Assert.True(beat > started.LastHeartbeatUtc);
         await service.StopAsync(Alice, taskId!);
+    }
+
+    [Fact]
+    public async Task Fleet_RunningTask_LeavesAMarker_UntilItFinishes()
+    {
+        _markers = new InFlightMarkers(new InMemoryChatTurnBlobs());
+        var gate = new GatedChatClient(new FakeChatClient());
+        var service = ServiceAs("replica-a", client: gate);
+        var (taskId, _) = await service.SubmitAsync(Alice, new(OnePlan));
+        await gate.Entered.WaitAsync(TimeSpan.FromSeconds(30));
+
+        var marker = Assert.Single(await _markers.ListAsync());
+        Assert.Equal((InFlightKinds.FleetTask, Alice, taskId, "replica-a"), (marker.Kind, marker.UserId, marker.Id, marker.OwnerReplicaId));
+
+        await service.StopAsync(Alice, taskId!);
+        await TestWait.WaitUntilAsync(async () => (await _markers.ListAsync()).Count == 0, "the marker removed when the task ended");
+    }
+
+    [Fact]
+    public async Task Fleet_Janitor_InterruptsOnlyATaskWhoseOwnerIsGone()
+    {
+        var time = new ManualTimeProvider();
+        var service = (IInFlightFinalizer)ServiceAs("replica-b", time);
+        await _store.SaveTaskAsync(Record("t-dead", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-a", LastHeartbeatUtc = time.GetUtcNow() });
+        await _store.SaveTaskAsync(Record("t-quiet", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-c", LastHeartbeatUtc = time.GetUtcNow().AddMinutes(-5) });
+        await _store.SaveTaskAsync(Record("t-live", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-c", LastHeartbeatUtc = time.GetUtcNow() });
+        await _store.SaveTaskAsync(Record("t-done", Alice, FleetTaskStatus.Done) with { OwnerReplicaId = "replica-a" });
+        var dead = new HashSet<string> { "replica-a" };
+        InFlightMarker Marker(string id, string owner) => new(InFlightKinds.FleetTask, Alice, "", id, owner, time.GetUtcNow());
+
+        Assert.Equal(InFlightOutcome.Settled, await service.FinalizeAsync(Marker("t-dead", "replica-a"), dead, CancellationToken.None));
+        Assert.Equal(InFlightOutcome.Settled, await service.FinalizeAsync(Marker("t-quiet", "replica-c"), dead, CancellationToken.None));
+        Assert.Equal(InFlightOutcome.Live, await service.FinalizeAsync(Marker("t-live", "replica-c"), dead, CancellationToken.None));
+        Assert.Equal(InFlightOutcome.Settled, await service.FinalizeAsync(Marker("t-done", "replica-a"), dead, CancellationToken.None));
+        Assert.Equal(InFlightOutcome.Settled, await service.FinalizeAsync(Marker("t-gone", "replica-a"), dead, CancellationToken.None));
+
+        Assert.Equal(FleetTaskStatus.Interrupted, (await _store.GetTaskAsync(Alice, "t-dead"))!.Status);
+        Assert.Equal(FleetTaskStatus.Interrupted, (await _store.GetTaskAsync(Alice, "t-quiet"))!.Status);
+        Assert.Equal(FleetTaskStatus.Running, (await _store.GetTaskAsync(Alice, "t-live"))!.Status);
+        Assert.Equal(FleetTaskStatus.Done, (await _store.GetTaskAsync(Alice, "t-done"))!.Status);
     }
 
     [Theory]

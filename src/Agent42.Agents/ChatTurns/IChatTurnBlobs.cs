@@ -35,6 +35,16 @@ public interface IChatTurnBlobs
     Task<ChatTurnAppendResult> AppendAsync(string key, byte[] content, long expectedOffset, CancellationToken cancellationToken = default);
 
     /// <summary>The blobs whose key starts with <paramref name="prefix"/>.</summary>
+    /// <summary>The blob's bytes with an opaque version that changes on every write (an ETag on Azure, a content hash elsewhere), or null when it
+    /// does not exist. The read half of the compare-and-set of ADR 0175.</summary>
+    Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Replaces the blob only when it still has <paramref name="version"/> (from <see cref="GetVersionedAsync"/>). False means someone else
+    /// wrote it since, or it is gone, and nothing was written. The one primitive every finaliser of in-flight work shares (ADR 0175).
+    /// </summary>
+    Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ChatTurnBlobItem>> ListAsync(string prefix, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a blob; a missing blob is not an error.</summary>
@@ -42,6 +52,9 @@ public interface IChatTurnBlobs
 }
 
 /// <summary>A tail of a blob and the blob's total length.</summary>
+/// <summary>A blob's bytes and the version they were read at.</summary>
+public sealed record ChatTurnVersioned(byte[] Bytes, string Version);
+
 public sealed record ChatTurnSlice(byte[] Bytes, long Length);
 
 /// <summary>What a conditional append did.</summary>

@@ -67,6 +67,33 @@ public sealed class AzureChatTurnBlobs(BlobServiceClient serviceClient) : IChatT
         }
     }
 
+    public async Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var download = (await _container.GetBlobClient(key).DownloadContentAsync(cancellationToken)).Value;
+            return new ChatTurnVersioned(download.Content.ToArray(), download.Details.ETag.ToString("H"));
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            return null;
+        }
+    }
+
+    public async Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _container.GetBlobClient(key).UploadAsync(
+                new BinaryData(content), new BlobUploadOptions { Conditions = new BlobRequestConditions { IfMatch = new ETag(version) } }, cancellationToken);
+            return true;
+        }
+        catch (RequestFailedException ex) when (ex.Status is 404 or 412)
+        {
+            return false;
+        }
+    }
+
     public async Task PutAsync(string key, byte[] content, CancellationToken cancellationToken = default)
     {
         await EnsureContainerAsync(cancellationToken);

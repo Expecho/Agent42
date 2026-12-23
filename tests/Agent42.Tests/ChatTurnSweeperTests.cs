@@ -68,6 +68,10 @@ public sealed class ChatTurnSweeperTests
 
         public Task<long?> GetLengthAsync(string key, CancellationToken cancellationToken = default) => throw new IOException("store down");
 
+        public Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default) => throw new IOException("store down");
+
+        public Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default) => throw new IOException("store down");
+
         public Task<ChatTurnSlice?> GetRangeAsync(string key, long offset, CancellationToken cancellationToken = default) => throw new IOException("store down");
 
         public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken = default) => throw new IOException("store down");

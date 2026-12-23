@@ -1,0 +1,50 @@
+---
+id: 0175
+date: 2026-12-23
+status: accepted
+tags: [orleans, resilience, multi-replica, in-flight, blob, janitor, fleet, chat-turns]
+supersedes: []
+extends: [0097, 0153, 0165, 0174]
+amends: []
+---
+
+# An in-flight index of blob markers and a singleton janitor (Phase 2 of the multi-node plan)
+
+## Context
+Phase 1 (ADR 0174) made the cluster real but kept one replica. Work that a replica was running when it died (a chat turn, a background run, a fleet task) was only ever
+recognised as lost by a reader with a stale heartbeat, and a fleet task read on a second replica would have been rewritten as interrupted although it was alive (it is not in
+THAT process's registry). Phase 2 makes lost work visible and settled without a scan of every user's blobs.
+
+## Decision
+- **One owner/heartbeat rule.** `InFlightOwnership.IsHeartbeatStale` is the single staleness test. `FleetTaskRecord` gains `OwnerReplicaId` and `LastHeartbeatUtc` (stamped every
+  `Fleet:OwnerHeartbeatInterval`, 10 s; stale after `Fleet:OwnerStaleAfter`, 45 s, the chat turn's value). `NormalizeAsync` leaves a task another replica owns with a fresh heartbeat alone.
+  A record without an owner reads as before. Background runs are chat turns and already carry the shape.
+- **The index is blob markers, not a grain** (a divergence from the plan's `InFlightIndexGrain`; decided with the user). One blob per running item,
+  `_inflight/{replica}/{kind}/{user}/{id}`, written at start and deleted at the end, over the same `IChatTurnBlobs` seam as the turn logs, so it is Azure Blob in prod, the data volume
+  when self-hosted (`FileChatTurnBlobs`) and memory in tests, with no new abstraction. Why not a grain: it needed a read-modify-write list per replica (lost updates, growth) and
+  made work start depend on Orleans. Why not an Azure Files volume in prod: weak locking and listing, already single-replica for Copilot workspaces; on a self-hosted single node the
+  volume IS the store. A crashed owner leaves its markers behind, which is how the janitor finds them. The chat turn store writes and removes its own markers (`ChatTurnStore.Markers`);
+  `FleetTaskService` writes the fleet's, best effort (a missing marker only means the janitor cannot find that task; the read-time rewrite still covers it).
+- **A compare-and-set on the blob seam.** `IChatTurnBlobs.GetVersionedAsync` / `PutIfVersionAsync`: an ETag on Azure, a content hash on memory and the volume (under the file's gate).
+  `ChatTurnStore.InterruptIfOrphanedAsync` rewrites `Running -> Interrupted` through it, so an owner finishing at the same moment, or two finalisers, produce one write.
+  The fleet store has no conditional write; its finaliser is check-then-save, safe because the janitor is a single activation and the owner is gone by the rule.
+- **`InFlightJanitorGrain`, one activation (key `janitor`).** `InFlightJanitorTrigger` (a hosted service on every silo) registers its 2-minute backstop reminder and pokes it with every
+  replica membership reports Dead (`SiloName` = replica id, ADR 0174). A poke settles that replica's work at once; the reminder scan settles work whose heartbeat is stale, so a lost
+  poke or a regenerated replica name never strands work. The reminder only starts the scan (the canvas-sweep shape). `InFlightRecovery` walks the markers, hands each to its kind's
+  `IInFlightFinalizer` (`ChatTurnFinalizer`, `FleetTaskService`) and removes a settled marker; a marker of an unknown kind is left alone. The janitor resolves `InFlightRecovery`
+  optionally, so a host without a chat-turn store has nothing to settle.
+- **What it does not do.** It never re-runs work: it writes *Interrupted* (auto re-drive is Step 10). It does not replace `__bgrun`; it is the fast path beside it.
+
+## Consequences
+- ADR 0153's "a reader never writes interrupted" stays for readers; the owner, the shutdown barrier and the janitor may write it by compare-and-set (amendment banner on 0153, gotcha updated).
+- ADR 0097/0152's "computed on read, nothing scans" gains a bounded, marker-driven recovery (gotcha updated).
+- Two extra small blob writes per chat turn (marker put and delete), none on the conversation grain.
+- Known gap: the owner's heartbeat write is unconditional, so an owner that was merely paused past the stale limit and then resumes can overwrite a janitor's *Interrupted* with a
+  *Running* heartbeat. Rare (a pause of 45 s plus), and the next janitor pass settles it again; a conditional heartbeat would add a read per beat. Revisit if it is seen.
+- `_inflight/` shares the container with `{user}/{conversation}/...` keys; no user id is `_inflight` (Entra object ids are GUIDs). The 24 h sweeper deletes a marker older than the
+  retention, which is also an orphan by then.
+
+## Verified
+`InFlightIndexTests` (marker lifecycle, compare-and-set races, recovery, and a 2-silo `TestCluster` where killing the owning silo interrupts its turn exactly once on the survivor
+and leaves the survivor's own turn alone), `ChatTurnBlobsContractTests` (the compare-and-set on memory and the volume; the Azure adapter holds the same promise but cannot run offline),
+`FleetTaskServiceTests` (fleet marker lifecycle and the finaliser). Not measured: the Azure ETag path against a real account (first deploy), and the janitor's cost with many markers.

@@ -6,10 +6,12 @@ tags: [conversations, streaming, resilience, pwa, replay, multi-replica, storage
 supersedes: []
 extends: [0097]
 amends: [0046]
-amended_by: []
+amended_by: [0175]
 ---
 
 # Resumable chat turns: a detached pump, a shared replay log, rejoin from a dead socket, an F5 or another device
+
+> **Amended by [ADR 0175](0175-in-flight-index-and-janitor.md) (2026-12-23): "one writer per turn" now allows the janitor.** A READER still never writes `interrupted` (D4 below stands for readers); the owner, the shutdown barrier and the in-flight janitor may, through a compare-and-set on the meta (`IChatTurnBlobs.PutIfVersionAsync`), so a turn whose owner replica is gone is settled instead of reading as stale until its log is swept.
 
 ## Context
 A chat turn was the HTTP response of its own `POST`. A lost socket (a frozen PWA, an F5) lost the live view, and the client

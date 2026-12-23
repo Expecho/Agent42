@@ -87,6 +87,33 @@ public sealed class LocalFileStore
         }
     }
 
+    /// <summary>
+    /// Replaces the file only when its bytes still hash to <paramref name="version"/> (<see cref="ContentVersion.Of"/>). The read, the check and the
+    /// replace are one step under the file's gate, so two conditional writers cannot both pass (ADR 0175). False when the file is missing or changed.
+    /// </summary>
+    public async Task<bool> WriteIfVersionAsync(string key, ReadOnlyMemory<byte> content, string version, CancellationToken cancellationToken = default)
+    {
+        var path = Resolve(key);
+        var gate = GateFor(path);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!File.Exists(path) || ContentVersion.Of(await File.ReadAllBytesAsync(path, cancellationToken)) != version)
+            {
+                return false;
+            }
+
+            var temp = path + "." + Guid.NewGuid().ToString("N") + TempSuffix;
+            await File.WriteAllBytesAsync(temp, content.ToArray(), cancellationToken);
+            File.Move(temp, path, overwrite: true);
+            return true;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     /// <summary>Appends to the file, creating it (and its folders) when it does not exist.</summary>
     public async Task AppendAsync(string key, ReadOnlyMemory<byte> content, CancellationToken cancellationToken = default)
     {
