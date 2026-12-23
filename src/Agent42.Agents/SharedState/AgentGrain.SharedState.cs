@@ -99,7 +99,7 @@ public sealed partial class AgentGrain
         var version = _state.State.SharedStateVersion;
         if (_runsInFlight == 0)
         {
-            await _state.WriteStateAsync();
+            await _state.WriteStateAsync(CancellationToken.None);
         }
         else
         {
@@ -116,7 +116,7 @@ public sealed partial class AgentGrain
         if (_runsInFlight == 0 && _sharedStateDirty)
         {
             _sharedStateDirty = false;
-            await _state.WriteStateAsync();
+            await _state.WriteStateAsync(CancellationToken.None);
         }
     }
 

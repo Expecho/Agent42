@@ -70,7 +70,7 @@ public sealed partial class AgentGrain
         ImageInput? input = null;
         if (inputRef is not null)
         {
-            var content = await _attachments.OpenReadAsync(ownerKey, inputRef.Id);
+            var content = await _attachments.OpenReadAsync(ownerKey, inputRef.Id, CancellationToken.None);
             if (content is not null)
             {
                 input = new ImageInput(content.Bytes, content.MediaType);
@@ -82,7 +82,7 @@ public sealed partial class AgentGrain
         // Store the bytes OUT of the session (ADR 0004) and keep the durable ref by id.
         var reference = await _attachments.SaveAsync(
             ownerKey, "generated" + ImageMediaTypes.ExtensionFor(generated.MediaType),
-            generated.MediaType, generated.Bytes);
+            generated.MediaType, generated.Bytes, CancellationToken.None);
         _state.State.GeneratedImages[reference.Id] = reference;
 
         _logger.LogInformation(

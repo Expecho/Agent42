@@ -233,7 +233,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     /// turn's disposal faults another turn's live run. (A fired reminder cannot steal it: it never comes
     /// through that core. It can still interfere, which is what the next paragraph is about.)</para>
     ///
-    /// <para>So it is published <b>by identity</b> and only by an interactive turn — <c>_turnCts ??=
+    /// <para>So it is published <b>by identity</b> and only by an interactive turn or a single-agent background run (ADR 0165) — <c>_turnCts ??=
     /// mine</c> on the way in, and <c>if (ReferenceEquals(_turnCts, mine))</c> on the way out — and
     /// <see cref="ReceiveReminder"/> deliberately has <b>no</b> reset line for it. Adding one would let
     /// a reminder firing mid-stream silently disarm the user's stop button. The publish reads the turn's own
@@ -308,7 +308,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _webDocuments = new WebDocumentList(() => _state.State);
         _webDocumentTool = new WebDocumentTool(
             _fetchableUrls, _webDocuments, _webDocumentFetcher, _documentIngestor, _logger, this.GetPrimaryKeyString(),
-            () => _chatClientFactory, () => _state.WriteStateAsync());
+            () => _chatClientFactory, () => _state.WriteStateAsync(CancellationToken.None));
         _location = new LocationTools(_geocoder, _logger, this.GetPrimaryKeyString(), AwaitClientResultAsync);
         _pastChats = new PastChatTools(
             _chatSearchIndex, GrainFactory, _userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()),
@@ -455,7 +455,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // agentId every incognito turn, so a deactivated grain rebinds instead of running as a plain chat.
         if (!ephemeral)
         {
-            await _state.WriteStateAsync();
+            await _state.WriteStateAsync(CancellationToken.None);
             await RegisterRetentionSweepAsync();
         }
 
@@ -531,8 +531,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         var cts = _turnCts;
         if (cts is null)
         {
-            // No browser turn in flight on this activation (or the only turn running is a background
-            // one, which never publishes). Silently nothing — the client cannot know, and a 404/409
+            // No browser turn in flight on this activation (or the only turn running is a gateway or reminder-driven
+            // one, which never publishes; a background run does, ADR 0165). Silently nothing — the client cannot know, and a 404/409
             // would only tempt it into retrying a race it cannot win.
             return;
         }
@@ -1457,7 +1457,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _state.State.SerializedSession = JsonSerializer.Serialize(serializedSession);
         // This write carries any shared-state edit made during the run (ADR 0089), so nothing is left to flush.
         _sharedStateDirty = false;
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
 
         // AFTER the durable write, deliberately: once a chat is older than the window most turns prune
         // something, so this fires on most turns — a filtered-query delete plus N deletes and N upserts on
@@ -1719,15 +1719,15 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     {
         // Reminders are durable and keep firing on their own schedule, so they must be
         // unregistered explicitly — clearing state alone would leave them ticking.
-        foreach (var reminder in await this.GetReminders())
+        foreach (var reminder in await this.GetReminders(CancellationToken.None))
         {
-            await this.UnregisterReminder(reminder);
+            await this.UnregisterReminder(reminder, CancellationToken.None);
         }
 
         // Remove the conversation's indexed document chunks too, so deleting a conversation doesn't
         // leave its extracted document text behind (privacy — ADR 0007). The index is owner-scoped
         // by the same grain key.
-        await _documentIndex.DeleteAsync(this.GetPrimaryKeyString());
+        await _documentIndex.DeleteAsync(this.GetPrimaryKeyString(), CancellationToken.None);
 
         // And its indexed messages, so deleted conversation text does not survive in the search
         // projection (ADR 0061). Best-effort and bounded inside: this grain is non-reentrant and
@@ -1752,7 +1752,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         _state.State.MailWatches.Clear();
         _state.State.SerializedSession = null;
         _state.State.DeploymentName = null;
-        await _state.ClearStateAsync();
+        await _state.ClearStateAsync(CancellationToken.None);
 
         _logger.LogInformation("Agent grain {GrainKey} purged", this.GetPrimaryKeyString());
 

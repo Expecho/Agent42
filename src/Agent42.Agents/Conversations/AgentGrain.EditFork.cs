@@ -179,7 +179,7 @@ public sealed partial class AgentGrain
 
         var serializedSession = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _state.State.SerializedSession = JsonSerializer.Serialize(serializedSession);
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
         await RegisterRetentionSweepAsync();
         await _search.IndexNewTurnsAsync();
 

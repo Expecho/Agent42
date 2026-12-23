@@ -25,7 +25,7 @@ public sealed partial class AgentGrain
         }
 
         _state.State.Origin = new ChatOrigin { ConnectionId = origin.ConnectionId, RouteKey = origin.RouteKey, IsGroup = origin.IsGroup };
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
     }
 
     /// <summary>
