@@ -45,5 +45,8 @@ public static class ChatTurnRegistration
         services.AddSingleton<IInFlightFinalizer>(sp => new MailWatchFinalizer(sp.GetRequiredService<IGrainFactory>()));
         services.AddSingleton<InFlightRecovery>();
         services.AddHostedService<InFlightJanitorTrigger>();
+
+        // This replica's mailbox, so another replica can reach the work this one owns (ADR 0176).
+        services.AddHostedService<ReplicaMailboxTrigger>();
     }
 }

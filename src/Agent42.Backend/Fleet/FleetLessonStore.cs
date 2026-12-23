@@ -31,7 +31,7 @@ internal sealed class FleetLessonStore(
     public async Task<FleetLessonsDocument> GetAsync(string userId, CancellationToken cancellationToken = default)
     {
         var document = await store.GetLessonsAsync(userId, cancellationToken);
-        return !HasOrphanedRun(userId, document) ? document : await NormalizeAsync(userId, cancellationToken);
+        return !await HasOrphanedRunAsync(userId, document) ? document : await NormalizeAsync(userId, cancellationToken);
     }
 
     /// <summary>The lessons a planner of this user gets now. Fails open: a failing read logs a warning and returns none.</summary>
@@ -48,15 +48,16 @@ internal sealed class FleetLessonStore(
         }
     }
 
-    private bool HasOrphanedRun(string userId, FleetLessonsDocument document)
-        => !running.IsRunning(userId) && document.Runs.Any(r => r.Status == FleetDreamStatus.Running);
+    // Running nowhere: not in this process and no claim held by another replica (ADR 0176).
+    private async Task<bool> HasOrphanedRunAsync(string userId, FleetLessonsDocument document)
+        => document.Runs.Any(r => r.Status == FleetDreamStatus.Running) && !await running.IsRunningAsync(userId);
 
     private async Task<FleetLessonsDocument> NormalizeAsync(string userId, CancellationToken cancellationToken)
-        => await MutateAsync(userId, document =>
+        => await MutateAsync(userId, async (FleetLessonsDocument document) =>
         {
             // Re-read under the lock: a run that finished just now has written its final state, and a stale read must not
             // overwrite that with interrupted.
-            if (!HasOrphanedRun(userId, document))
+            if (!await HasOrphanedRunAsync(userId, document))
             {
                 return document;
             }
@@ -123,10 +124,14 @@ internal sealed class FleetLessonStore(
 
     // Reads, applies and writes the document under the user's lock. Writes nothing when nothing changed.
     internal Task<FleetLessonsDocument> MutateAsync(string userId, Func<FleetLessonsDocument, FleetLessonsDocument> change, CancellationToken cancellationToken)
+        => MutateAsync(userId, document => Task.FromResult(change(document)), cancellationToken);
+
+    // The same with a change that needs an awaited check (is a dream running on any replica), still inside the lock.
+    internal Task<FleetLessonsDocument> MutateAsync(string userId, Func<FleetLessonsDocument, Task<FleetLessonsDocument>> change, CancellationToken cancellationToken)
         => WithUserLockAsync(userId, async () =>
         {
             var current = await store.GetLessonsAsync(userId, cancellationToken);
-            var next = change(current);
+            var next = await change(current);
             if (!ReferenceEquals(next, current))
             {
                 await store.SetLessonsAsync(userId, next, cancellationToken);

@@ -54,7 +54,7 @@ public sealed class FleetLessonService
     private readonly FleetLessonStore _lessons;
     private readonly FleetProposalWorkflow _proposals;
     private readonly FleetDreamRunner _dreams;
-    private readonly FleetDreamRegistry _running = new();
+    private readonly FleetDreamRegistry _running;
 
     public FleetLessonService(
         IFleetStore store,
@@ -65,9 +65,15 @@ public sealed class FleetLessonService
         TimeProvider? time = null,
         Microsoft.Extensions.Hosting.IHostApplicationLifetime? lifetime = null,
         FleetSettingsService? settings = null,
-        UserSkillInstaller? skills = null)
+        UserSkillInstaller? skills = null,
+        IGrainFactory? grains = null,
+        IReplicaIdentity? replica = null)
     {
         var clock = time ?? TimeProvider.System;
+        // The claim outlives the dream's own timeout, so a live run never loses it.
+        // With no timeout (zero) a dream has no deadline, so the claim gets a long one rather than two minutes.
+        var claimFor = options.DreamTimeout > TimeSpan.Zero ? options.DreamTimeout + TimeSpan.FromMinutes(2) : TimeSpan.FromMinutes(30);
+        _running = new FleetDreamRegistry(grains, replica?.ReplicaId ?? ReplicaName.Current, claimFor, logger);
         _lessons = new FleetLessonStore(store, options, settings, _running, logger, clock);
         _proposals = new FleetProposalWorkflow(store, _lessons, skills, logger, clock);
         _dreams = new FleetDreamRunner(store, options, chatClients, catalogs, _lessons, _proposals, _running, logger, clock, lifetime);
@@ -100,8 +106,8 @@ public sealed class FleetLessonService
     public Task<IReadOnlyList<FleetLesson>> ActiveAsync(string userId, CancellationToken cancellationToken = default, FleetOptions? effective = null)
         => _lessons.ActiveAsync(userId, cancellationToken, effective);
 
-    /// <summary>Whether a dream of this user is running in this process.</summary>
-    public bool IsRunning(string userId) => _running.IsRunning(userId);
+    /// <summary>Whether a dream of this user is running, in this process or on another replica (ADR 0176).</summary>
+    public Task<bool> IsRunningAsync(string userId) => _running.IsRunningAsync(userId);
 
     /// <summary>Completes when the user's running dream, if any, has finished and written its final state.</summary>
     public Task WhenIdleAsync(string userId) => _running.WhenIdleAsync(userId);

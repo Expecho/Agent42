@@ -135,6 +135,9 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             // start_fleet_task asked for. Every AgentGrain host needs one registered or activation fails.
             services.AddSingleton<FakeFleetLauncher>();
             services.AddSingleton<IFleetLauncher>(sp => sp.GetRequiredService<FakeFleetLauncher>());
+            // The owner's end of the replica mailbox (ADR 0176): records which silo served a forwarded call.
+            services.AddSingleton<FakeReplicaWorkEndpoint>();
+            services.AddSingleton<IReplicaWorkEndpoint>(sp => sp.GetRequiredService<FakeReplicaWorkEndpoint>());
             // The canvas writer port (plan canvas-chat-push): the recording stand-in, registered as its concrete type so a test can read
             // what canvas_push asked for. The grain resolves it optionally; this host registers it so the tools can be driven.
             services.AddSingleton<FakeCanvasWriter>();
