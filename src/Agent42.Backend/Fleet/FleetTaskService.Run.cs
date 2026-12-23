@@ -432,6 +432,7 @@ public sealed partial class FleetTaskService
         finally
         {
             task.Log.Complete();
+            await UnmarkInFlightAsync(final);
             _running.TryRemove(record.Id, out _);
             workspace?.Dispose();
             task.Dispose();

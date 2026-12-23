@@ -921,6 +921,7 @@ public sealed class ProjectLayoutTests
             ["UnconfiguredMemorySiloConfigurator"] = "new TestSiloConfigurator().Configure(",
             ["LiveCopilotSiloConfigurator"] = "new LiveModelSiloConfigurator().Configure(",
             ["FastReminderSiloConfigurator"] = "new TestSiloConfigurator().Configure(",
+            ["JanitorSiloConfigurator"] = "new TestSiloConfigurator().Configure(",
         };
         var declaration = new Regex(@"\bclass\s+(\w+)\s*:\s*ISiloConfigurator\b");
 

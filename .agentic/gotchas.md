@@ -4305,7 +4305,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   deliberately no startup scan of all users' blobs. Two orderings depend on this: a submit adds to the registry
   BEFORE it saves the `running` record, and a finishing task saves its final record BEFORE it leaves the registry.
   Reversing either makes a live task read as interrupted. A graceful shutdown (`StopAsync`) persists running tasks
-  as `interrupted` itself, best effort. An interrupted task can't be followed up; the page offers "Recover" (a new task on its workspace, ADR 0152) and "Run again".
+  as `interrupted` itself, best effort. Since ADR 0175 a running task also carries `OwnerReplicaId` + `LastHeartbeatUtc`: a task another replica owns with a fresh heartbeat is NOT rewritten (it is live there, just not in this registry), and the in-flight janitor settles tasks whose owner is gone from the marker index, still without a blob scan. An interrupted task can't be followed up; the page offers "Recover" (a new task on its workspace, ADR 0152) and "Run again".
 - **Evidence:** `src/Agent42.Backend/Fleet/FleetTaskService.cs` (`SubmitAsync`, `NormalizeAsync`, `StopAsync`),
   `src/Agent42.Backend/Fleet/FleetTaskService.Run.cs` (`FinishAsync`),
   `tests/Agent42.Tests/FleetTaskServiceTests.cs` (`RunningNotInRegistry_IsInterrupted_AndPersisted`, `Shutdown_PersistsInterrupted`)
@@ -5244,7 +5244,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   `HttpContext`; the request's identity is captured before detaching and re-published inside it. (4) Replayed client-tool events must
   not run: the page runs tool events only above `X-Turn-Replay-Through`, and a passive attach runs none. The delete fence is also
   load-bearing: `IChatTurnBlobs.AppendAsync` NEVER creates (a first flush at offset 0 after a purge would resurrect the log), only
-  `CreateAsync` does, and a meta update is refused when the log is gone. A reader never writes `interrupted` back.
+  `CreateAsync` does, and a meta update is refused when the log is gone. A READER never writes `interrupted` back; the in-flight janitor does, by compare-and-set (ADR 0175, `ChatTurnStore.InterruptIfOrphanedAsync`).
 - **Evidence:** `src/Agent42.Backend/Conversations/ChatTurnPump.cs`, `src/Agent42.Backend/Conversations/ChatTurnWriter.cs`, `src/Agent42.Backend/Conversations/StoreReader.cs`, `src/Agent42.Backend/Conversations/ReplayCoalescer.cs`,
   `src/Agent42.Agents/ChatTurns/ChatTurnStore.cs`, `src/Agent42.Backend/wwwroot/js/chatstream.js`,
   `tests/Agent42.Tests/ChatTurnApiTests.cs` (`DeleteWhileRunning_DoesNotRecreateBlobs`)

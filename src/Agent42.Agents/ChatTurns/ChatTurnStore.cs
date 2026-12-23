@@ -18,6 +18,9 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>The in-flight index over the same blobs (ADR 0175): this store writes a marker when a turn starts and removes it when the turn ends.</summary>
+    public InFlightMarkers Markers { get; } = new(blobs);
+
     private const string MetaSuffix = ".meta.json";
     private const string LogSuffix = ".ndjson";
 
@@ -36,6 +39,7 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
         await blobs.CreateAsync(LogKey(userId, conversationId, turnId), cancellationToken);
         await WriteMetaAsync(userId, conversationId, meta, cancellationToken);
         await blobs.PutAsync(ActiveKey(userId, conversationId), JsonSerializer.SerializeToUtf8Bytes(new ActivePointer(turnId), JsonOptions), cancellationToken);
+        await Markers.PutAsync(MarkerOf(userId, conversationId, meta), cancellationToken);
         return meta;
     }
 
@@ -110,8 +114,53 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
         }
 
         await WriteMetaAsync(userId, conversationId, meta, cancellationToken);
+        if (meta.Status != ChatTurnStatus.Running)
+        {
+            await TryRemoveMarkerAsync(userId, conversationId, meta, cancellationToken);
+        }
+
         return true;
     }
+
+    /// <summary>
+    /// Rewrites a RUNNING turn as <see cref="ChatTurnStatus.Interrupted"/> when its owner is gone: named in <paramref name="deadReplicas"/> or its
+    /// heartbeat is stale (ADR 0175). A compare-and-set on the meta, so the owner finishing at the same moment, or a second finaliser, wins or loses
+    /// cleanly and one of them writes. True when THIS call wrote it. A reader never calls this (D4 stands for readers); the janitor does.
+    /// </summary>
+    public async Task<bool> InterruptIfOrphanedAsync(
+        string userId, string conversationId, string turnId, IReadOnlySet<string> deadReplicas, CancellationToken cancellationToken = default)
+    {
+        var key = MetaKey(userId, conversationId, turnId);
+        if (await blobs.GetVersionedAsync(key, cancellationToken) is not { } read
+            || JsonSerializer.Deserialize<ChatTurnMeta>(read.Bytes, JsonOptions) is not { Status: ChatTurnStatus.Running } meta)
+        {
+            return false;
+        }
+
+        var now = time.GetUtcNow();
+        if (!deadReplicas.Contains(meta.OwnerReplicaId) && !InFlightOwnership.IsHeartbeatStale(meta.LastHeartbeatUtc, now, options.StaleAfter))
+        {
+            return false;
+        }
+
+        var interrupted = meta with { Status = ChatTurnStatus.Interrupted, EndedUtc = now };
+        return await blobs.PutIfVersionAsync(key, JsonSerializer.SerializeToUtf8Bytes(interrupted, JsonOptions), read.Version, cancellationToken);
+    }
+
+    private async Task TryRemoveMarkerAsync(string userId, string conversationId, ChatTurnMeta meta, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Markers.RemoveAsync(MarkerOf(userId, conversationId, meta), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A marker left behind is settled by the janitor's next pass.
+        }
+    }
+
+    private static InFlightMarker MarkerOf(string userId, string conversationId, ChatTurnMeta meta)
+        => new(InFlightKinds.ChatTurn, userId, conversationId, meta.TurnId, meta.OwnerReplicaId, meta.StartedUtc);
 
     /// <summary>The turn's meta as stored, or null when there is none (never started, purged or swept).</summary>
     public async Task<ChatTurnMeta?> GetMetaAsync(string userId, string conversationId, string turnId, CancellationToken cancellationToken = default)
@@ -149,6 +198,15 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
         foreach (var item in await blobs.ListAsync(ConversationPrefix(userId, conversationId), cancellationToken))
         {
             await blobs.DeleteAsync(item.Key, cancellationToken);
+        }
+
+        // The conversation's in-flight markers go with it (ADR 0175): nothing is left to settle, and a purge leaves no blob behind.
+        foreach (var marker in await Markers.ListAsync(cancellationToken))
+        {
+            if (marker.Kind == InFlightKinds.ChatTurn && marker.UserId == userId && marker.ConversationId == conversationId)
+            {
+                await Markers.RemoveAsync(marker, cancellationToken);
+            }
         }
     }
 

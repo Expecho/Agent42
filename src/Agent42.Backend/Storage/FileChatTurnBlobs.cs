@@ -29,6 +29,12 @@ public sealed class FileChatTurnBlobs(LocalFileStore files) : IChatTurnBlobs
         return new ChatTurnSlice(bytes[start..], bytes.Length);
     }
 
+    public async Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default)
+        => await files.ReadAsync(Folder + key, cancellationToken) is { } bytes ? new ChatTurnVersioned(bytes, ContentVersion.Of(bytes)) : null;
+
+    public Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default)
+        => files.WriteIfVersionAsync(Folder + key, content, version, cancellationToken);
+
     public Task PutAsync(string key, byte[] content, CancellationToken cancellationToken = default)
         => files.WriteAsync(Folder + key, content, cancellationToken);
 

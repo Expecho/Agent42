@@ -37,5 +37,11 @@ public static class ChatTurnRegistration
         services.AddHostedService(sp => sp.GetRequiredService<ChatTurnRunner>());
         services.AddSingleton<IInFlightWork>(sp => sp.GetRequiredService<ChatTurnRunner>());
         services.AddHostedService<ChatTurnSweeper>();
+
+        // The in-flight index and the janitor's trigger (ADR 0175). The janitor grain resolves InFlightRecovery optionally.
+        services.AddSingleton(sp => sp.GetRequiredService<ChatTurnStores>().Durable.Markers);
+        services.AddSingleton<IInFlightFinalizer>(sp => new ChatTurnFinalizer(sp.GetRequiredService<ChatTurnStores>().Durable));
+        services.AddSingleton<InFlightRecovery>();
+        services.AddHostedService<InFlightJanitorTrigger>();
     }
 }

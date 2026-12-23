@@ -43,6 +43,47 @@ public sealed class ChatTurnBlobsContractTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Twins))]
+    public async Task PutIfVersion_WritesOnlyWhenTheVersionStillMatches(string twin)
+    {
+        var blobs = Create(twin);
+        await blobs.PutAsync("u/c/t.meta.json", Bytes("one"));
+        var read = (await blobs.GetVersionedAsync("u/c/t.meta.json"))!;
+
+        var first = await blobs.PutIfVersionAsync("u/c/t.meta.json", Bytes("two"), read.Version);
+        var second = await blobs.PutIfVersionAsync("u/c/t.meta.json", Bytes("three"), read.Version);
+
+        Assert.True(first);
+        Assert.False(second);
+        Assert.Equal("two", Encoding.UTF8.GetString((await blobs.GetAsync("u/c/t.meta.json"))!));
+        Assert.NotEqual(read.Version, (await blobs.GetVersionedAsync("u/c/t.meta.json"))!.Version);
+    }
+
+    [Theory]
+    [MemberData(nameof(Twins))]
+    public async Task PutIfVersion_NeverCreatesAMissingBlob(string twin)
+    {
+        var blobs = Create(twin);
+
+        Assert.Null(await blobs.GetVersionedAsync("u/c/none.meta.json"));
+        Assert.False(await blobs.PutIfVersionAsync("u/c/none.meta.json", Bytes("x"), "anything"));
+        Assert.Null(await blobs.GetAsync("u/c/none.meta.json"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Twins))]
+    public async Task PutIfVersion_OfTwoRacingWriters_LetsExactlyOneThrough(string twin)
+    {
+        var blobs = Create(twin);
+        await blobs.PutAsync("u/c/t.meta.json", Bytes("start"));
+        var version = (await blobs.GetVersionedAsync("u/c/t.meta.json"))!.Version;
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => blobs.PutIfVersionAsync("u/c/t.meta.json", Bytes("w" + i), version)));
+
+        Assert.Single(results, r => r);
+    }
+
+    [Theory]
+    [MemberData(nameof(Twins))]
     public async Task Append_IsConditionalOnTheOffset(string twin)
     {
         var blobs = Create(twin);

@@ -33,6 +33,11 @@ internal sealed class FaultyChatTurnBlobs(IChatTurnBlobs inner) : IChatTurnBlobs
     public Task<ChatTurnSlice?> GetRangeAsync(string key, long offset, CancellationToken cancellationToken = default)
         => inner.GetRangeAsync(key, offset, cancellationToken);
 
+    public Task<ChatTurnVersioned?> GetVersionedAsync(string key, CancellationToken cancellationToken = default) => inner.GetVersionedAsync(key, cancellationToken);
+
+    public Task<bool> PutIfVersionAsync(string key, byte[] content, string version, CancellationToken cancellationToken = default)
+        => AlwaysFailWrites ? throw new IOException("store down") : inner.PutIfVersionAsync(key, content, version, cancellationToken);
+
     public Task CreateAsync(string key, CancellationToken cancellationToken = default)
         => AlwaysFailWrites ? throw new IOException("store down") : inner.CreateAsync(key, cancellationToken);
 
