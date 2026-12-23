@@ -18,6 +18,11 @@ import { execFileSync } from "node:child_process";
 
 const root = process.cwd();
 const base = process.argv[2] || process.env.BASE_BRANCH || "origin/main";
+// The ref goes to git as an argument (execFile, no shell). A leading dash would be read as a git option, so only plain ref names pass.
+if (!/^[A-Za-z0-9_][A-Za-z0-9_./-]*$/.test(base)) {
+  console.error(`Refusing base ref '${base}': not a plain branch or commit name.`);
+  process.exit(1);
+}
 
 // ---- threshold: read from the gate file, never hardcoded (hard rule 3) ----
 const gates = readFileSync(join(root, ".agentic/quality-gates.yaml"), "utf8");
