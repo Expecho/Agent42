@@ -70,9 +70,16 @@ public static class AgentEvalRunner
             return EvalRunReport.Refused(refusal);
         }
 
+        // The process gate first (cheap), then the cluster lease (ADR 0177): one eval run per user on ALL replicas, not one per replica.
         if (!Running.TryAdd(request.UserId, true))
         {
-            return EvalRunReport.Refused("An eval run is already in progress. Wait for it to finish.");
+            return EvalRunReport.Refused(InProgress);
+        }
+
+        if (!await TryLeaseAsync(grains, request.UserId))
+        {
+            Running.TryRemove(request.UserId, out _);
+            return EvalRunReport.Refused(InProgress);
         }
 
         var stragglers = new List<Task>();
@@ -82,22 +89,39 @@ public static class AgentEvalRunner
         }
         finally
         {
-            ReleaseWhenDrained(request.UserId, stragglers);
+            ReleaseWhenDrained(grains, request.UserId, stragglers);
         }
+    }
+
+    /// <summary>The refusal when this user already has a run going, on this replica or another.</summary>
+    public const string InProgress = "An eval run is already in progress. Wait for it to finish.";
+
+    // Long enough for the run and its drains, short enough that a replica that died holding it does not block the user for long.
+    private static readonly TimeSpan GateLease = TimeSpan.FromMinutes(15);
+
+    private static string LeaseKey(string userId) => "eval-run:" + userId;
+
+    private static Task<bool> TryLeaseAsync(IGrainFactory grains, string userId)
+        => grains.GetGrain<IClusterLeaseGrain>(LeaseKey(userId)).TryAcquireAsync("run", GateLease);
+
+    private static void ReleaseGate(IGrainFactory grains, string userId)
+    {
+        Running.TryRemove(userId, out _);
+        _ = grains.GetGrain<IClusterLeaseGrain>(LeaseKey(userId)).ReleaseAsync("run").ContinueWith(static _ => { }, TaskScheduler.Default);
     }
 
     // The gate is released when every drain has finished, not when the wait expired: abandoned drains cannot pile up.
     // A drain never throws (RunOneAsync catches everything), so WhenAll always completes.
-    private static void ReleaseWhenDrained(string userId, List<Task> stragglers)
+    private static void ReleaseWhenDrained(IGrainFactory grains, string userId, List<Task> stragglers)
     {
         var pending = stragglers.Where(t => !t.IsCompleted).ToArray();
         if (pending.Length == 0)
         {
-            Running.TryRemove(userId, out _);
+            ReleaseGate(grains, userId);
             return;
         }
 
-        _ = Task.WhenAll(pending).ContinueWith(_ => Running.TryRemove(userId, out var _), TaskScheduler.Default);
+        _ = Task.WhenAll(pending).ContinueWith(_ => ReleaseGate(grains, userId), TaskScheduler.Default);
     }
 
     private static async Task<string?> RefusalForAsync(IServiceProvider services, EvalRunRequest request)

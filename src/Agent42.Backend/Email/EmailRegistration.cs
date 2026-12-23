@@ -14,7 +14,7 @@ public static class EmailRegistration
             configuration["Email:MailgunSigningKey"] ?? "",
             configuration["Email:InboundDomain"] ?? ""));
         services.AddSingleton<MailgunReplayGuard>();
-        services.AddSingleton(new PlainEmailRateLimiter(
-            configuration.GetValue("Email:PlainNameMaxPerHour", PlainEmailRateLimiter.DefaultMaxPerHour)));
+        services.AddSingleton(sp => new PlainEmailRateLimiter(
+            configuration.GetValue("Email:PlainNameMaxPerHour", PlainEmailRateLimiter.DefaultMaxPerHour), sp.GetService<IGrainFactory>()));
     }
 }

@@ -68,7 +68,7 @@ public static partial class AgentApi
             return EmailUnauthorized();
         }
 
-        if (!guard.TryClaim(token, now))
+        if (!await guard.TryClaimAsync(token, now))
         {
             // Signed, so worth a log line: a replay and a full guard both land here, and only the log tells them apart.
             loggers.CreateLogger("Agent42.Email").LogWarning(
@@ -86,7 +86,7 @@ public static partial class AgentApi
         {
             // An unexpected failure is a 500, which Mailgun retries — give the token back so the retry is not refused
             // as a replay.
-            guard.Release(token);
+            await guard.ReleaseAsync(token);
             throw;
         }
     }
@@ -103,7 +103,7 @@ public static partial class AgentApi
 
         // A plain-name address is guessable, so its agent is rate-limited (ADR 0141). 406, never retried; the Mailgun
         // token stays claimed, so a replay of this very message is a 401.
-        if (definition.EmailPlain == true && limiter is not null && !limiter.TryAcquire(definition.Id, now))
+        if (definition.EmailPlain == true && limiter is not null && !await limiter.TryAcquireAsync(definition.Id, now))
         {
             return EmailRejected(logger, "Too many messages to this address. Try again later.");
         }
