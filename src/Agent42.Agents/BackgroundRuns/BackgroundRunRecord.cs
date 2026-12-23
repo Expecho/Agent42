@@ -35,6 +35,10 @@ public sealed class BackgroundRunRecord
     /// <summary>When the duration watchdog stops the run, plus a grace. The crash-backstop reminder (<see cref="BackgroundRunLimits.ReminderName"/>) first fires after it.</summary>
     [Id(6)]
     public DateTimeOffset? DeadlineUtc { get; set; }
+
+    /// <summary>How many times the run was automatically re-driven after an interruption (ADR 0175). Trailing <c>[Id(7)]</c>, so old state reads 0.</summary>
+    [Id(7)]
+    public int Attempts { get; set; }
 }
 
 /// <summary>The reserved reminder name and timing of the crash backstop (ADR 0165), the <c>__mailwatch</c> pattern.</summary>

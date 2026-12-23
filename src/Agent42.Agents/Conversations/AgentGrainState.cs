@@ -307,4 +307,11 @@ public sealed class AgentGrainState
     /// </summary>
     [Id(23)]
     public BackgroundRunRecord? BackgroundRun { get; set; }
+
+    /// <summary>
+    /// The <c>__mailwatch</c> turn that was started and has not ended (ADR 0175): written before the turn with the prompt, cleared when it ends, so a turn cut off by a
+    /// restart can be re-run once. Null otherwise. Trailing <c>[Id(24)]</c> defaulting to null (CLAUDE.md rule 2).
+    /// </summary>
+    [Id(24)]
+    public PendingMailTurn? PendingMailTurn { get; set; }
 }

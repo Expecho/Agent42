@@ -579,7 +579,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
 
     // The background turn shared by agent-run (EnqueuePromptAsync) and a fleet result (ReceiveFleetResultAsync): the
     // drained chat core, then the away push, then the chat-app delivery. One body, so the two can't drift apart.
-    private async Task RunBackgroundTurnAsync(string message, IReadOnlyList<AttachmentRef>? attachments, TurnContext turn)
+    // True when the turn drained without throwing (ADR 0175 reads it: a mail-watch turn that threw stays pending, so it is re-run once).
+    private async Task<bool> RunBackgroundTurnAsync(string message, IReadOnlyList<AttachmentRef>? attachments, TurnContext turn)
     {
         await ApplyWebPageReaderAvailabilityAsync(turn);
         try
@@ -619,6 +620,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             {
                 await _chatRelay.DeliverAwayReplyAsync(turn, reply.Text);
             }
+
+            return true;
         }
         catch (Exception ex)
         {
@@ -626,6 +629,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // rather than faulting a OneWay grain call into the void.
             _logger.LogError(
                 ex, "Agent grain {GrainKey} failed a background (agent-run or fleet result) turn", this.GetPrimaryKeyString());
+            return false;
         }
     }
 

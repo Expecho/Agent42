@@ -15,6 +15,8 @@ public static class BackgroundRunRegistration
         services.AddSingleton(configuration.GetSection(BackgroundRunOptions.SectionName).Get<BackgroundRunOptions>() ?? new BackgroundRunOptions());
         services.AddSingleton<BackgroundRunService>();
         services.AddSingleton<IBackgroundRunLauncher>(sp => sp.GetRequiredService<BackgroundRunService>());
+        // The janitor re-drives an interrupted run through it (ADR 0175).
+        services.AddSingleton<IInFlightFinalizer>(sp => sp.GetRequiredService<BackgroundRunService>());
         return services;
     }
 }

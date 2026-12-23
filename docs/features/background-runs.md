@@ -19,7 +19,7 @@ The run is listed in the sidebar as **Background: ...**. Open it like any chat: 
 
 - The result arrives in the origin chat as a message from the background run. The assistant there reads it, and can answer questions about it. The text is treated as data, not as instructions.
 - One notification ("Background run finished", or "stopped before it finished"). It never contains the result.
-- A run that does not finish (you stopped it, it hit the time limit, the model failed, or the server restarted) still reports back, with the reason and whatever it had written. It is never started again by itself, because that would run its tools twice.
+- A run that does not finish (you stopped it, it hit the time limit, the model failed, or the server restarted) still reports back, with the reason and whatever it had written. If the server restarted while it ran and it had only read things so far (searched, read pages or documents), it is started again ONCE, from what it had done, and you get a push saying so. If it had used any other tool, or is cut off a second time, it is not started again, because that would run its tools twice.
 
 ## Limits
 
@@ -35,4 +35,4 @@ After a server crash (as opposed to a restart) the report arrives at the deadlin
 
 ## For the operator
 
-Config section `BackgroundRuns`: `Enabled`, `MaxDurationMinutes`, `MaxConcurrentRuns`, `MaxToolIterations`. These caps are their own budget: they do not share a limiter with fleet tasks or chat-app turns. While a new revision rolls over, two replicas run side by side and allow twice the caps. Decision record: ADR 0165.
+Config section `BackgroundRuns`: `Enabled`, `MaxDurationMinutes`, `MaxConcurrentRuns`, `MaxToolIterations`, `MaxRedrives` (0 turns the single re-start after a restart off). These caps are their own budget: they do not share a limiter with fleet tasks or chat-app turns. While a new revision rolls over, two replicas run side by side and allow twice the caps. Decision record: ADR 0165.

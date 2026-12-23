@@ -18,11 +18,13 @@ namespace Agent42.Backend;
 /// </summary>
 public sealed partial class BackgroundRunService(
     ChatTurnRunner runner, IGrainFactory grains, IUserModelCatalogProvider catalogs, IPushNotificationSender push,
-    BackgroundRunOptions options, TimeProvider time, ILogger<BackgroundRunService> logger, IOfficeActivity? office = null) : IBackgroundRunLauncher
+    BackgroundRunOptions options, TimeProvider time, ILogger<BackgroundRunService> logger, IOfficeActivity? office = null,
+    InFlightMarkers? markers = null, IReplicaIdentity? replica = null) : IBackgroundRunLauncher, IInFlightFinalizer
 {
     public const string PushTitle = "Agent 42";
     public const string DonePushText = "Background run finished";
     public const string NotFinishedPushText = "Background run stopped before it finished";
+    public const string RedrivePushText = "Background run restarted after an interruption";
 
     private const int MaxTitleChars = 80;
     private const int PartialChars = 4_000;
@@ -164,10 +166,11 @@ public sealed partial class BackgroundRunService(
 
         handle.StartWatchdog(options.MaxDuration, time, () => StopOnDeadlineAsync(handle, child));
         ReportOffice(handle.UserId, handle.RunId, OfficeStates.Away, OfficeStations.Door, "Background run");
+        await TryAsync(() => markers?.PutAsync(MarkerOf(handle.UserId, handle.RunId)) ?? Task.CompletedTask, handle.RunId, "write its in-flight marker");
         await runner.StartAsync(
             handle.UserId, handle.RunId, ephemeral: false,
             child.ChatAsync(task, model, ephemeral: false, interactive: false, backgroundRunMaxToolIterations: options.MaxToolIterations),
-            end => OnCompletedAsync(handle, end), OfficeTurnTag.Background(handle.RunId));
+            end => OnCompletedAsync(handle, end), OfficeTurnTag.Background(handle.RunId), prompt: task);
     }
 
     private async Task StopOnDeadlineAsync(RunHandle handle, IAgentGrain child)
@@ -191,6 +194,11 @@ public sealed partial class BackgroundRunService(
         try
         {
             var (status, reason) = Classify(end, handle.TimedOut);
+            if (status == BackgroundRunStatus.Interrupted && WillBeRedriven(handle))
+            {
+                return; // left running on purpose (ADR 0175): the janitor re-drives it from a live replica, or finalises it if that is not safe
+            }
+
             await FinalizeAsync(handle.UserId, handle.RunId, status, reason, CancellationToken.None);
         }
         finally
@@ -233,6 +241,7 @@ public sealed partial class BackgroundRunService(
             return;
         }
 
+        await TryAsync(() => markers?.RemoveAsync(MarkerOf(userId, runId)) ?? Task.CompletedTask, runId, "remove its in-flight marker");
         ReportOfficeFinish(userId, runId, status);
         var lastText = await LastAssistantTextAsync(child, runId);
         await TryAsync(() => UpsertIndexAsync(userId, IndexRow(run)), runId, "update its index row");
@@ -319,7 +328,7 @@ public sealed partial class BackgroundRunService(
         }
 
         var child = grains.GetGrain<IAgentGrain>($"{userId}/{runId}");
-        if (await child.GetBackgroundRunAsync() is not { Status: BackgroundRunStatus.Running })
+        if (await child.GetBackgroundRunAsync() is not { Status: BackgroundRunStatus.Running } run)
         {
             return;
         }
@@ -330,6 +339,12 @@ public sealed partial class BackgroundRunService(
         if (active is { Status: ChatTurnStatus.Running })
         {
             return;
+        }
+
+        if (active is { Status: ChatTurnStatus.Interrupted }
+            && await TryRedriveAsync(userId, run, active.TurnId, cancellationToken) is not RedriveResult.NotEligible)
+        {
+            return; // started, or deferred (a slot or a claim was taken by someone else): the run stays running and the next pass looks again
         }
 
         var (status, reason) = active?.Status switch
@@ -350,6 +365,9 @@ public sealed partial class BackgroundRunService(
         public string RunId { get; } = runId;
 
         public volatile bool TimedOut;
+
+        /// <summary>How many automatic re-drives this run had when this handle started (ADR 0175): 0 for the first go. Compared with <c>MaxRedrives</c> to decide whether a graceful stop leaves it for a re-drive.</summary>
+        public int AttemptsUsed { get; init; }
 
         public void StartWatchdog(TimeSpan after, TimeProvider time, Func<Task> onDeadline)
         {

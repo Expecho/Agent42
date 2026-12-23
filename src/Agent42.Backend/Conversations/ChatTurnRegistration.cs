@@ -41,6 +41,8 @@ public static class ChatTurnRegistration
         // The in-flight index and the janitor's trigger (ADR 0175). The janitor grain resolves InFlightRecovery optionally.
         services.AddSingleton(sp => sp.GetRequiredService<ChatTurnStores>().Durable.Markers);
         services.AddSingleton<IInFlightFinalizer>(sp => new ChatTurnFinalizer(sp.GetRequiredService<ChatTurnStores>().Durable));
+        // An interrupted __mailwatch turn is re-run once by its conversation's grain (ADR 0175).
+        services.AddSingleton<IInFlightFinalizer>(sp => new MailWatchFinalizer(sp.GetRequiredService<IGrainFactory>()));
         services.AddSingleton<InFlightRecovery>();
         services.AddHostedService<InFlightJanitorTrigger>();
     }

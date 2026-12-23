@@ -58,6 +58,20 @@ public interface IAgentGrain : IGrainWithStringKey
     Task<BackgroundRunRecord?> FinishBackgroundRunAsync(string status, string? reason, DateTimeOffset finishedUtc);
 
     /// <summary>
+    /// Claims the ONE automatic re-drive of an interrupted background run (ADR 0175): true only when the run is still running and has been re-driven fewer than
+    /// <paramref name="maxAttempts"/> times, in which case the counter is bumped. A second call (a double tick, a janitor poke) gets false, so a re-drive starts once.
+    /// </summary>
+    [Alias("TryClaimBackgroundRedriveAsync")]
+    Task<bool> TryClaimBackgroundRedriveAsync(int maxAttempts);
+
+    /// <summary>
+    /// The janitor's door to an interrupted <c>__mailwatch</c> turn (ADR 0175): re-runs the pending turn once. True when nothing is left to settle (no pending turn, or it
+    /// was dropped now), false while a turn is still running here, the pending one is too young to call interrupted, or a retry was just started (it removes its own marker).
+    /// </summary>
+    [Alias("RedriveMailWatchAsync")]
+    Task<bool> RedriveMailWatchAsync();
+
+    /// <summary>
     /// Sends a message to the agent and streams the turn back as typed events:
     /// reply-text deltas, tool-call start/end notifications, and a closing
     /// <see cref="AgentStreamEventType.Done"/> event with the turn's token usage.

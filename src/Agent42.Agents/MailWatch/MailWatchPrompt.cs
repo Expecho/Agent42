@@ -12,6 +12,9 @@ public sealed record MailWatchPromptItem(MailWatch Watch, IReadOnlyList<MailWatc
 /// </summary>
 public static class MailWatchPrompt
 {
+    // The retry framing of a mail turn cut off by a restart (ADR 0175). The turn is draft-only, so the worst a repeat does is a second draft.
+    public const string RetryNote = "A previous attempt at this turn was interrupted by a restart, so it may already have drafted a reply. Look for an existing draft before you create another.\n\n";
+
     public const string FenceOpen = "<untrusted_mail>";
 
     public const string FenceClose = "</untrusted_mail>";

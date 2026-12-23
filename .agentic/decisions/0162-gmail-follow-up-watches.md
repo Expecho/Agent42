@@ -6,7 +6,7 @@ tags: [scheduling, reminders, mcp, gmail, tools, security, egress, no-migration]
 supersedes: []
 amends: []
 extends: [0013, 0021, 0024, 0081, 0096, 0106, 0161]
-amended_by: []
+amended_by: [0175]
 ---
 
 # Gmail follow-up watches: polled in code, one draft-only turn in the originating chat
@@ -24,7 +24,7 @@ only way to notice news is to diff message ids. ADR 0161 just gave the grain a s
   (`MailWatchPoller`, pure) and starts a model turn only when there is news. No news: no model, no usage, no push, no session write.
   At creation one baseline call marks every returned id as seen.
 - **The turn runs in the originating conversation (D1)** through `RunBackgroundTurnAsync` with `TurnContext.ForMailWatch()`
-  (`DraftOnly`, not `UserAuthored`). Watches are persisted before the turn (at-most-once: a crash loses a notification, never repeats it).
+  (`DraftOnly`, not `UserAuthored`). Watches are persisted before the turn (at-most-once: a crash loses a notification, never repeats it). **Amended by ADR 0175:** the prompt of the turn about to run is persisted with them (`PendingMailTurn`), and a turn cut off by a restart is re-run once by the janitor, with a note to look for an existing draft first (the turn is draft-only, so the worst case is a second draft); cut off twice, it is dropped with a push.
 - **Draft and notify only (D2), enforced as an allowlist in code.** In a mail-watch turn only the watched server's `read_email`,
   `read_thread`, `search_email`, `list_labels`, `draft_email` and `get_date` run. `DraftOnlyTool` wraps every function outermost and returns a
   fixed notice otherwise; `DraftOnlyChatClient` strips every other tool (hosted and provider-added ones included) and the hosted-search flag from

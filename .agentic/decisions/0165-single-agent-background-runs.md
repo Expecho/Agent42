@@ -6,9 +6,12 @@ tags: [background-runs, agents, tools, selection, chat-turns, push, turn-context
 supersedes: []
 extends: [0021, 0106, 0115, 0153]
 amends: [0115, 0039, 0040]
+amended_by: [0175]
 ---
 
 # A chat can detach one prompt to run as a single-agent background run in its own linked chat
+
+> **Amended by [ADR 0175](0175-in-flight-index-and-janitor.md) (2026-12-23): an interrupted run is now re-driven ONCE.** Decision 5 ("never re-drive") and the rejected "auto re-driving would run tools twice" no longer hold as written: when the interrupted turn's log shows read-only tools alone (an allowlist; any other tool, or one that started and never ended, blocks it), a live replica starts one new turn seeded from that log (the Continue framing, as data) and pushes a constant notice. A second interruption, or any side-effecting tool, still ends the run Interrupted as described below.
 
 ## Context
 A fleet task (ADR 0097/0115) is a team: planner, workers, judge. That is heavy for "run this one prompt for 20 minutes and

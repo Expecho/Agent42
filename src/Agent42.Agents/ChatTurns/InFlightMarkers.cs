@@ -14,6 +14,8 @@ public static class InFlightKinds
 {
     public const string ChatTurn = "chat-turn";
     public const string FleetTask = "fleet-task";
+    public const string BackgroundRun = "background-run";
+    public const string MailWatch = "mail-watch";
 }
 
 /// <summary>
@@ -101,6 +103,17 @@ public sealed class ChatTurnFinalizer(ChatTurnStore store) : IInFlightFinalizer
                 : InFlightOutcome.Settled;
 }
 
+/// <summary>The janitor's finaliser for an interrupted <c>__mailwatch</c> turn (ADR 0175): asks the conversation's grain to re-run its pending turn once.</summary>
+public sealed class MailWatchFinalizer(IGrainFactory grains) : IInFlightFinalizer
+{
+    public string Kind => InFlightKinds.MailWatch;
+
+    public async Task<InFlightOutcome> FinalizeAsync(InFlightMarker marker, IReadOnlySet<string> deadReplicas, CancellationToken cancellationToken)
+        => await grains.GetGrain<IAgentGrain>($"{marker.UserId}/{marker.ConversationId}").RedriveMailWatchAsync()
+            ? InFlightOutcome.Settled
+            : InFlightOutcome.Live;
+}
+
 /// <summary>
 /// The sweep the janitor runs (ADR 0175): every marker goes to its kind's finaliser, and a settled one is removed. A plain class so a test drives
 /// it without a silo. One at a time per instance; a finaliser failure is logged-by-caller and leaves the marker for the next pass.
@@ -117,7 +130,7 @@ public sealed class InFlightRecovery(InFlightMarkers markers, IEnumerable<IInFli
         try
         {
             var settled = 0;
-            foreach (var marker in await markers.ListAsync(cancellationToken))
+            foreach (var marker in (await markers.ListAsync(cancellationToken)).OrderBy(m => m.Kind == InFlightKinds.ChatTurn ? 0 : 1))
             {
                 if (!_byKind.TryGetValue(marker.Kind, out var finalizer))
                 {

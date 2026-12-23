@@ -80,6 +80,18 @@ public sealed partial class AgentGrain
         return run;
     }
 
+    public async Task<bool> TryClaimBackgroundRedriveAsync(int maxAttempts)
+    {
+        if (_state.State.BackgroundRun is not { Status: BackgroundRunStatus.Running } run || run.Attempts >= maxAttempts)
+        {
+            return false;
+        }
+
+        run.Attempts++;
+        await _state.WriteStateAsync();
+        return true;
+    }
+
     public async Task ReceiveBackgroundResultAsync(string runId, string message)
     {
         // The origin was deleted while the run went: drop the result. Running the turn would write a new record and bring
