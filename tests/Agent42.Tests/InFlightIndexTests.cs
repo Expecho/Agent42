@@ -131,6 +131,17 @@ public sealed class InFlightIndexTests
     internal static class SharedIndex
     {
         public static CountingBlobs Blobs { get; set; } = new(new InMemoryChatTurnBlobs());
+
+        /// <summary>Makes the finaliser throw, as a store that is down would.</summary>
+        public static volatile bool FailFinalizer;
+    }
+
+    private sealed class FlakyFinalizer(IInFlightFinalizer inner) : IInFlightFinalizer
+    {
+        public string Kind => inner.Kind;
+
+        public Task<InFlightOutcome> FinalizeAsync(InFlightMarker marker, IReadOnlySet<string> deadReplicas, CancellationToken cancellationToken)
+            => SharedIndex.FailFinalizer ? throw new IOException("store down") : inner.FinalizeAsync(marker, deadReplicas, cancellationToken);
     }
 
     internal sealed class CountingBlobs(IChatTurnBlobs inner) : IChatTurnBlobs
@@ -179,7 +190,7 @@ public sealed class InFlightIndexTests
             {
                 var store = new ChatTurnStore(SharedIndex.Blobs, Options, TimeProvider.System);
                 services.AddSingleton(store.Markers);
-                services.AddSingleton<IInFlightFinalizer>(new ChatTurnFinalizer(store));
+                services.AddSingleton<IInFlightFinalizer>(new FlakyFinalizer(new ChatTurnFinalizer(store)));
                 services.AddSingleton<InFlightRecovery>();
                 services.AddHostedService<InFlightJanitorTrigger>();
             });
@@ -210,5 +221,58 @@ public sealed class InFlightIndexTests
         Assert.Equal(1, SharedIndex.Blobs.CasWrites);
         Assert.Equal(ChatTurnStatus.Running, (await store.GetMetaAsync("u", "c", "owned-by-primary"))!.Status);
         Assert.Equal("owned-by-primary", Assert.Single(await store.Markers.ListAsync()).Id);
+    }
+
+    [Fact]
+    public async Task Janitor_SurvivesAFailingStore_AndTheReminderTickStartsAScan()
+    {
+        SharedIndex.Blobs = new CountingBlobs(new InMemoryChatTurnBlobs());
+        SharedIndex.FailFinalizer = true;
+        var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
+        builder.AddSiloBuilderConfigurator<JanitorSiloConfigurator>();
+        await using var cluster = builder.Build();
+        await cluster.DeployAsync();
+        var store = new ChatTurnStore(SharedIndex.Blobs, Options, TimeProvider.System);
+        await store.StartAsync("u", "c", "t1", "replica-gone");
+        var janitor = cluster.GrainFactory.GetGrain<IInFlightJanitorGrain>(InFlightJanitorLimits.Key);
+
+        try
+        {
+            Assert.Equal(0, await janitor.ReplicaDeadAsync("replica-gone"));
+            Assert.Equal(ChatTurnStatus.Running, (await store.GetMetaAsync("u", "c", "t1"))!.Status);
+
+            SharedIndex.FailFinalizer = false;
+            await janitor.AsReference<IRemindable>().ReceiveReminder(InFlightJanitorLimits.ReminderName, default);
+            await janitor.AsReference<IRemindable>().ReceiveReminder("another-reminder", default);
+            await store.StartAsync("u", "c", "t2", "replica-gone");
+            // The tick's background scan may settle t1 first or this call may: either way both end up interrupted, once each.
+            Assert.True(await janitor.ReplicaDeadAsync("replica-gone") >= 1);
+            await TestWait.WaitUntilAsync(
+                async () => (await store.GetMetaAsync("u", "c", "t1"))!.Status == ChatTurnStatus.Interrupted
+                    && (await store.GetMetaAsync("u", "c", "t2"))!.Status == ChatTurnStatus.Interrupted,
+                "both turns interrupted after the store came back");
+            Assert.Equal(2, SharedIndex.Blobs.CasWrites);
+        }
+        finally
+        {
+            SharedIndex.FailFinalizer = false;
+        }
+    }
+
+    [Fact]
+    public async Task Janitor_WithoutAChatTurnStore_HasNothingToSettle()
+    {
+        var builder = new TestClusterBuilder(1);
+        builder.Options.ConfigureFileLogging = false;
+        builder.AddSiloBuilderConfigurator<TestSiloConfigurator>();
+        await using var cluster = builder.Build();
+        await cluster.DeployAsync();
+        var janitor = cluster.GrainFactory.GetGrain<IInFlightJanitorGrain>(InFlightJanitorLimits.Key);
+
+        await janitor.EnsureAsync();
+
+        Assert.Equal(0, await janitor.ReplicaDeadAsync("anyone"));
+        Assert.Equal(0, await janitor.ScanAsync());
     }
 }
