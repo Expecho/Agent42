@@ -492,6 +492,14 @@ Branch `feature/orleans-clustering-phase1` (the name `feature/orleans-clustering
 - **Found by the critic, recorded in ADR 0174:** the silo and gateway ports now listen on the pod IP with no TLS (accepted risk, Phase 4 decision: Orleans mTLS before `maxReplicas` is lifted); shutdown write failures are only logged (check the log line after the first deploys); `ReceiveBackgroundResultAsync` is not covered by the barrier.
 - **Still open for the first deploy (not measurable before):** managed-identity token after SIGTERM, Cosmos membership under AAD, the one-time split brain.
 
+## Phase 2 — where the implementation diverged from the plan (2026-12-23)
+
+- **Step 8: blob markers, not `InFlightIndexGrain`.** The in-flight index is one small blob per running item under `_inflight/{replica}/...` over the `IChatTurnBlobs` seam (Azure Blob in prod, the data volume when self-hosted, memory in tests), as decided with the user after the grain was questioned. `IChatTurnBlobs` gained a compare-and-set (`GetVersionedAsync`/`PutIfVersionAsync`). ADR 0175.
+- **Step 8: the fleet finaliser is check-then-save**, not a compare-and-set (the fleet store has no conditional write); safe because the janitor is one activation and the owner is gone by the staleness rule.
+- **Step 8: the owner's heartbeat write is unconditional.** A paused owner can overwrite the janitor's *Interrupted* with a heartbeat; the next janitor pass settles it again. Recorded in ADR 0175 as a known gap.
+- **Step 9: the prompt is its own blob** (`{turnId}.prompt.txt`), not a `prompt` field on `ChatTurnMeta` (the meta is rewritten every heartbeat). Continue reuses the normal chat path with a framed message, so the new turn's user message in history is the framed text. A continued turn stores the original prompt, so a Continue of a Continue stays correctly framed.
+- **Step 9: only the newest turn can be continued** (starting any turn deletes earlier finished ones), and the UI offers it on opening the conversation. Attachments, agent id and app context are not carried over. Documented in ADR 0175.
+- **Step 9: no DevHost e2e smoke for the button.** DevHost's canned LLM cannot produce an interrupted turn; the route is covered over real Kestrel (`ChatTurnApiTests`) and the UI wiring by source-text asset tests (the repo has no JS runner, so "a JS module test" is those).
 ## Review
 
 Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,

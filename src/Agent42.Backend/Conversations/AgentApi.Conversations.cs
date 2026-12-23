@@ -233,7 +233,7 @@ public static partial class AgentApi
         // streams the grain straight into the response as before.
         if (http.RequestServices.GetService<ChatTurnRunner>() is { Enabled: true } runner)
         {
-            await StreamThroughPumpAsync(runner, stream, userId, conversationId, request.Ephemeral, request.Message, http);
+            await StreamThroughPumpAsync(runner, stream, userId, conversationId, request.Ephemeral, http.Items[StoredPromptItem] as string ?? request.Message, http);
             return;
         }
 

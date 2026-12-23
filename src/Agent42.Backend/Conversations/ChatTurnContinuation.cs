@@ -20,8 +20,10 @@ public enum ContinueOutcome
     NoPrompt,
 }
 
-/// <param name="Message">The prompt for the new turn, set only for <see cref="ContinueOutcome.Ok"/>.</param>
-public sealed record ContinuationResult(ContinueOutcome Outcome, string? Message = null);
+/// <param name="Message">The framed prompt for the new turn, set only for <see cref="ContinueOutcome.Ok"/>.</param>
+/// <param name="OriginalPrompt">What the user actually asked. THIS is what the new turn stores, never <paramref name="Message"/>: a second Continue would otherwise
+/// embed the first attempt's tool output in the trusted "user's request" section.</param>
+public sealed record ContinuationResult(ContinueOutcome Outcome, string? Message = null, string? OriginalPrompt = null);
 
 /// <summary>
 /// Builds the prompt of a continued turn from the interrupted one's stored prompt and log. What the interrupted attempt did is

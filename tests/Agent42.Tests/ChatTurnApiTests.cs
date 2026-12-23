@@ -257,6 +257,24 @@ public sealed class ChatTurnApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Continue_OfAContinue_StoresTheOriginalPrompt_NotTheFramedText()
+    {
+        const string id = "continue-twice-conversation";
+        var first = await FinishedTurnAsync(id, "plan my trip to Lisbon");
+        await InterruptAsync(first);
+        using var again = await _app.Client.SendAsync(Continue(id, first), HttpCompletionOption.ResponseHeadersRead);
+        var second = again.Headers.GetValues("X-Turn-Id").Single();
+        await ReadAllAsync(again);
+        await InterruptAsync(second);
+
+        var stored = await _app.Runner.ContinuationAsync("local-dev", id, second, ephemeral: false, CancellationToken.None);
+
+        Assert.Equal(ContinueOutcome.Ok, stored.Outcome);
+        Assert.Equal("plan my trip to Lisbon", stored.OriginalPrompt);
+        Assert.Equal(1, stored.Message!.Split("The user's request was:").Length - 1);
+    }
+
+    [Fact]
     public async Task Continue_ATurnThatCompleted_IsRefused()
     {
         const string id = "continue-completed-conversation";

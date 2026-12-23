@@ -13,6 +13,9 @@ public static partial class AgentApi
     private const string TurnIdHeader = "X-Turn-Id";
     private const string ReplayThroughHeader = "X-Turn-Replay-Through";
 
+    // Set by Continue (ADR 0175): the prompt the new turn stores, the original one, not the framed text it is run with.
+    private const string StoredPromptItem = "chatturn.storedPrompt";
+
     private static void MapChatTurnEndpoints(IEndpointRouteBuilder app)
     {
         // The conversation's newest turn and its status, or 204. `running` means a page may rejoin it; anything else means the
@@ -82,6 +85,7 @@ public static partial class AgentApi
             return;
         }
 
+        http.Items[StoredPromptItem] = result.OriginalPrompt;
         await ChatAsync(conversationId, new ChatRequest(result.Message!, body?.Model, Ephemeral: incognito, ClientTools: body?.ClientTools), grains, attachments, http);
     }
 
