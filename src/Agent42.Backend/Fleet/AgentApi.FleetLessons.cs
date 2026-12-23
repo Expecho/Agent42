@@ -190,7 +190,7 @@ public static partial class AgentApi
             skillProposals = FleetSkillProposalViews(document,
                 document.SkillProposals.Any(p => p.Status == FleetPromptProposalStatus.Pending) ? await lessons.SkillSnapshotsAsync(userId, ct) : null),
             newCount = FleetLessonService.NewCount(document),
-            running = lessons.IsRunning(userId),
+            running = await lessons.IsRunningAsync(userId),
             dreamEnabled = lessons.Options.DreamEnabled,
             minNewTasks = Math.Max(1, effective.DreamMinNewTasks),
             minTasks = Math.Max(1, effective.DreamMinTasks),

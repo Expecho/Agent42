@@ -1571,7 +1571,7 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
     }
 
     /// <summary>A catalog with two tool-capable models, one without tools and an embedding model.</summary>
-    private sealed class FixedCatalogs : IUserModelCatalogProvider, IModelCatalog
+    internal sealed class FixedCatalogs : IUserModelCatalogProvider, IModelCatalog
     {
         public const string NoToolsModel = "fake:text-only";
         public const string EmbeddingModel = "fake:embed";

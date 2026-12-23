@@ -43,7 +43,8 @@ public sealed partial class FleetTaskService(
     FleetSettingsService? settings = null,
     IOfficeActivity? office = null,
     IReplicaIdentity? replica = null,
-    InFlightMarkers? markers = null) : IHostedService, IInFlightWork, IInFlightFinalizer
+    InFlightMarkers? markers = null,
+    IGrainFactory? grains = null) : IHostedService, IInFlightWork, IInFlightFinalizer, IReplicaWorkEndpoint
 {
     /// <summary>The usage dashboard's application dimension for fleet tokens (ADR 0031).</summary>
     public const string ApplicationName = "Agent42 fleet";
@@ -124,7 +125,8 @@ public sealed partial class FleetTaskService(
             TextCopies = previous?.TextCopies ?? [],
         };
 
-        if (Register(record, effective) is { } refusal)
+        var elsewhere = await CountOtherReplicasAsync(userId, cancellationToken);
+        if (Register(record, effective, elsewhere) is { } refusal)
         {
             return (null, refusal);
         }
@@ -193,8 +195,9 @@ public sealed partial class FleetTaskService(
     public async Task<FleetOptions> ResolveOptionsAsync(string userId, CancellationToken cancellationToken)
         => settings is null ? options : await settings.ResolveAsync(userId, cancellationToken);
 
-    // Takes the registry slot, or says why not. Under one lock, so two submits can't both pass the caps.
-    private string? Register(FleetTaskRecord record, FleetOptions effective)
+    // Takes the registry slot, or says why not. Under one lock, so two submits on THIS replica can't both pass the caps. The caps also count
+    // what OTHER replicas run (ADR 0176); two replicas submitting at the same instant can still each pass, by at most one task each.
+    private string? Register(FleetTaskRecord record, FleetOptions effective, OtherReplicas elsewhere)
     {
         lock (_submitGate)
         {
@@ -203,12 +206,12 @@ public sealed partial class FleetTaskService(
                 return "The app is shutting down, try again in a moment.";
             }
 
-            if (_running.Values.Any(t => t.Record.UserId == record.UserId))
+            if (elsewhere.UserBusy || _running.Values.Any(t => t.Record.UserId == record.UserId))
             {
                 return "A task is already running, stop it or wait until it's done.";
             }
 
-            if (_running.Count >= options.MaxConcurrentTasks)
+            if (_running.Count + elsewhere.Tasks >= options.MaxConcurrentTasks)
             {
                 return "The fleet is busy with other tasks, try again later.";
             }
@@ -252,24 +255,37 @@ public sealed partial class FleetTaskService(
 
     public async Task<FleetOutcome> StopAsync(string userId, string taskId, CancellationToken cancellationToken = default)
     {
-        if (RunningOf(userId, taskId) is { } task)
+        if (RunningOf(userId, taskId) is not null)
         {
-            task.Budget.Cancel(FleetBudget.UserStopReason);
-            return FleetOutcome.Ok;
+            return await StopFleetTaskHereAsync(userId, taskId, cancellationToken) == ReplicaCallOutcome.Ok ? FleetOutcome.Ok : FleetOutcome.Conflict;
         }
 
-        return await GetAsync(userId, taskId, cancellationToken) is null ? FleetOutcome.NotFound : FleetOutcome.Conflict;
+        if (await GetAsync(userId, taskId, cancellationToken) is not { } record)
+        {
+            return FleetOutcome.NotFound;
+        }
+
+        // Running on another replica (ADR 0176): its owner is the only one that can cancel it, so the call goes to its mailbox.
+        return OwnerMailbox(record) is { } mailbox
+            ? await ForwardAsync(record, () => mailbox.FleetStopAsync(userId, taskId))
+            : FleetOutcome.Conflict;
     }
 
     public async Task<FleetOutcome> AnswerAsync(string userId, string taskId, string answer, int? questionId = null, CancellationToken cancellationToken = default)
     {
-        if (RunningOf(userId, taskId) is { } task)
+        if (RunningOf(userId, taskId) is not null)
         {
-            // An auto task (ADR 0115) has no question slot, so there is nothing to answer.
-            return task.Questions is FleetQuestions questions && questions.Answer(answer, questionId) ? FleetOutcome.Ok : FleetOutcome.Conflict;
+            return await AnswerFleetTaskHereAsync(userId, taskId, answer, questionId, cancellationToken) == ReplicaCallOutcome.Ok ? FleetOutcome.Ok : FleetOutcome.Conflict;
         }
 
-        return await GetAsync(userId, taskId, cancellationToken) is null ? FleetOutcome.NotFound : FleetOutcome.Conflict;
+        if (await GetAsync(userId, taskId, cancellationToken) is not { } record)
+        {
+            return FleetOutcome.NotFound;
+        }
+
+        return OwnerMailbox(record) is { } mailbox
+            ? await ForwardAsync(record, () => mailbox.FleetAnswerAsync(userId, taskId, answer, questionId))
+            : FleetOutcome.Conflict;
     }
 
     public async Task<FleetOutcome> DeleteAsync(string userId, string taskId, CancellationToken cancellationToken = default)
@@ -284,6 +300,13 @@ public sealed partial class FleetTaskService(
             return FleetOutcome.NotFound;
         }
 
+        // Still Running after the read-time normalisation: another replica runs it and is alive. Deleting its record, events and workspace
+        // under it is the one thing a stop must come first for.
+        if (record.Status == FleetTaskStatus.Running)
+        {
+            return FleetOutcome.Conflict;
+        }
+
         await DeleteDocumentsIfLastAsync(record, cancellationToken);
         await store.DeleteTaskAsync(userId, taskId, cancellationToken);
         return FleetOutcome.Ok;
@@ -295,6 +318,22 @@ public sealed partial class FleetTaskService(
     /// </summary>
     public async Task<IAsyncEnumerable<string>?> SubscribeAsync(string userId, string taskId, CancellationToken cancellationToken = default)
     {
+        // A task that runs on another replica is followed through that replica's mailbox (ADR 0176): its live log exists only there. If the
+        // owner cannot be reached the stored log is still the answer, so the page shows what happened and the janitor settles the rest.
+        if (RunningOf(userId, taskId) is null
+            && await GetAsync(userId, taskId, cancellationToken) is { } stored
+            && OwnerMailbox(stored) is { } mailbox
+            && await IsReachableAsync(mailbox, stored))
+        {
+            return mailbox.FleetSubscribeAsync(userId, taskId);
+        }
+
+        return await SubscribeFleetTaskHereAsync(userId, taskId, cancellationToken);
+    }
+
+    /// <summary>The same as <see cref="SubscribeAsync"/>, on this process only: what the owner's mailbox serves.</summary>
+    public async Task<IAsyncEnumerable<string>?> SubscribeFleetTaskHereAsync(string userId, string taskId, CancellationToken cancellationToken)
+    {
         // Subscribe BEFORE reading the store, so nothing published in between is missed.
         var running = RunningOf(userId, taskId);
         var subscription = running?.Log.Subscribe();
@@ -304,6 +343,80 @@ public sealed partial class FleetTaskService(
         }
 
         return Replay(userId, taskId, subscription, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ReplicaCallOutcome> StopFleetTaskHereAsync(string userId, string taskId, CancellationToken cancellationToken)
+    {
+        if (RunningOf(userId, taskId) is not { } task)
+        {
+            return Task.FromResult(ReplicaCallOutcome.NotFound);
+        }
+
+        task.Budget.Cancel(FleetBudget.UserStopReason);
+        return Task.FromResult(ReplicaCallOutcome.Ok);
+    }
+
+    /// <inheritdoc />
+    public Task<ReplicaCallOutcome> AnswerFleetTaskHereAsync(string userId, string taskId, string answer, int? questionId, CancellationToken cancellationToken)
+    {
+        if (RunningOf(userId, taskId) is not { } task)
+        {
+            return Task.FromResult(ReplicaCallOutcome.NotFound);
+        }
+
+        // An auto task (ADR 0115) has no question slot, so there is nothing to answer.
+        return Task.FromResult(task.Questions is FleetQuestions questions && questions.Answer(answer, questionId) ? ReplicaCallOutcome.Ok : ReplicaCallOutcome.Conflict);
+    }
+
+    // The mailbox of the replica that owns this task, only when it is another live replica's running task and this host has a silo.
+    private IReplicaMailboxGrain? OwnerMailbox(FleetTaskRecord record)
+        => grains is not null && record.Status == FleetTaskStatus.Running && OwnedByLiveOtherReplica(record)
+            ? grains.GetGrain<IReplicaMailboxGrain>(record.OwnerReplicaId!)
+            : null;
+
+    // A forwarded call. The owner's refusal to activate (it is gone) or any transport failure reads as Conflict: nothing was done, and the
+    // janitor settles a task whose owner is dead.
+    private async Task<FleetOutcome> ForwardAsync(FleetTaskRecord record, Func<Task<ReplicaCallOutcome>> call)
+    {
+        try
+        {
+            return await call() == ReplicaCallOutcome.Ok ? FleetOutcome.Ok : FleetOutcome.Conflict;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Fleet task {TaskId}: its owner replica {Owner} could not be reached", record.Id, record.OwnerReplicaId);
+            return FleetOutcome.Conflict;
+        }
+    }
+
+    private async Task<bool> IsReachableAsync(IReplicaMailboxGrain mailbox, FleetTaskRecord record)
+    {
+        try
+        {
+            await mailbox.PingAsync();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Fleet task {TaskId}: its owner replica {Owner} could not be reached, serving the stored log", record.Id, record.OwnerReplicaId);
+            return false;
+        }
+    }
+
+    /// <summary>What other replicas are running (ADR 0176): whether this user already has a live task elsewhere, and how many tasks run there.</summary>
+    private readonly record struct OtherReplicas(bool UserBusy, int Tasks);
+
+    // The user's tasks come from the store (a Running record with a fresh heartbeat on another replica), the global count from the in-flight
+    // markers every replica writes for its tasks. A marker whose owner died lingers until the janitor settles it (two minutes), which only
+    // errs on the cautious side.
+    private async Task<OtherReplicas> CountOtherReplicasAsync(string userId, CancellationToken cancellationToken)
+    {
+        var userBusy = (await store.ListTasksAsync(userId, cancellationToken)).Any(t => t.Status == FleetTaskStatus.Running && OwnedByLiveOtherReplica(t));
+        var tasks = markers is null
+            ? 0
+            : (await markers.ListAsync(cancellationToken)).Count(m => m.Kind == InFlightKinds.FleetTask && m.OwnerReplicaId != ReplicaId);
+        return new OtherReplicas(userBusy, tasks);
     }
 
     private async IAsyncEnumerable<string> Replay(

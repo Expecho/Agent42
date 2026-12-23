@@ -82,6 +82,7 @@ public static class Agent42SiloRegistration
 
     private static bool IsFrameworkSupplied(Type type) =>
         type == typeof(ILoggerFactory)
+        || type == typeof(ILocalSiloDetails)
         || (type.IsGenericType && type.GetGenericTypeDefinition() is var open
             && (open == typeof(IPersistentState<>) || open == typeof(ILogger<>)));
 

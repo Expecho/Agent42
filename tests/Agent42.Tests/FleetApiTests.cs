@@ -319,6 +319,11 @@ public sealed class FleetApiTests(FleetApiFixture fixture) : SharedClusterTests<
         (await Send(HttpMethod.Post, $"/api/fleet/tasks/{taskId}/stop", user)).EnsureSuccessStatusCode();
         await ReadEventsUntilAsync(user, taskId, "task.finished");
 
+        // "task.finished" is published BEFORE the final save and the registry removal (FleetTaskService.Run), so a stop sent right after the
+        // event can still find the task registered and answer Ok. Wait until the task has left it.
+        await TestWait.WaitUntilAsync(
+            async () => (await Send(HttpMethod.Post, $"/api/fleet/tasks/{taskId}/stop", user)).StatusCode == HttpStatusCode.Conflict,
+            "the finished task to leave the registry");
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/api/fleet/tasks/{taskId}/stop", user)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/api/fleet/tasks/{taskId}/answer", user, new { answer = "y" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, $"/api/fleet/tasks/{taskId}", user)).StatusCode);

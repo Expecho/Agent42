@@ -47,5 +47,7 @@ public static class FleetRegistration
         services.AddHostedService(sp => sp.GetRequiredService<FleetTaskService>());
         services.AddSingleton<IInFlightWork>(sp => sp.GetRequiredService<FleetTaskService>());
         services.AddSingleton<IInFlightFinalizer>(sp => sp.GetRequiredService<FleetTaskService>());
+        // The owner's end of the replica mailbox (ADR 0176): another replica's stop, answer and event stream reach a running task through it.
+        services.AddSingleton<IReplicaWorkEndpoint>(sp => sp.GetRequiredService<FleetTaskService>());
     }
 }

@@ -51,7 +51,7 @@ internal sealed partial class FleetDreamRunner(
             return FleetDreamTick.Disabled;
         }
 
-        if (document.Settings.LastRunAt >= windowStart || running.IsRunning(userId))
+        if (document.Settings.LastRunAt >= windowStart || await running.IsRunningAsync(userId))
         {
             return FleetDreamTick.Skipped;
         }
@@ -66,7 +66,7 @@ internal sealed partial class FleetDreamRunner(
 
         // Registered here, not inside the run, so the check above and the registration cannot interleave with another tick.
         var registered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!running.TryAdd(userId, registered))
+        if (!await running.TryAddAsync(userId, registered))
         {
             return FleetDreamTick.Skipped;
         }
@@ -142,7 +142,7 @@ internal sealed partial class FleetDreamRunner(
         }
 
         var finished = registered ?? new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (registered is null && !running.TryAdd(userId, finished))
+        if (registered is null && !await running.TryAddAsync(userId, finished))
         {
             return new FleetDreamResult(FleetDreamResultKind.Busy, "A dream is already running.");
         }
@@ -160,7 +160,7 @@ internal sealed partial class FleetDreamRunner(
         finally
         {
             // The final state is written before the run leaves the registry, so a read that finds it gone sees the result.
-            running.Remove(userId);
+            await running.RemoveAsync(userId);
             finished.TrySetResult();
         }
     }

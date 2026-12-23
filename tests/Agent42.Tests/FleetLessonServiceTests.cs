@@ -379,10 +379,10 @@ public class FleetLessonServiceTests
 
         Assert.Equal(FleetDreamResultKind.Busy, second.Kind);
         Assert.Equal(FleetDreamTick.Skipped, tick);
-        Assert.True(service.IsRunning(User));
+        Assert.True(await service.IsRunningAsync(User));
         gate.SetResult();
         Assert.Equal(FleetDreamResultKind.Ran, (await first).Kind);
-        Assert.False(service.IsRunning(User));
+        Assert.False(await service.IsRunningAsync(User));
         Assert.Single((await _store.GetLessonsAsync(User)).Runs);
     }
 

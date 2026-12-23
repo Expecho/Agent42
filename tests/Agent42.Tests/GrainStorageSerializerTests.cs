@@ -349,6 +349,18 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(0, old.BackgroundRun!.Attempts);
         Assert.Null(old.PendingMailTurn);
     }
+    // ADR 0176: the dream claim is new persisted state, proven on the Cosmos JSON path.
+    [Fact]
+    public void FleetDreamClaimState_RoundTrips()
+    {
+        var expires = new DateTimeOffset(2026, 12, 23, 10, 5, 0, TimeSpan.Zero);
+
+        var restored = Serializer().Deserialize<FleetDreamClaimState>(Serializer().Serialize(new FleetDreamClaimState { OwnerReplicaId = "replica-a", ExpiresUtc = expires }));
+
+        Assert.Equal(("replica-a", expires), (restored.OwnerReplicaId, restored.ExpiresUtc));
+        Assert.Null(Serializer().Deserialize<FleetDreamClaimState>(Serializer().Serialize(new FleetDreamClaimState())).OwnerReplicaId);
+    }
+
     // AC20 (ADR 0165): the run index round-trips on the Cosmos JSON path, with its rows.
     [Fact]
     public void BackgroundRunRegistry_RoundTrips()
