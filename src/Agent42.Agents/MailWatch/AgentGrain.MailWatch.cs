@@ -282,12 +282,12 @@ public sealed partial class AgentGrain
     private async Task RunPendingMailTurnAsync(string prompt)
     {
         var marker = MailWatchMarker();
-        await TryMarkerAsync(m => m.PutAsync(marker));
+        await TryMarkerAsync(m => m.PutAsync(marker, CancellationToken.None));
         if (await RunBackgroundTurnAsync(prompt, attachments: null, TurnContext.ForMailWatch()))
         {
             _state.State.PendingMailTurn = null;
-            await _state.WriteStateAsync();
-            await TryMarkerAsync(m => m.RemoveAsync(marker));
+            await _state.WriteStateAsync(CancellationToken.None);
+            await TryMarkerAsync(m => m.RemoveAsync(marker, CancellationToken.None));
         }
     }
 
@@ -337,14 +337,14 @@ public sealed partial class AgentGrain
         {
             // Cut off twice: stop, and say so. The mail is marked seen, so it will not come round again on its own.
             _state.State.PendingMailTurn = null;
-            await _state.WriteStateAsync();
+            await _state.WriteStateAsync(CancellationToken.None);
             await SendMailWatchPushAsync("An email watch turn was interrupted twice and was dropped. Check your mailbox for the new mail.");
             return true;
         }
 
         pending.Attempts++;
         pending.StartedUtc = _timeProvider.GetUtcNow();
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
         await SendMailWatchPushAsync("An email watch turn was interrupted and is being retried.");
         PublishUsageApplication();
 

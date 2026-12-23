@@ -41,7 +41,7 @@ public sealed class ReplicaBridgeEndpoint(LocalBridgeRegistry registry, IService
         }
         while (!_open.TryAdd(handle, new Channel(transport, consumerReplica)));
 
-        _ = Task.Run(() => PumpAsync(handle, transport, consumerReplica));
+        _ = Task.Run(() => PumpAsync(handle, transport, consumerReplica), CancellationToken.None);
         return handle;
     }
 

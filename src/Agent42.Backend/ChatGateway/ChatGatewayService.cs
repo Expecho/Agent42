@@ -176,7 +176,7 @@ public sealed class ChatGatewayService(
                 {
                     Interlocked.Exchange(ref _reconciling, 0);
                 }
-            });
+            }, CancellationToken.None);
         }
 
         return true;

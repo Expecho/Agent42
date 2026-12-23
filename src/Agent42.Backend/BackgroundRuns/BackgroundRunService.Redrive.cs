@@ -61,7 +61,7 @@ public sealed partial class BackgroundRunService
             var child = grains.GetGrain<IAgentGrain>($"{userId}/{run.RunId}");
             if (!await child.TryClaimBackgroundRedriveAsync(options.MaxRedrives))
             {
-                Release(handle);
+                await ReleaseAsync(handle);
                 return RedriveResult.Deferred;
             }
 
@@ -72,12 +72,12 @@ public sealed partial class BackgroundRunService
                 end => OnCompletedAsync(handle, end), OfficeTurnTag.Background(run.RunId), prompt: seed.OriginalPrompt);
 
             // A marker of THIS replica for the re-driven attempt, so recovery does not depend on the first attempt's marker surviving.
-            await TryAsync(() => markers?.PutAsync(MarkerOf(userId, run.RunId)) ?? Task.CompletedTask, run.RunId, "write its in-flight marker");
+            await TryAsync(() => markers?.PutAsync(MarkerOf(userId, run.RunId), CancellationToken.None) ?? Task.CompletedTask, run.RunId, "write its in-flight marker");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Background run {RunId} could not be re-driven", run.RunId);
-            Release(handle);
+            await ReleaseAsync(handle);
             return RedriveResult.NotEligible;
         }
 

@@ -88,7 +88,7 @@ public sealed partial class AgentGrain
         }
 
         run.Attempts++;
-        await _state.WriteStateAsync();
+        await _state.WriteStateAsync(CancellationToken.None);
         return true;
     }
 
