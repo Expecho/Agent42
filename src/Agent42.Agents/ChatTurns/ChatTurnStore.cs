@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace Agent42.Agents;
@@ -10,6 +11,7 @@ namespace Agent42.Agents;
 /// {userId}/{conversationId}/active.json            (a hint: the newest turn's id, last writer wins)
 /// {userId}/{conversationId}/{turnId}.meta.json
 /// {userId}/{conversationId}/{turnId}.ndjson        (append blob, one raw event per line)
+/// {userId}/{conversationId}/{turnId}.prompt.txt    (what the user asked, so an interrupted turn can be continued, ADR 0175)
 /// </code>
 /// The store is the truth and the pump's in-process feed is an optimisation (D2): a reader on any replica can rebuild what a
 /// turn said from here. Raw events are stored and coalescing happens at replay time only (D3).
@@ -23,6 +25,7 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
 
     private const string MetaSuffix = ".meta.json";
     private const string LogSuffix = ".ndjson";
+    private const string PromptSuffix = ".prompt.txt";
 
     /// <summary>
     /// Creates the turn: its empty log (so a later append to a missing log is a purge fence), its meta (running) and the
@@ -30,13 +33,20 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
     /// because the grain accepts a second concurrent turn and its log must stay readable.
     /// </summary>
     public async Task<ChatTurnMeta> StartAsync(
-        string userId, string conversationId, string turnId, string ownerReplicaId, CancellationToken cancellationToken = default)
+        string userId, string conversationId, string turnId, string ownerReplicaId, string? prompt = null,
+        CancellationToken cancellationToken = default)
     {
         await DeleteTerminalTurnsAsync(userId, conversationId, cancellationToken);
 
         var now = time.GetUtcNow();
         var meta = new ChatTurnMeta(turnId, ChatTurnStatus.Running, now, ownerReplicaId, now);
         await blobs.CreateAsync(LogKey(userId, conversationId, turnId), cancellationToken);
+        if (!string.IsNullOrEmpty(prompt))
+        {
+            // Before any work, so a crash leaves what Continue needs. Not in the meta: the meta is rewritten every heartbeat.
+            await blobs.PutAsync(PromptKey(userId, conversationId, turnId), Encoding.UTF8.GetBytes(prompt), cancellationToken);
+        }
+
         await WriteMetaAsync(userId, conversationId, meta, cancellationToken);
         await blobs.PutAsync(ActiveKey(userId, conversationId), JsonSerializer.SerializeToUtf8Bytes(new ActivePointer(turnId), JsonOptions), cancellationToken);
         await Markers.PutAsync(MarkerOf(userId, conversationId, meta), cancellationToken);
@@ -162,6 +172,12 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
     private static InFlightMarker MarkerOf(string userId, string conversationId, ChatTurnMeta meta)
         => new(InFlightKinds.ChatTurn, userId, conversationId, meta.TurnId, meta.OwnerReplicaId, meta.StartedUtc);
 
+    /// <summary>The prompt the turn was started with, or null when none was stored (an older turn, or one started without it).</summary>
+    public async Task<string?> GetPromptAsync(string userId, string conversationId, string turnId, CancellationToken cancellationToken = default)
+        => await blobs.GetAsync(PromptKey(userId, conversationId, turnId), cancellationToken) is { } bytes
+            ? Encoding.UTF8.GetString(bytes)
+            : null;
+
     /// <summary>The turn's meta as stored, or null when there is none (never started, purged or swept).</summary>
     public async Task<ChatTurnMeta?> GetMetaAsync(string userId, string conversationId, string turnId, CancellationToken cancellationToken = default)
     {
@@ -245,6 +261,7 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
             {
                 await blobs.DeleteAsync(item.Key, cancellationToken);
                 await blobs.DeleteAsync(LogKey(userId, conversationId, turnId), cancellationToken);
+                await blobs.DeleteAsync(PromptKey(userId, conversationId, turnId), cancellationToken);
             }
         }
     }
@@ -271,6 +288,9 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
 
     private static string LogKey(string userId, string conversationId, string turnId)
         => ConversationPrefix(userId, conversationId) + Uri.EscapeDataString(turnId) + LogSuffix;
+
+    private static string PromptKey(string userId, string conversationId, string turnId)
+        => ConversationPrefix(userId, conversationId) + Uri.EscapeDataString(turnId) + PromptSuffix;
 
     private sealed record ActivePointer(string TurnId);
 }

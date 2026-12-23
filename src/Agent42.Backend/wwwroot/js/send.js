@@ -16,7 +16,7 @@ import { watchMcpReconnect } from "./mcp.js";
 import { applyModelAvailability } from "./models.js";
 import { setTopbarShare } from "./sharelinks.js";
 import { conversations, refreshConversations } from "./sidebar.js";
-import { addAgentImage, addCopyButton, addMessage, clearSuggestions, fillUserBubble, finishReasoning, finishToolCalls, markStopped, renderMcpReauth, replayToolCalls, scrollToBottom, setAgentMarkdown } from "./thread.js";
+import { addAgentImage, addCopyButton, addMessage, clearContinueNotice, clearSuggestions, fillUserBubble, finishReasoning, finishToolCalls, markStopped, renderMcpReauth, replayToolCalls, scrollToBottom, setAgentMarkdown } from "./thread.js";
 
 export let streaming = false;
 // Stops live speech dictation. Reassigned via setStopSpeech() by wireSpeech() in speech.js when
@@ -198,6 +198,7 @@ export async function send(prompt, replay = null) {
   // Follow-up suggestion chips are live-only and belong to the newest turn: drop any left over from
   // the previous reply before this turn appends its own.
   clearSuggestions();
+  clearContinueNotice(); // before the yardstick below counts the bubbles on screen
 
   // How many turns are on screen BEFORE this one appends its two bubbles — the yardstick
   // recoverPersistedReply() measures the server's history against.
@@ -269,7 +270,11 @@ export async function send(prompt, replay = null) {
     // Barge-in (ADR 0037): an AbortController lets voice mode (or teardown) stop generation
     // mid-stream the instant the user talks over the reply.
     sendAbort = new AbortController();
-    const res = await fetch(`/api/chat/${encodeURIComponent(activeId)}`, {
+    // Continue (ADR 0175) posts to the interrupted turn's continue route: the server builds the prompt from the stored one.
+    const url = replay?.continueTurnId
+      ? `/api/chat/${encodeURIComponent(activeId)}/turns/${encodeURIComponent(replay.continueTurnId)}/continue?ephemeral=false`
+      : `/api/chat/${encodeURIComponent(activeId)}`;
+    const res = await fetch(url, {
       method: "POST",
       signal: sendAbort.signal,
       headers: { "Content-Type": "application/json" },

@@ -17,6 +17,9 @@ public record ChatRequest(
     bool ReplaceLastTurn = false, int? ExpectedUserTurnCount = null, string? ExpectedLastUserTextHash = null,
     string? AppContext = null);
 
+// The body of POST /api/chat/{id}/turns/{turnId}/continue (ADR 0175): the same per-turn choices the original POST carried.
+public record ContinueRequest(string? Model = null, IReadOnlyList<string>? ClientTools = null);
+
 // Fork from here (ADR 0092): copy the conversation through the exchange that starts at projected user turn
 // ThroughUserTurn (0-based) into a new conversation. Same concurrency token as ChatRequest.ReplaceLastTurn.
 public record ForkRequest(int ThroughUserTurn, int ExpectedUserTurnCount, string? ExpectedLastUserTextHash);

@@ -236,6 +236,36 @@ export function renderSuggestions(msg, items) {
   bubble.appendChild(row);
 }
 
+// An interrupted turn (the server restarted under it, ADR 0175) ends the thread with a notice and a Continue button. onContinue
+// is called once; the notice is gone before the new turn appends its bubbles (clearContinueNotice, called by send()).
+export function renderContinueNotice(onContinue) {
+  clearContinueNotice();
+  const msg = addMessage("agent");
+  msg.classList.add("msg--continue");
+  const bubble = msg.querySelector(".msg__bubble");
+  if (!bubble) return;
+  const block = document.createElement("div");
+  block.className = "msg__reauth";
+  const text = document.createElement("span");
+  text.className = "msg__reauth-text";
+  text.textContent = "This reply was interrupted before it finished.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "msg__reauth-btn";
+  button.textContent = "Continue";
+  button.setAttribute("aria-label", "Continue the interrupted reply");
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    onContinue();
+  });
+  block.append(text, button);
+  bubble.appendChild(block);
+}
+
+export function clearContinueNotice() {
+  thread.querySelectorAll(".msg--continue").forEach((el) => el.remove());
+}
+
 // Removes any suggestion chips currently in the thread (only the newest turn should carry them).
 export function clearSuggestions() {
   thread.querySelectorAll(".msg__suggestions").forEach((el) => el.remove());

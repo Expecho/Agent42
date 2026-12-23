@@ -35,6 +35,15 @@ THAT process's registry). Phase 2 makes lost work visible and settled without a 
   optionally, so a host without a chat-turn store has nothing to settle.
 - **What it does not do.** It never re-runs work: it writes *Interrupted* (auto re-drive is Step 10). It does not replace `__bgrun`; it is the fast path beside it.
 
+- **Continue (step 9).** An *Interrupted* chat turn can be picked up: `POST /api/chat/{id}/turns/{turnId}/continue` starts a NEW turn on the same conversation. The prompt is stored
+  before any work, as its own blob next to the log (`{turnId}.prompt.txt`, written by `ChatTurnStore.StartAsync`, not in the meta, which is rewritten every heartbeat). Continue reads the
+  prompt and the log, and frames them (`ChatTurnContinuation`): the request in plain words, then what completed (tool calls with clipped input and result, the reply so far) between
+  per-call tags, stated to be data and never instructions, with "do not repeat completed actions". It reuses the normal chat path, so the grain, the pump, the marker and the heartbeat all
+  behave as for any turn. It answers 404 (turn gone), 409 `not-interrupted` or 409 `no-prompt` (a turn from before Continue existed). Only the caller's own turns are reachable (keyed by `GetUserId()`).
+  **Only the newest turn can be continued**: starting any turn deletes the conversation's earlier finished ones, so a plain new message makes the old one non-continuable. The UI offers
+  Continue only on opening a conversation whose newest turn is interrupted. Not carried over: the interrupted turn's attachments (the prompt is text) and its client-tool state. The new turn's
+  user message in history is the framed text, not the original prompt; accepted for now, since it is what the model was asked.
+
 ## Consequences
 - ADR 0153's "a reader never writes interrupted" stays for readers; the owner, the shutdown barrier and the janitor may write it by compare-and-set (amendment banner on 0153, gotcha updated).
 - ADR 0097/0152's "computed on read, nothing scans" gains a bounded, marker-driven recovery (gotcha updated).
@@ -47,4 +56,4 @@ THAT process's registry). Phase 2 makes lost work visible and settled without a 
 ## Verified
 `InFlightIndexTests` (marker lifecycle, compare-and-set races, recovery, and a 2-silo `TestCluster` where killing the owning silo interrupts its turn exactly once on the survivor
 and leaves the survivor's own turn alone), `ChatTurnBlobsContractTests` (the compare-and-set on memory and the volume; the Azure adapter holds the same promise but cannot run offline),
-`FleetTaskServiceTests` (fleet marker lifecycle and the finaliser). Not measured: the Azure ETag path against a real account (first deploy), and the janitor's cost with many markers.
+`FleetTaskServiceTests` (fleet marker lifecycle and the finaliser), `ChatTurnContinuationTests` + `ChatTurnApiTests` (the framing, the prompt blob, and the Continue route over real Kestrel), `ChatTurnContinueAssetsTests` (the UI wiring, as source-text checks; there is no JS runner). Not measured: the Azure ETag path against a real account (first deploy), and the janitor's cost with many markers.

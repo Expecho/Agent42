@@ -138,6 +138,7 @@ POST /api/chat/background [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMet
 POST /api/chat/{conversationId} [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/chat/{conversationId}/stop [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/chat/{conversationId}/tool-result [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+POST /api/chat/{conversationId}/turns/{turnId}/continue [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/conversation-groups [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/conversations/{conversationId}/attachments [AcceptsMetadata,AntiforgeryMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/conversations/{conversationId}/fork [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
