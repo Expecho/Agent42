@@ -16,7 +16,7 @@ public static class ChatGatewayRegistration
     ///
     /// <para>The lease is <c>TryAdd</c>ed as the Blob lease: a host that registers its own first (DevHost's no-op)
     /// keeps it. Everything here is a singleton, and the gateway holds its sessions in process, which is why CLAUDE.md
-    /// rule 12's single replica is load-bearing for it.</para>
+    /// only the lease holder can run them (ADR 0179).</para>
     /// </summary>
     public static IServiceCollection AddChatGateway(this IServiceCollection services)
     {

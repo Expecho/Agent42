@@ -4548,7 +4548,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 ### The chat gateway holds outbound connections, so a revision rollover would run it twice: it needs the lease
 
-- **Claim:** Rule 12 pins one replica, but an ACA rollover runs the old and new revision side by side for a while. Two
+- **Claim:** Rule 12 defaults to one replica (ADR 0181), and an ACA rollover runs the old and new revision side by side for a while. Two
   Telegram pollers fight (409, which the adapter treats as a permanent fault), and two Discord gateway sessions both
   answer every message. `ChatGatewayService` connects nothing until it holds the Blob lease `chat-gateway/lease`, drops
   every session the moment a renewal fails, and releases the lease on graceful shutdown. DevHost registers

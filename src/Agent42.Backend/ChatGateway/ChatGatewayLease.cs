@@ -5,7 +5,7 @@ using Azure.Storage.Blobs.Specialized;
 namespace Agent42.Backend;
 
 /// <summary>
-/// The exclusive right to run the chat gateway (ADR 0111). CLAUDE.md rule 12 pins one replica, but an Azure Container
+/// The exclusive right to run the chat gateway (ADR 0111). CLAUDE.md rule 12 defaults to one replica (ADR 0181), and an Azure Container
 /// Apps rollover still runs the old and the new revision side by side for a while. Two gateways would both poll
 /// Telegram (which answers the second poller with 409 Conflict) and both hold a Discord gateway session (so every
 /// message is answered twice). The gateway connects nothing until it holds this lease, and drops every session the

@@ -76,6 +76,7 @@ That is why the `preflight` job exists: it fails the run, naming the variable, b
 | `ACCESS_OWNERS` | no | Comma-separated Entra object ids that become the owner tier. Ships empty, so nobody is an owner until set. |
 | `WEB_SEARCH_PROVIDERS` | no | `WebSearch:Providers`, the order of the hosted search providers (`tavily,firecrawl`). Ships empty, which means that order; SearXNG is always last. |
 | `WEB_SEARCH_ANTHROPIC_HOSTED` | no | `WebSearch:AnthropicHosted`. Set to `false` to stop Claude models using Anthropic's own web search (ADR 0156). Ships empty, which means on. |
+| `MAX_REPLICAS` | no | Integer 1-10, the replica ceiling (ADR 0181). Absent means 1. The deploy is declarative, so set it here, not with `az containerapp update`. Raise it only after reading the rollout notes in ADR 0181. |
 | `IDENTITY_ALIASES` | no | JSON object, additional Entra object id to the object id that owns the data. Ships empty. An entry is an authorization grant. |
 
 **Shared infra is all or nothing.** `ACR_NAME`, `CAE_NAME` and `CAE_RESOURCE_GROUP` are either all set (reuse, nothing
