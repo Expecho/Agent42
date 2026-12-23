@@ -631,7 +631,10 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
 
         Assert.Null(second);
         Assert.Contains("already running", refusal, StringComparison.Ordinal);
-        Assert.Contains($"Stop requested for task {first}", await _launcher.StopAsync(Alice, first!), StringComparison.Ordinal);
+        var stopped = await _launcher.StopAsync(Alice, first!);
+        // A task that ended on its own before the stop would read "isn't running": say how it ended, so a flake explains itself.
+        var how = (await _store.GetTaskAsync(Alice, first!)) is { } record ? $"{record.Status}: {record.Reason}" : "no record";
+        Assert.True(stopped.Contains($"Stop requested for task {first}", StringComparison.Ordinal), $"{stopped} (the task is {how})");
     }
 
     private static int Count(string text, string value)
