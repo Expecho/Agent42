@@ -69,7 +69,11 @@ public sealed class FileCanvasBlobsTests : IDisposable
     [Theory]
     [MemberData(nameof(Stores))]
     public async Task DeleteByPrefix_OfAnUnknownCanvas_IsANoOp(Func<string, ICanvasBlobs> make)
-        => await make(_root).DeleteByPrefixAsync(CanvasKeys.BlobPrefix("nobody", "nothing"));
+    {
+        var thrown = await Record.ExceptionAsync(() => make(_root).DeleteByPrefixAsync(CanvasKeys.BlobPrefix("nobody", "nothing")));
+
+        Assert.Null(thrown);
+    }
 
     [Theory]
     [InlineData("..", "c")]
