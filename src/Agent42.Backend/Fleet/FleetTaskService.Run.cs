@@ -311,6 +311,7 @@ public sealed partial class FleetTaskService
     private async Task FlushLoopAsync(RunningFleetTask task, CancellationToken cancellationToken)
     {
         (long, int) lastBudget = default;
+        var lastBeat = _time.GetUtcNow();
         using var timer = new PeriodicTimer(FlushInterval, _time);
         try
         {
@@ -325,12 +326,37 @@ public sealed partial class FleetTaskService
 
                 await FlushQuietlyAsync(task);
                 CheckStuck(task);
+                lastBeat = await BeatAsync(task, lastBeat, cancellationToken);
             }
         }
         catch (OperationCanceledException)
         {
             // The task ended; FinishAsync does the last flush.
         }
+    }
+
+    // ADR 0175: stamps the owner's heartbeat into the record every OwnerHeartbeatInterval, so another replica can tell a live task from a
+    // lost one. Saves the in-memory record (the run's truth, every other running save does the same). Best effort: a failed beat only
+    // means the next one counts, and the final save in FinishAsync happens after this loop has ended, so it can never overwrite it.
+    private async Task<DateTimeOffset> BeatAsync(RunningFleetTask task, DateTimeOffset lastBeat, CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow();
+        if (now - lastBeat < task.Options.OwnerHeartbeatInterval)
+        {
+            return lastBeat;
+        }
+
+        task.Record = task.Record with { OwnerReplicaId = ReplicaId, LastHeartbeatUtc = now };
+        try
+        {
+            await store.SaveTaskAsync(task.Record, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Fleet task {TaskId}: the heartbeat could not be saved", task.Record.Id);
+        }
+
+        return now;
     }
 
     // ADR 0154: quiet for Fleet:StuckAfter with no open question pushes once per quiet spell. Not awaited, so the tick keeps

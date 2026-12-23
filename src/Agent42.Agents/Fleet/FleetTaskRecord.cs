@@ -38,6 +38,14 @@ public sealed record FleetTaskRecord
     public string? Reason { get; init; }
 
     public DateTimeOffset StartedAt { get; init; }
+
+    /// <summary>The replica that runs this task (ADR 0175), stamped when it starts. Null on a record stored before the field, which reads as
+    /// "no live owner": the old read-time rewrite to interrupted applies to it unchanged.</summary>
+    public string? OwnerReplicaId { get; init; }
+
+    /// <summary>The owner's last heartbeat while the task runs (ADR 0175). Another replica reading a running task treats it as live while this is
+    /// fresh, instead of rewriting it as interrupted because it is not in ITS in-process registry.</summary>
+    public DateTimeOffset? LastHeartbeatUtc { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }
     public long Tokens { get; init; }
     public int Agents { get; init; }
