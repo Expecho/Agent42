@@ -335,7 +335,7 @@ Pages: ACA "Application lifecycle management", "Ingress in Azure Container Apps"
 9. **Continue primitive.** Interrupted chat turn exposes `Continue` (API + UI action; frontend change bumps `CACHE` in `sw.js`):
    starts a new turn seeded from the turn log (S5), framed as untrusted data ("a previous attempt was interrupted; here is
    what completed; do not repeat finished actions"), only while the log exists; incognito/expired turns say why not.
-   Verify: API test + a JS module test; DevHost e2e smoke for the button.
+   Verify: API test + a JS module test; DevHost e2e smoke for the button (not feasible, see the Phase 2 divergence section: API test over Kestrel + source-text asset tests instead).
 10. **Auto re-drive once (D1, with the narrowing in D1)** for background runs and `__mailwatch` through the Continue
     primitive, with an attempt counter in the durable record (a duplicate reminder tick or janitor poke is a no-op). Skip and
     end *Interrupted* + notify when no log exists or the log shows a completed side-effecting tool call; always push/notice
@@ -396,7 +396,7 @@ Pages: ACA "Application lifecycle management", "Ingress in Azure Container Apps"
 | One finaliser rule: owner, drain, janitor, `__bgrun` and read-time all finalising the same run leave one terminal status | `Finalise_ConcurrentCallers_SingleTransition` | `InFlightLifecycleTests.cs` |
 | Auto re-drive skips a run with a completed side-effecting tool call or no log; a re-drive is always notified | `AutoRedrive_SideEffectOrNoLog_EndsInterrupted`, `AutoRedrive_Notifies` | `InFlightLifecycleTests.cs` |
 | Continue framing is delivered as untrusted data | `Continue_Framing_IsUntrustedData` | `ChatTurnContinueTests.cs` |
-| Continue UI action works end to end; sw.js `CACHE` bumped | JS module test + DevHost e2e smoke | `tests/e2e` (devhost), existing sw.js pin tests |
+| Continue UI action works end to end; sw.js `CACHE` bumped | Source-text asset tests (no JS runner; DevHost e2e not feasible, see Phase 2 divergence) | `tests/Agent42.Tests/ChatTurnContinueAssetsTests.cs`, existing sw.js pin tests |
 | Cosmos: `ServiceId` visibility of grain state and reminders (spike result, not CI) | S3 spike record + `ClusteringRegistrationTests` options built without network | spec Spike results, `ClusteringRegistrationTests.cs` |
 | OAuth refresh single-flight across replicas (R10) | `McpOAuthRefresh_TwoReplicas_SingleRefresh` | `tests/Agent42.Tests/McpOAuthTokenResolverTests.cs` |
 | Background-run caps, eval gate, email limiter hold across replicas | `BackgroundRunCaps_AcrossReplicas`, `EvalGate_AcrossReplicas`, `PlainEmailLimiter_AcrossReplicas` | `tests/Agent42.Tests/CrossReplicaLimitsTests.cs` |
@@ -417,7 +417,7 @@ Thresholds copied from `.agentic/quality-gates.yaml` at plan time (re-read at ex
   too per CLAUDE.md. `ClusteringRegistration`, the janitor and fleet ownership are the likely offenders: split early.
 - `vulnerable_packages`: **0** (hard block); the new clustering packages come from the feed.
 - `dotnet format Agent42.slnx --verify-no-changes`, `dotnet build Agent42.slnx`, `dotnet test Agent42.slnx`, CI `bicep build`;
-  Phase 2 step 9 also runs the DevHost e2e smoke.
+  Phase 2 step 9 has no DevHost e2e smoke (see the Phase 2 divergence section).
 
 Coverage honesty: the Cosmos membership path has no CI emulator, so its new lines are covered only by the registration
 test that builds options without the network. If the coverage gate fails there, report the measured number; never estimate it
