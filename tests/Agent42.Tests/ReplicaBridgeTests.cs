@@ -67,6 +67,11 @@ public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClu
         public Task CloseAsync(string reason)
         {
             ClosedWith = reason;
+            foreach (var channel in Channels)
+            {
+                channel.HelperClosesChannel(); // a real session faults every channel when it closes
+            }
+
             return Task.CompletedTask;
         }
     }
@@ -118,6 +123,29 @@ public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClu
         {
             Assert.Equal("n" + i, Assert.IsType<JsonRpcNotification>(await ReadAsync(transport)).Method);
         }
+    }
+
+    [Fact]
+    public async Task Bridge_ResponsesAndErrors_RoundTrip_AndAnEvictFaultsTheOpenRemoteChannel()
+    {
+        await ActivateOwnMailboxesAsync();
+        var hash = Hash + Guid.NewGuid().ToString("N");
+        var socket = new FakeSocket();
+        var registry = OnSilo<LocalBridgeRegistry>(1);
+        registry.Register("rt-user", "srv", hash, socket);
+        await using var transport = await OnSilo<ReplicaBridgeClient>(0).OpenAsync(hash, CancellationToken.None) ?? throw new InvalidOperationException("no channel");
+
+        socket.Channels[0].HelperSays(new JsonRpcResponse { Id = new RequestId("1"), Result = JsonSerializer.SerializeToNode(new { ok = true }) });
+        socket.Channels[0].HelperSays(new JsonRpcError { Id = new RequestId("2"), Error = new JsonRpcErrorDetail { Code = -32601, Message = "nope" } });
+
+        Assert.IsType<JsonRpcResponse>(await ReadAsync(transport));
+        Assert.Equal(-32601, Assert.IsType<JsonRpcError>(await ReadAsync(transport)).Error.Code);
+
+        await OnSilo<ReplicaBridgeClient>(0).EvictPeersAsync("rt-user", "srv", "revoked");
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await transport.MessageReader.ReadAsync(cts.Token));
+        await TestWait.WaitUntilAsync(() => OnSilo<ReplicaBridgeEndpoint>(1).OpenCount == 0, "the owner to forget the channel");
     }
 
     [Fact]
@@ -186,6 +214,8 @@ public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClu
 
         var handle = await endpoint.OpenAsync(hash, "a-replica-that-is-gone", CancellationToken.None);
         Assert.NotEqual(0, handle);
+        await endpoint.SweepAsync();
+        Assert.False(socket.Channels[0].Disposed); // one miss is not enough: the consumer may only just have joined
         await endpoint.SweepAsync();
 
         Assert.True(socket.Channels[0].Disposed);

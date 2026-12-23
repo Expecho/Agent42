@@ -24,6 +24,8 @@ Measured in the shared 2-silo `TestCluster` (a throwaway test, not committed): a
 
 ## Not covered / limits
 - A revocation reaches a peer that is Active and answers within 5 s. A replica that is partitioned (still Active in the table, unreachable) keeps its socket until its own next key check: the key directory is re-read only at upgrade time, as before. A revocation also does not reach a replica started after it; that replica has no socket for the revoked key (a helper connecting there re-checks the key).
+- **A revision rollover.** The mailbox gained methods in this change; a replica still running the previous revision cannot dispatch `BridgeEvictAsync`, so for the overlap of the first rollover to this version a revocation does not reach it (a Warning is logged and the write still succeeds). Phase 4 should deploy this version at one replica before the scale-out is lifted. The same holds for any later mailbox method.
+- **Two helpers at once.** A helper that connects to a replica while the same server's helper is connected to ANOTHER one does not displace it (a connect-time evict would let two simultaneous connects close each other). Both keep serving; the consumer opens a channel on one and closes the extra if two answer. Replacement stays per replica.
 - An idle MCP session over a remote channel has no keep-alive of its own beyond the socket's.
 - Not measured over two real replicas on ACA (Phase 4).
 

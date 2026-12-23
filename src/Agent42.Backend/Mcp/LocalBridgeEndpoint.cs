@@ -133,12 +133,6 @@ public static class LocalBridgeEndpoint
             await replaced.CloseAsync(LocalBridgeLimits.ReplacedCloseReason);
         }
 
-        // ... and so does one that is connected to ANOTHER replica (ADR 0180): the displaced helper must not keep a second live socket for the server.
-        if (http.RequestServices.GetService<ReplicaBridgeClient>() is { } peers)
-        {
-            await peers.EvictPeersAsync(caller.UserId, caller.ServerId, LocalBridgeLimits.ReplacedCloseReason);
-        }
-
         // A revoking write whose eviction ran between the check above and Register found nothing to close.
         // Re-checking after registering closes that window: from here on, eviction can see this socket.
         if (await AuthenticateAsync(presented.Key, grains) is null)

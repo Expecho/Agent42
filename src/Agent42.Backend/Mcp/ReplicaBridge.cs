@@ -21,6 +21,7 @@ public sealed class ReplicaBridgeEndpoint(LocalBridgeRegistry registry, IService
     private sealed record Channel(ITransport Transport, string Consumer);
 
     private readonly ConcurrentDictionary<long, Channel> _open = new();
+    private HashSet<long> _missedLastSweep = [];
 
     /// <summary>The channels currently open for another replica.</summary>
     public int OpenCount => _open.Count;
@@ -82,7 +83,7 @@ public sealed class ReplicaBridgeEndpoint(LocalBridgeRegistry registry, IService
         }
     }
 
-    /// <summary>Closes every channel whose consumer replica is no longer an Active member.</summary>
+    /// <summary>Closes every channel whose consumer replica was not an Active member on this sweep or the one before.</summary>
     public async Task SweepAsync()
     {
         if (services.GetService<IClusterMembershipService>() is not { } membership)
@@ -91,13 +92,26 @@ public sealed class ReplicaBridgeEndpoint(LocalBridgeRegistry registry, IService
         }
 
         var active = membership.CurrentSnapshot.Members.Values.Where(m => m.Status == SiloStatus.Active).Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        // Two sweeps in a row: a consumer that has only just joined may not be Active in this replica's snapshot yet.
+        var missing = new HashSet<long>();
         foreach (var (handle, channel) in _open.ToArray())
         {
-            if (!active.Contains(channel.Consumer))
+            if (active.Contains(channel.Consumer))
+            {
+                continue;
+            }
+
+            if (_missedLastSweep.Contains(handle))
             {
                 await CloseAsync(handle);
             }
+            else
+            {
+                missing.Add(handle);
+            }
         }
+
+        _missedLastSweep = missing;
     }
 
     // Everything the helper sends on the channel goes to the consumer, one at a time so the order is kept.
@@ -148,7 +162,10 @@ public sealed class ReplicaBridgeClient(IServiceProvider services, ILoggerFactor
     private const int EarlyCap = 64;
 
     private readonly ConcurrentDictionary<long, RemoteBridgeTransport> _channels = new();
-    private readonly Dictionary<long, List<string>> _early = [];
+    private static readonly TimeSpan EarlyFor = TimeSpan.FromSeconds(10);
+    private const int EarlyPerHandle = 100;
+
+    private readonly Dictionary<long, (DateTimeOffset At, List<string> Messages)> _early = [];
     private readonly Lock _gate = new();
     private readonly ILogger _logger = loggerFactory.CreateLogger<ReplicaBridgeClient>();
 
@@ -162,20 +179,19 @@ public sealed class ReplicaBridgeClient(IServiceProvider services, ILoggerFactor
             return null;
         }
 
-        var results = await Task.WhenAll(peers.Select(async peer =>
-        {
-            try
-            {
-                return (Peer: peer, Handle: await grains.GetGrain<IReplicaMailboxGrain>(peer).BridgeOpenAsync(keyHash, silo.Name).WaitAsync(CallTimeout, cancellationToken));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogDebug(ex, "Replica {Peer} did not answer a bridge open", peer);
-                return (Peer: peer, Handle: 0L);
-            }
-        }));
+        var results = await Task.WhenAll(peers.Select(peer => OpenOnPeerAsync(grains, peer, keyHash, silo.Name, cancellationToken)));
 
         var hits = results.Where(r => r.Handle != 0).ToList();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            foreach (var hit in hits)
+            {
+                _ = grains.GetGrain<IReplicaMailboxGrain>(hit.Peer).BridgeCloseAsync(hit.Handle);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         foreach (var extra in hits.Skip(1))
         {
             // Two replicas holding the same key's socket should not happen; keep one, give the other back.
@@ -188,11 +204,14 @@ public sealed class ReplicaBridgeClient(IServiceProvider services, ILoggerFactor
         }
 
         var transport = new RemoteBridgeTransport(hits[0].Handle, hits[0].Peer, grains, this, loggerFactory);
-        List<string>? early;
+        List<string>? early = null;
         lock (_gate)
         {
             _channels[hits[0].Handle] = transport;
-            _early.Remove(hits[0].Handle, out early);
+            if (_early.Remove(hits[0].Handle, out var held))
+            {
+                early = held.Messages;
+            }
         }
 
         foreach (var json in early ?? [])
@@ -203,6 +222,26 @@ public sealed class ReplicaBridgeClient(IServiceProvider services, ILoggerFactor
         return transport;
     }
 
+    private async Task<(string Peer, long Handle)> OpenOnPeerAsync(IGrainFactory grains, string peer, string keyHash, string own, CancellationToken cancellationToken)
+    {
+        var mailbox = grains.GetGrain<IReplicaMailboxGrain>(peer);
+        var call = mailbox.BridgeOpenAsync(keyHash, own);
+        try
+        {
+            return (peer, await call.WaitAsync(CallTimeout, cancellationToken));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Replica {Peer} did not answer a bridge open in time", peer);
+
+            // The call may still complete later with a channel nobody will use: give it back when it does.
+            _ = call.ContinueWith(
+                t => { if (t.IsCompletedSuccessfully && t.Result != 0) { _ = mailbox.BridgeCloseAsync(t.Result); } },
+                CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            return (peer, 0L);
+        }
+    }
+
     /// <summary>Asks every other replica to close this server's live socket, if it holds it. Best effort per peer; never throws.</summary>
     public async Task EvictPeersAsync(string userId, string serverId, string reason)
     {
@@ -211,7 +250,18 @@ public sealed class ReplicaBridgeClient(IServiceProvider services, ILoggerFactor
             return;
         }
 
-        await Task.WhenAll(Peers.Select(async peer =>
+        IReadOnlyList<string> peers;
+        try
+        {
+            peers = Peers;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The other replicas could not be listed to evict a local-bridge socket");
+            return;
+        }
+
+        await Task.WhenAll(peers.Select(async peer =>
         {
             try
             {
@@ -231,15 +281,24 @@ public sealed class ReplicaBridgeClient(IServiceProvider services, ILoggerFactor
         {
             if (!_channels.TryGetValue(handle, out transport))
             {
-                // Arrived before OpenAsync registered the transport (the helper may speak first): keep it for a moment.
-                if (_early.Count < EarlyCap)
+                // Arrived before OpenAsync registered the transport (the helper may speak first): keep it for a moment, then forget it.
+                var now = DateTimeOffset.UtcNow;
+                foreach (var stale in _early.Where(e => now - e.Value.At > EarlyFor).Select(e => e.Key).ToList())
                 {
-                    if (!_early.TryGetValue(handle, out var list))
+                    _early.Remove(stale);
+                }
+
+                if (_early.Count < EarlyCap || _early.ContainsKey(handle))
+                {
+                    if (!_early.TryGetValue(handle, out var held))
                     {
-                        _early[handle] = list = [];
+                        _early[handle] = held = (now, []);
                     }
 
-                    list.Add(json);
+                    if (held.Messages.Count < EarlyPerHandle)
+                    {
+                        held.Messages.Add(json);
+                    }
                 }
 
                 return;
@@ -281,6 +340,7 @@ public sealed class RemoteBridgeTransport : TransportBase
     private readonly string _owner;
     private readonly IGrainFactory _grains;
     private readonly ReplicaBridgeClient _client;
+    private int _disposed;
 
     internal RemoteBridgeTransport(long handle, string owner, IGrainFactory grains, ReplicaBridgeClient client, ILoggerFactory loggerFactory)
         : base($"local-bridge-remote:{owner}", loggerFactory)
@@ -327,13 +387,18 @@ public sealed class RemoteBridgeTransport : TransportBase
 
     public override async ValueTask DisposeAsync()
     {
-        if (!IsConnected)
+        // Also after a fault: a transient send failure must not leave the owner's channel open (it would pin one of the helper's MaxChannels).
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
         {
             return;
         }
 
         _client.Forget(_handle);
-        SetDisconnected();
+        if (IsConnected)
+        {
+            SetDisconnected();
+        }
+
         try
         {
             await _grains.GetGrain<IReplicaMailboxGrain>(_owner).BridgeCloseAsync(_handle);
