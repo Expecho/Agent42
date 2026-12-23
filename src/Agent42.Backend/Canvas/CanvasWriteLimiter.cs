@@ -3,7 +3,7 @@ using Agent42.Agents;
 namespace Agent42.Backend;
 
 /// <summary>
-/// In-process sliding-window limiter for canvas writes, keyed by author id (CLAUDE.md rule 12: single replica, so a process-local
+/// In-process sliding-window limiter for canvas writes, keyed by author id (CLAUDE.md rule 12: per replica, so a process-local
 /// window is the whole truth). Every attempt counts, accepted or not, so a loop hammering a refusal is stopped too.
 /// </summary>
 public sealed class CanvasWriteLimiter(TimeProvider? clock = null, int limit = CanvasLimits.MaxWritesPerMinutePerKey, TimeSpan? window = null)

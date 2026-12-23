@@ -38,7 +38,7 @@ public sealed class BlobAttachmentStore : IAttachmentStore
 
     // The read URL last handed out per blob, with its expiry (ADR 0104). The grain re-signs every image in history
     // on every turn, and a new SAS query string changes the request's history segment, so every turn after the
-    // first image would be a prompt-cache miss. Bounded by its own (real-clock) expiry; one replica (rule 12).
+    // first image would be a prompt-cache miss. Bounded by its own (real-clock) expiry; per replica (rule 12).
     private readonly MemoryCache _readUrls = new(new MemoryCacheOptions());
 
     public BlobAttachmentStore(BlobServiceClient serviceClient, TimeProvider? timeProvider = null)

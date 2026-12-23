@@ -2,7 +2,7 @@ namespace Agent42.Backend;
 
 /// <summary>
 /// Every bound on the local-bridge socket (ADR 0076), in one place. A bridge key holder gets a socket
-/// into our single replica, so these are what one socket can cost.
+/// into one replica, so these are what one socket can cost.
 /// </summary>
 public static class LocalBridgeLimits
 {

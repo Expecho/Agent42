@@ -13,7 +13,7 @@ namespace Agent42.Backend;
 /// Symbolic links inside the root are not chased: the root is the operator's own volume.</para>
 ///
 /// <para>Writes are atomic (a temp file, then a rename), so a crash never leaves half a file. Appends and writes to
-/// one path are serialized in process; the app is a single replica (CLAUDE.md rule 12).</para>
+/// one path are serialized in process; the self-hosted app is a single replica.</para>
 /// </summary>
 public sealed class LocalFileStore
 {

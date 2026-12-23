@@ -7,7 +7,7 @@ namespace Agent42.Backend;
 /// resumable-turn runner (ADR 0153) so it is stoppable, observable and rejoinable like any chat, and posts only its result back to the
 /// originating chat with one constant-text push. Registered as the grain's <see cref="IBackgroundRunLauncher"/> port.
 ///
-/// <para><b>Rule 12 (single replica) is extended here</b>: the registry of running runs, the per-user and global counters and the duration
+/// <para><b>Rule 12 (per replica) is extended here</b>: the registry of running runs, the per-user and global counters and the duration
 /// watchdog are in-process. A crash is covered by the run conversation's <c>__bgrun</c> reminder, which calls
 /// <see cref="ReconcileAsync"/> and decides from the DURABLE turn state, never from this registry.</para>
 ///

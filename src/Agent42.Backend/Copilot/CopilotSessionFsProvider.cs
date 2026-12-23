@@ -20,7 +20,7 @@ namespace Agent42.Backend;
 ///
 /// <para><b>Writers are serialized per conversation</b> through <paramref name="writeGate"/>. The SDK requires a
 /// custom provider to serialize writers that touch the same session, and two runs can be in flight on one
-/// conversation (a reminder firing during a chat turn). One replica (rule 12) and one runtime make an in-process
+/// conversation (a reminder firing during a chat turn). One activation per conversation (ADR 0177) and one runtime make an in-process
 /// gate enough.</para>
 ///
 /// <para><b>With built-in tools on, it routes.</b> Given a <paramref name="workspace"/>, only paths under the state

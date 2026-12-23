@@ -41,7 +41,7 @@ public sealed record FleetProposalDecision(FleetProposalOutcome Outcome, string?
 /// <summary>
 /// The fleet's lessons (ADR 0124): the nightly "dream" that distills a user's recent finished tasks into a few lessons
 /// about team design, and every read and write of the lessons document. In-process like the fleet (ADR 0097, rule 12): the
-/// per-user lock and the registry of running dreams rely on the single replica.
+/// per-user lock and the registry of running dreams rely on this replica; the dream claim is cluster-wide (ADR 0176).
 /// <para>
 /// A facade over three collaborators, each with one job: <see cref="FleetLessonStore"/> (the document and the per-user lock),
 /// <see cref="FleetProposalWorkflow"/> (approving and dismissing prompt and skill proposals, ADR 0143/0146) and

@@ -6,7 +6,7 @@ namespace Agent42.Backend;
 ///
 /// <para><b>Owned by the gateway, not by an adapter session</b>, so it survives a reconnect: Hermes learned that a cache
 /// held by the adapter starts empty on every reconnect, exactly when replays arrive. In-process, so correct only on a
-/// single replica (CLAUDE.md rule 12), and lost on restart, which the persisted Telegram cursor covers.</para>
+/// the lease holder (CLAUDE.md rule 12, ADR 0179), and lost on restart, which the persisted Telegram cursor covers.</para>
 ///
 /// <para>Claim, then release on failure: the id is recorded <b>before</b> the turn is queued so two concurrent
 /// redeliveries cannot both pass, and released again when queuing fails, so the platform's retry is not swallowed.</para>
