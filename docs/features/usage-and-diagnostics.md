@@ -33,7 +33,9 @@ security boundary.
 
 - **Live console** at `/logs`: recent traces, logs and metrics from the running app. It can include
   prompts and replies, so treat it as sensitive. In production the log level is Warning, so the Logs tab
-  is often empty.
+  is often empty. The console is **per replica**: it shows what the replica that served the page saw, so with
+  more than one replica a reload can show a different replica's view (use Application Insights for the whole
+  fleet). The same goes for the usage counters and the model and web-search caches: each replica keeps its own.
 - **Dashboard** at `/dashboard`: an overview of the app's internal state and its health.
 - **Application Insights**: set the `APPLICATIONINSIGHTS_CONNECTION_STRING` secret to also send traces and
   metrics to Azure Monitor. Conversation content is removed before it is sent.
