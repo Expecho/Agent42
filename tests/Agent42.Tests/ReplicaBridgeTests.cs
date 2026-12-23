@@ -332,4 +332,5 @@ public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClu
     {
         public Task<McpServerConnection> ConnectAsync(StoredMcpServer server, McpConnectionSecrets secrets, CancellationToken cancellationToken)
             => throw new NotSupportedException();
-    }}
+    }
+}
