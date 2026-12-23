@@ -24,6 +24,23 @@ public sealed class BackgroundRunReminderTests(SharedClusterFixture fixture) : S
         Assert.Empty(await agent.GetScheduledPromptsAsync()); // the reserved reminder is never a scheduled prompt
     }
 
+    // ADR 0175 step 11 (reminder tolerance): only the GRAIN side is proved here (the test silos register the declining launcher): the tick is inert
+    // however often it repeats, and the clock jump only shows it never reads the clock. The DECISION it hands to the
+    // launcher is idempotent too (BackgroundRunServiceTests.Reconcile_* and BackgroundRunRedriveTests.DoubleTick_*).
+    [Fact]
+    public async Task BackgroundRun_LateAndDoubleTick_Tolerated()
+    {
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>("bgrem-late/conv");
+        await agent.StartBackgroundRunAsync(new BackgroundRunRecord { RunId = "conv", OriginConversationId = "o", StartedUtc = DateTimeOffset.UtcNow });
+        Fixture.AdvanceClock(TimeSpan.FromHours(3));
+
+        await TickAsync(agent);
+        await TickAsync(agent);
+
+        Assert.Empty(await agent.GetHistoryAsync());
+        Assert.Equal(BackgroundRunStatus.Running, (await agent.GetBackgroundRunAsync())!.Status);
+    }
+
     [Fact]
     public async Task Reminder_OnATerminalRunOrANonRun_IsANoOp()
     {

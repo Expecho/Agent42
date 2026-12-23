@@ -257,6 +257,21 @@ public sealed class ClockTimeReminderTests(SharedClusterFixture fixture) : Share
         Assert.Null(await RowAsync(agent, "r"));
     }
 
+    // ADR 0175 step 11 (reminder tolerance): a tick that arrives late (within the grace) and a duplicate of it run the prompt ONCE: the first tick
+    // advances NextDueUtc before the run, so the second finds nothing due.
+    [Fact]
+    public async Task SchedulePrompt_LateAndDoubleTick_Tolerated()
+    {
+        var (agent, due) = await ScheduledAsync("clock-double-user");
+        Fixture.AdvanceClock(due - DateTimeOffset.UtcNow + TimeSpan.FromMinutes(SchedulingLimits.GraceMinutes - 10));
+
+        await TickAsync(agent);
+        await TickAsync(agent);
+
+        Assert.Equal(1, await PromptRunsAsync(agent));
+        Assert.Equal(1, Assert.Single(await agent.GetScheduledPromptsAsync()).TimesFired);
+    }
+
     [Fact]
     public async Task ReceiveReminder_LateWithinGrace_Runs()
     {

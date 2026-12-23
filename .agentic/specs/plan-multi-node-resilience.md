@@ -391,7 +391,7 @@ Pages: ACA "Application lifecycle management", "Ingress in Azure Container Apps"
 | Killing the owning silo mid-work yields exactly one recovery across survivors | `Janitor_DeadOwner_RecoveredExactlyOnce` | `InFlightLifecycleTests.cs` |
 | Interrupted chat turn can be continued from the log; expired/incognito says why not | `Continue_FromTurnLog_StartsSeededTurn`, `Continue_Expired_IsRefused` | `tests/Agent42.Tests/ChatTurnContinueTests.cs` |
 | Background run and reminder-driven turn re-drive once, never twice; duplicate tick is a no-op | `AutoRedrive_Once_ThenInterrupted`, `Redrive_DuplicateTick_NoOp` | `InFlightLifecycleTests.cs` |
-| Reminder-driven features tolerate a late and a double tick | `Reminders_LateAndDoubleTick_Tolerated` | `InFlightLifecycleTests.cs` |
+| Reminder-driven features tolerate a late and a double tick | `*_LateAndDoubleTick_Tolerated`, one per kind (`SchedulePrompt_`, `MailWatch_`, `BackgroundRun_`, `Dream_`, `CanvasSweep_`, `RetentionSweep_`) | `ClockTimeReminderTests.cs`, `MailWatchGrainTests.cs`, `BackgroundRunReminderTests.cs`, `FleetLessonServiceTests.cs`, `CanvasRetentionSweepTests.cs`, `AgentRetentionSweepTests.cs` |
 | Fleet stop/answer from a non-owner reach the owner; caps hold across replicas | `Fleet_StopAndAnswer_RoutedToOwner`, `Fleet_Caps_CountAcrossReplicas` | `FleetOwnershipTests.cs` |
 | One finaliser rule: owner, drain, janitor, `__bgrun` and read-time all finalising the same run leave one terminal status | `Finalise_ConcurrentCallers_SingleTransition` | `InFlightLifecycleTests.cs` |
 | Auto re-drive skips a run with a completed side-effecting tool call or no log; a re-drive is always notified | `AutoRedrive_SideEffectOrNoLog_EndsInterrupted`, `AutoRedrive_Notifies` | `InFlightLifecycleTests.cs` |
@@ -500,6 +500,8 @@ Branch `feature/orleans-clustering-phase1` (the name `feature/orleans-clustering
 - **Step 9: the prompt is its own blob** (`{turnId}.prompt.txt`), not a `prompt` field on `ChatTurnMeta` (the meta is rewritten every heartbeat). Continue reuses the normal chat path with a framed message, so the new turn's user message in history is the framed text. A continued turn stores the original prompt, so a Continue of a Continue stays correctly framed.
 - **Step 9: only the newest turn can be continued** (starting any turn deletes earlier finished ones), and the UI offers it on opening the conversation. Attachments, agent id and app context are not carried over. Documented in ADR 0175.
 - **Step 9: no DevHost e2e smoke for the button.** DevHost's canned LLM cannot produce an interrupted turn; the route is covered over real Kestrel (`ChatTurnApiTests`) and the UI wiring by source-text asset tests (the repo has no JS runner, so "a JS module test" is those).
+- **Step 8 -> 11, Phase 2 closing notes.** Step 10 re-drives through the janitor and the `__bgrun` tick rather than a timer of its own; a refused slot or lost claim defers instead of ending the run; `__mailwatch` re-runs on a one-shot grain timer. Step 11: the six tolerance tests live in each kind's own test class (they need that class's helpers), not in `InFlightLifecycleTests`; the audit needed no code change; two limits are recorded in ADR 0175 (relative-mode `schedule_prompt` is not deduplicated; the dream guard is per process until step 12). The Conversations and cluster feature-map rows in CLAUDE.md now name 0175.
+
 ## Review
 
 Critic verdict (2026-12-22): not a clean pass; 3 high, several medium, some low. Facts the plan cites (`IReplicaIdentity`,

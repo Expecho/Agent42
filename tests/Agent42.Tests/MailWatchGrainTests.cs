@@ -270,6 +270,25 @@ public sealed class MailWatchGrainTests(SharedClusterFixture fixture) : SharedCl
         Assert.Equal(1, Assert.Single((await StoredAsync(agent)).MailWatches).TurnsTriggered);
     }
 
+    // ADR 0175 step 11 (reminder tolerance): a tick many hours late (but inside the watch's life) and a duplicate of it poll once and run ONE turn,
+    // because the poll moves NextCheckUtc and marks the mail seen before the turn.
+    [Fact]
+    public async Task MailWatch_LateAndDoubleTick_Tolerated()
+    {
+        var gmail = new FakeGmail();
+        var agent = await WatchingThreadAsync("mw-late-double", gmail);
+        gmail.AddReply("m2", "can you confirm Tuesday?");
+        Fixture.AdvanceClock(TimeSpan.FromDays(3));
+
+        await TickAsync(agent);
+        var polls = gmail.Calls.Count(c => c == "read_thread");
+        await TickAsync(agent);
+
+        Assert.Equal(1, MailTurns(await agent.GetHistoryAsync()));
+        Assert.Equal(polls, gmail.Calls.Count(c => c == "read_thread")); // the duplicate polled nothing
+        Assert.Equal(1, Assert.Single((await StoredAsync(agent)).MailWatches).TurnsTriggered);
+    }
+
     // ---- ADR 0175 (phase 2 step 10): a mail turn cut off is re-run once, then dropped with a push
 
     [Fact]

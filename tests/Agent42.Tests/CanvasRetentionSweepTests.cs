@@ -290,6 +290,23 @@ public sealed class CanvasRetentionSweepTests(SharedClusterFixture fixture) : Sh
         Assert.True(await h.ExistsAsync(id));
     }
 
+    // ADR 0175 step 11 (reminder tolerance): a sweep that runs long after the window and a duplicate of it delete the canvas once and the second
+    // finds nothing (the index row and quota are already gone); two sweeps on two replicas are the same call twice.
+    [Fact]
+    public async Task CanvasSweep_LateAndDoubleTick_Tolerated()
+    {
+        var h = NewHarness();
+        var idle = await h.NewCanvasAsync("Idle", bytes: 300);
+        await SetRetentionAsync(h, idle, 30);
+        Fixture.AdvanceClock(TimeSpan.FromDays(200));
+
+        Assert.Equal(1, await h.Service.SweepIdleAsync(h.User));
+        Assert.Equal(0, await h.Service.SweepIdleAsync(h.User));
+
+        Assert.False(await h.ListedAsync(idle));
+        Assert.Equal(0, await h.Index.GetTotalBytesAsync());
+    }
+
     // H2: a stale tick (no preset left, e.g. a failed unregister) unregisters itself and does not ask for a sweep.
     [Fact]
     public async Task StaleTick_UnregistersItself()
