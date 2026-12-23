@@ -93,6 +93,26 @@ public sealed class AgentRetentionSweepTests(SharedClusterFixture fixture) : Sha
         Assert.Empty(await _search.SearchAsync(user, "zebra", 10));
     }
 
+    // ADR 0175 step 11 (reminder tolerance): a sweep long after the window deletes the chat once; a duplicate tick on the purged grain does nothing and
+    // does not bring the conversation back.
+    [Fact]
+    public async Task RetentionSweep_LateAndDoubleTick_Tolerated()
+    {
+        const string user = "sweep-double-user";
+        var agent = Agent($"{user}/conv");
+        await agent.BindAgentAsync(Binding(60));
+        await ChatAsync(agent, "the quokka question");
+        await Cluster.GrainFactory.GetGrain<IConversationIndexGrain>(user).TouchAsync("conv", "the quokka question");
+        Fixture.AdvanceClock(TimeSpan.FromDays(3));
+
+        await TickAsync(agent);
+        await TickAsync(agent);
+
+        Assert.Null((await StoredAsync($"{user}/conv")).SerializedSession);
+        Assert.Empty(await agent.GetHistoryAsync());
+        Assert.DoesNotContain(await Cluster.GrainFactory.GetGrain<IConversationIndexGrain>(user).GetConversationsAsync(), c => c.Id == "conv");
+    }
+
     // AC9: only the leading turns are expired → they are pruned and persisted, the chat stays, and the index is reconciled.
     [Fact]
     public async Task Sweep_PartlyExpired_PrunesAndKeepsChat()

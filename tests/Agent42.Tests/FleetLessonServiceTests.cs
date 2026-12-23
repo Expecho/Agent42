@@ -225,6 +225,25 @@ public class FleetLessonServiceTests
         Assert.Single((await _store.GetLessonsAsync(User)).Runs);
     }
 
+    // ADR 0175 step 11 (reminder tolerance): two ticks back to back start ONE dream (the second is skipped, whether the first is still running or
+    // has finished), and a tick that arrives after the window closed starts nothing. Across replicas the in-process running guard does not hold:
+    // that is plan step 12 ("dream guard per user").
+    [Fact]
+    public async Task Dream_LateAndDoubleTick_Tolerated()
+    {
+        await SeedTasks(4);
+        await Enable();
+        var service = Service(LearnsOne());
+
+        Assert.Equal(FleetDreamTick.Started, await service.TickAsync(User));
+        Assert.Equal(FleetDreamTick.Skipped, await service.TickAsync(User));
+        await Settled(service);
+
+        _time.Now = Night.Date.AddDays(1).AddHours(-2); // hours after the window closed
+        Assert.Equal(FleetDreamTick.NotYet, await service.TickAsync(User));
+        Assert.Single((await _store.GetLessonsAsync(User)).Runs);
+    }
+
     [Fact]
     public async Task Tick_NextNightRunsAgain()
     {
