@@ -147,7 +147,7 @@ public sealed partial class ChatTurnRunner(
         }
 
         var log = await store.ReadFromAsync(userId, conversationId, turnId, 0, cancellationToken);
-        return new ContinuationResult(ContinueOutcome.Ok, ChatTurnContinuation.Frame(prompt, log?.Bytes), prompt);
+        return new ContinuationResult(ContinueOutcome.Ok, ChatTurnContinuation.Frame(prompt, log?.Bytes), prompt, log?.Bytes);
     }
 
     /// <summary>Deletes the conversation's turn logs from both stores (D11). Called when the conversation is deleted.</summary>

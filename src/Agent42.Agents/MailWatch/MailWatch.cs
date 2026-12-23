@@ -46,3 +46,15 @@ public sealed record MailWatch
 
     [Id(13)] public bool FailureNotified { get; init; }
 }
+
+/// <summary>A mail-watch turn that started and has not ended (ADR 0175). A class with initialisers, like <see cref="BackgroundRunRecord"/> (CLAUDE.md rule 2).</summary>
+[GenerateSerializer, Alias("PendingMailTurn")]
+public sealed class PendingMailTurn
+{
+    [Id(0)] public string Prompt { get; set; } = "";
+
+    [Id(1)] public DateTimeOffset StartedUtc { get; set; }
+
+    /// <summary>How many times it was re-run after an interruption. One is the limit.</summary>
+    [Id(2)] public int Attempts { get; set; }
+}

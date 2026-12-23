@@ -27,6 +27,12 @@ public sealed class BackgroundRunOptions
     /// <summary>Added to the duration to get the deadline after which the crash backstop first looks.</summary>
     public int ReminderGraceMinutes { get; set; } = 2;
 
+    /// <summary>
+    /// How many times an interrupted run is automatically re-driven (ADR 0175, amending 0165). One by default; 0 turns it off. A re-drive happens only when the
+    /// run's turn log shows read-only tools alone, and the user is told by a push.
+    /// </summary>
+    public int MaxRedrives { get; set; } = 1;
+
     public TimeSpan MaxDuration => TimeSpan.FromMinutes(Math.Max(0.01, MaxDurationMinutes));
 
     public TimeSpan Deadline => MaxDuration + TimeSpan.FromMinutes(Math.Max(0, ReminderGraceMinutes));

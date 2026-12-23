@@ -30,6 +30,7 @@ With a Gmail MCP server enabled for the chat (it needs `read_thread` and `search
 - The app checks Gmail itself about every **4 hours** (not sooner) and wakes the assistant **only when new mail arrived**. A check with nothing new costs no model call and sends no notification. Your own sent mail and drafts never count.
 - The wake-up runs in the same conversation. The assistant may **draft** a reply in the thread, **never send** one: in that turn it can only read the mailbox, draft, and tell you the date. You get the usual "replied while you were away" push or chat-app message.
 - A watch lasts 7 days by default (30 at most), stops after 20 wake-ups, and a chat allows 5 watches and 30 wake-ups in total. If Gmail can't be reached twice in a row you get one notification; reconnect the mail server in Settings.
+- If a restart cuts a wake-up off, it is run once more (with a note to look for an existing draft first); cut off twice, it is dropped and you get a notification.
 - Not available in incognito or GitHub Copilot chats. Mail text reaches your model provider, and a summary can reach your chat app if that chat delivers there. See [Long-term memory](long-term-memory.md): a watch turn neither recalls nor stores memory.
 
 ## When it fires

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Agent42.Agents;
@@ -254,14 +255,96 @@ public sealed partial class AgentGrain
         await EnforceConversationCapAsync(items);
         await UnregisterMailWatchReminderIfNoneAsync();
 
-        // Persist BEFORE the turn: a crash or a throwing turn loses one notification, never duplicates it.
+        // Persist BEFORE the turn: a crash or a throwing turn loses one notification, never duplicates it. The turn that was about to run is written
+        // with it (ADR 0175), so a turn cut off by a restart is re-run once by the janitor instead of lost.
+        var prompt = items.Count > 0 ? MailWatchPrompt.Build(items) : null;
+        _state.State.PendingMailTurn = prompt is null ? _state.State.PendingMailTurn : new PendingMailTurn { Prompt = prompt, StartedUtc = now };
         await _state.WriteStateAsync();
 
-        if (items.Count > 0)
+        if (prompt is not null)
         {
             PublishUsageApplication();
-            await RunBackgroundTurnAsync(MailWatchPrompt.Build(items), attachments: null, TurnContext.ForMailWatch());
+            await RunPendingMailTurnAsync(prompt);
         }
+    }
+
+    // Runs one mail-watch turn under its in-flight marker and clears the pending record when it drained. A throw leaves the record, which is the retry.
+    private async Task RunPendingMailTurnAsync(string prompt)
+    {
+        var marker = MailWatchMarker();
+        await TryMarkerAsync(m => m.PutAsync(marker));
+        if (await RunBackgroundTurnAsync(prompt, attachments: null, TurnContext.ForMailWatch()))
+        {
+            _state.State.PendingMailTurn = null;
+            await _state.WriteStateAsync();
+            await TryMarkerAsync(m => m.RemoveAsync(marker));
+        }
+    }
+
+    private InFlightMarker MailWatchMarker()
+    {
+        var conversationId = ConversationIdFromGrainKey(this.GetPrimaryKeyString());
+        return new InFlightMarker(
+            InFlightKinds.MailWatch, _userId, conversationId, conversationId,
+            ServiceProvider.GetService<IReplicaIdentity>()?.ReplicaId ?? "local", _timeProvider.GetUtcNow());
+    }
+
+    // The marker store is optional (a host without the chat-turn store has no janitor): never let it break a turn.
+    private async Task TryMarkerAsync(Func<InFlightMarkers, Task> step)
+    {
+        if (ServiceProvider.GetService<InFlightMarkers>() is not { } markers)
+        {
+            return;
+        }
+
+        try
+        {
+            await step(markers);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Agent grain {GrainKey} could not update its mail-watch marker", this.GetPrimaryKeyString());
+        }
+    }
+
+    /// <summary>How long a pending mail turn must be old before it is called interrupted (it may simply be starting).</summary>
+    private static readonly TimeSpan MailRedriveGrace = TimeSpan.FromSeconds(30);
+
+    public async Task<bool> RedriveMailWatchAsync()
+    {
+        if (_state.State.PendingMailTurn is not { } pending)
+        {
+            return true;
+        }
+
+        // A turn that is running right now is alive; a young pending record is one that has not got going yet.
+        if (_runsInFlight > 0 || _timeProvider.GetUtcNow() - pending.StartedUtc < MailRedriveGrace)
+        {
+            return false;
+        }
+
+        if (pending.Attempts >= 1)
+        {
+            // Cut off twice: stop, and say so. The mail is marked seen, so it will not come round again on its own.
+            _state.State.PendingMailTurn = null;
+            await _state.WriteStateAsync();
+            await SendMailWatchPushAsync("An email watch turn was interrupted twice and was dropped. Check your mailbox for the new mail.");
+            return true;
+        }
+
+        pending.Attempts++;
+        pending.StartedUtc = _timeProvider.GetUtcNow();
+        await _state.WriteStateAsync();
+        await SendMailWatchPushAsync("An email watch turn was interrupted by a restart and is being retried.");
+        PublishUsageApplication();
+
+        // Started on a one-shot timer, not awaited: the janitor's call must return, and a model turn outlasts a grain call. The turn removes its own
+        // marker when it ends, so the caller leaves the marker alone (false) and a later pass removes whatever is left.
+        var retry = MailWatchPrompt.RetryNote + pending.Prompt;
+        this.RegisterGrainTimer(
+            _ => RunPendingMailTurnAsync(retry),
+            new GrainTimerCreationOptions { DueTime = TimeSpan.Zero, Period = Timeout.InfiniteTimeSpan, Interleave = true, KeepAlive = true });
+        return false;
     }
 
     // Expired, turn-capped and server-deselected watches end here (a deselected one with a push saying why).

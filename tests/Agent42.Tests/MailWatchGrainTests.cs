@@ -270,6 +270,48 @@ public sealed class MailWatchGrainTests(SharedClusterFixture fixture) : SharedCl
         Assert.Equal(1, Assert.Single((await StoredAsync(agent)).MailWatches).TurnsTriggered);
     }
 
+    // ---- ADR 0175 (phase 2 step 10): a mail turn cut off is re-run once, then dropped with a push
+
+    [Fact]
+    public async Task Tick_CompletedTurn_LeavesNothingPending()
+    {
+        var gmail = new FakeGmail();
+        var agent = await WatchingThreadAsync("mw-pending-ok", gmail);
+        gmail.AddReply("m2", "can you confirm Tuesday?");
+
+        await DueAsync(agent);
+
+        Assert.Null((await StoredAsync(agent)).PendingMailTurn);
+        Assert.True(await agent.RedriveMailWatchAsync()); // nothing to settle
+    }
+
+    [Fact]
+    public async Task Tick_ATurnThatThrew_StaysPending_ThenIsReRunOnce_ThenDroppedWithAPush()
+    {
+        var gmail = new FakeGmail();
+        var agent = await WatchingThreadAsync("mw-pending-retry", gmail);
+        gmail.AddReply("m2", FakeChatClient.FaultingStreamMarker); // the model throws mid-reply on this mail
+
+        await DueAsync(agent);
+
+        var pending = (await StoredAsync(agent)).PendingMailTurn;
+        Assert.NotNull(pending);
+        Assert.Contains(FakeChatClient.FaultingStreamMarker, pending.Prompt);
+        Assert.False(await agent.RedriveMailWatchAsync()); // too young to call interrupted: it may still be starting
+
+        // Past the grace, the janitor's call re-runs it (on a one-shot timer, so the call returns at once) and says so.
+        Fixture.AdvanceClock(TimeSpan.FromMinutes(1));
+        Assert.False(await agent.RedriveMailWatchAsync());
+        await TestWait.WaitUntilAsync(
+            () => PushSends.Any(s => s.Message.Body.Contains("is being retried", StringComparison.Ordinal)), "the retry push");
+        Assert.Equal(1, (await StoredAsync(agent)).PendingMailTurn!.Attempts);
+
+        // It failed again: the second pass drops it, tells the user, and settles the marker.
+        Fixture.AdvanceClock(TimeSpan.FromMinutes(1));
+        await TestWait.WaitUntilAsync(() => Task.Run(async () => await agent.RedriveMailWatchAsync()).GetAwaiter().GetResult(), "the drop");
+        Assert.Null((await StoredAsync(agent)).PendingMailTurn);
+        Assert.Contains(PushSends, s => s.Message.Body.Contains("interrupted twice", StringComparison.Ordinal));
+    }
     // ---- AC 2: nothing new runs no model, no push, no session message
 
     [Fact]

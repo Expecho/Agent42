@@ -23,7 +23,7 @@ public enum ContinueOutcome
 /// <param name="Message">The framed prompt for the new turn, set only for <see cref="ContinueOutcome.Ok"/>.</param>
 /// <param name="OriginalPrompt">What the user actually asked. THIS is what the new turn stores, never <paramref name="Message"/>: a second Continue would otherwise
 /// embed the first attempt's tool output in the trusted "user's request" section.</param>
-public sealed record ContinuationResult(ContinueOutcome Outcome, string? Message = null, string? OriginalPrompt = null);
+public sealed record ContinuationResult(ContinueOutcome Outcome, string? Message = null, string? OriginalPrompt = null, byte[]? Log = null);
 
 /// <summary>
 /// Builds the prompt of a continued turn from the interrupted one's stored prompt and log. What the interrupted attempt did is
@@ -36,6 +36,39 @@ public static class ChatTurnContinuation
     private const int MaxToolCalls = 20;
     private const int MaxInputChars = 200;
     private const int MaxResultChars = 500;
+
+    /// <summary>
+    /// The tools whose completed call is safe to repeat (ADR 0175, the automatic re-drive): they only read. Anything not listed, including every MCP tool, counts as
+    /// side-effecting, so an unknown tool blocks an automatic re-drive. A user-initiated Continue ignores this list.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ReadOnlyTools = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "web_search", "read_web_page", "read_document", "search_documents", "get_date", "recall_memory",
+        "search_past_chats", "read_past_chat", "list_email_watches", "skill",
+    };
+
+    /// <summary>
+    /// True when the interrupted attempt's log shows nothing that must not run twice: every tool call it started is a read-only one. A call that STARTED
+    /// without an end counts too, because it may have run to completion before the crash. A MISSING log is not safe (nothing proves what ran); an empty one is (the turn stopped before it did anything).
+    /// </summary>
+    public static bool RedriveSafe(byte[]? log)
+    {
+        if (log is null)
+        {
+            return false;
+        }
+
+        foreach (var evt in Events(log))
+        {
+            if (evt.Type is AgentStreamEventType.ToolCallStart or AgentStreamEventType.ToolCallEnd
+                && !ReadOnlyTools.Contains(evt.ToolName ?? string.Empty))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /// <summary>The framed prompt for the new turn.</summary>
     public static string Frame(string prompt, byte[]? log)
