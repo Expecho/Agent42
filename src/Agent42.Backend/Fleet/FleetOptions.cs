@@ -14,6 +14,13 @@ public sealed class FleetOptions
     /// Operator-only. <see cref="TimeSpan.Zero"/> turns it off.</summary>
     public TimeSpan StuckAfter { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>How often a running task stamps its heartbeat into its record (ADR 0175). Operator-only.</summary>
+    public TimeSpan OwnerHeartbeatInterval { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How old a running task's heartbeat may be before another replica treats its owner as gone (ADR 0175). Operator-only;
+    /// the same 45 s as a chat turn's.</summary>
+    public TimeSpan OwnerStaleAfter { get; set; } = TimeSpan.FromSeconds(45);
+
     /// <summary>How deep teams nest: agents of a team below this depth get <c>delegate_to_team</c>.</summary>
     public int MaxTeamDepth { get; set; } = 6;
 

@@ -135,7 +135,7 @@ public sealed class ChatTurnStore(IChatTurnBlobs blobs, ChatTurnOptions options,
     /// reader that rewrote it would corrupt a live turn on another replica (D4).
     /// </summary>
     public ChatTurnStatus StatusOf(ChatTurnMeta meta)
-        => meta.Status == ChatTurnStatus.Running && time.GetUtcNow() - meta.LastHeartbeatUtc > options.StaleAfter
+        => meta.Status == ChatTurnStatus.Running && InFlightOwnership.IsHeartbeatStale(meta.LastHeartbeatUtc, time.GetUtcNow(), options.StaleAfter)
             ? ChatTurnStatus.Interrupted
             : meta.Status;
 

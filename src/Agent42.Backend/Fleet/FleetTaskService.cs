@@ -41,7 +41,8 @@ public sealed partial class FleetTaskService(
     IPushNotificationSender? push = null,
     FleetLessonService? lessons = null,
     FleetSettingsService? settings = null,
-    IOfficeActivity? office = null) : IHostedService, IInFlightWork
+    IOfficeActivity? office = null,
+    IReplicaIdentity? replica = null) : IHostedService, IInFlightWork
 {
     /// <summary>The usage dashboard's application dimension for fleet tokens (ADR 0031).</summary>
     public const string ApplicationName = "Agent42 fleet";
@@ -112,6 +113,8 @@ public sealed partial class FleetTaskService(
             WorkspaceId = previous?.WorkspaceId ?? Guid.NewGuid().ToString("N"),
             PlannerModel = model,
             StartedAt = _time.GetUtcNow(),
+            OwnerReplicaId = ReplicaId,
+            LastHeartbeatUtc = _time.GetUtcNow(),
             MaxTokens = maxTokens,
             EnabledTools = ToolCatalog.Sanitize(request.EnabledTools),
             Notes = previous?.Notes ?? new Dictionary<string, string>(),
@@ -360,6 +363,13 @@ public sealed partial class FleetTaskService(
         }
     }
 
+    private string ReplicaId => replica?.ReplicaId ?? ReplicaName.Current;
+
+    private bool OwnedByLiveOtherReplica(FleetTaskRecord record)
+        => record.OwnerReplicaId is { Length: > 0 } owner
+            && owner != ReplicaId
+            && !InFlightOwnership.IsHeartbeatStale(record.LastHeartbeatUtc, _time.GetUtcNow(), options.OwnerStaleAfter);
+
     private RunningFleetTask? RunningOf(string userId, string taskId)
         => _running.TryGetValue(taskId, out var task) && task.Record.UserId == userId ? task : null;
 
@@ -379,10 +389,17 @@ public sealed partial class FleetTaskService(
             return current ?? record;
         }
 
+        // Running on ANOTHER replica with a fresh heartbeat: it is live, just not in THIS process's registry. Rewriting it would end a
+        // healthy task (ADR 0175, Fleet_ReadOnOtherReplica_DoesNotInterruptLiveTask).
+        if (OwnedByLiveOtherReplica(current))
+        {
+            return current;
+        }
+
         var interrupted = current with
         {
             Status = FleetTaskStatus.Interrupted,
-            Reason = "The app restarted while this task ran.",
+            Reason = current.OwnerReplicaId is null ? "The app restarted while this task ran." : "The replica running this task stopped responding.",
             FinishedAt = record.FinishedAt ?? _time.GetUtcNow(),
         };
         await store.SaveTaskAsync(interrupted, cancellationToken);

@@ -20,6 +20,9 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
     private readonly FleetStore _store = new(new InMemoryFleetBlobs());
     private readonly List<FleetTaskService> _services = [];
 
+    // The replica id the next Service() reports as its own (ADR 0175); null keeps the process default. A field, not a parameter: S107.
+    private string? _replica;
+
     public async ValueTask DisposeAsync()
     {
         foreach (var service in _services)
@@ -51,7 +54,8 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
             notifier: notifier,
             push: push,
             settings: userSettings ? new FleetSettingsService(effective, store, new FixedCatalogs()) : null,
-            office: office);
+            office: office,
+            replica: _replica is null ? null : new FixedReplica(_replica));
         _services.Add(service);
         return service;
     }
@@ -1102,6 +1106,91 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
         Status = status,
         StartedAt = DateTimeOffset.UtcNow,
     };
+
+    private FleetTaskService ServiceAs(string replica, TimeProvider? time = null, IChatClient? client = null)
+    {
+        _replica = replica;
+        return Service(client: client, time: time);
+    }
+
+    private sealed class FixedReplica(string id) : IReplicaIdentity
+    {
+        public string ReplicaId => id;
+    }
+
+    // ---- owner and heartbeat (ADR 0175) ----
+
+    [Fact]
+    public async Task Fleet_ReadOnOtherReplica_DoesNotInterruptLiveTask()
+    {
+        var time = new ManualTimeProvider();
+        var service = ServiceAs("replica-b", time);
+        await _store.SaveTaskAsync(Record("t-live", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-a", LastHeartbeatUtc = time.GetUtcNow().AddSeconds(-5) });
+
+        var read = await service.GetAsync(Alice, "t-live");
+
+        Assert.Equal(FleetTaskStatus.Running, read!.Status);
+        Assert.Equal(FleetTaskStatus.Running, (await _store.GetTaskAsync(Alice, "t-live"))!.Status);
+    }
+
+    [Fact]
+    public async Task Fleet_ReadOnOtherReplica_InterruptsTaskWithStaleHeartbeat()
+    {
+        var time = new ManualTimeProvider();
+        var service = ServiceAs("replica-b", time);
+        await _store.SaveTaskAsync(Record("t-gone", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-a", LastHeartbeatUtc = time.GetUtcNow().AddMinutes(-5) });
+
+        var read = await service.GetAsync(Alice, "t-gone");
+
+        Assert.Equal(FleetTaskStatus.Interrupted, read!.Status);
+        Assert.Contains("stopped responding", read.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Fleet_RecordWithoutOwner_StillReadsAsInterrupted()
+    {
+        var service = ServiceAs("replica-b");
+        await _store.SaveTaskAsync(Record("t-old", Alice, FleetTaskStatus.Running));
+
+        var read = await service.GetAsync(Alice, "t-old");
+
+        Assert.Equal(FleetTaskStatus.Interrupted, read!.Status);
+        Assert.Contains("restarted", read.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Fleet_RunningTask_StampsOwnerAndHeartbeat()
+    {
+        var time = new ManualTimeProvider();
+        var gate = new GatedChatClient(new FakeChatClient());
+        var service = ServiceAs("replica-a", time, gate);
+        var (taskId, _) = await service.SubmitAsync(Alice, new(OnePlan));
+        await gate.Entered.WaitAsync(TimeSpan.FromSeconds(30));
+        var started = (await _store.GetTaskAsync(Alice, taskId!))!;
+
+        for (var i = 0; i < 12; i++)
+        {
+            time.Advance(FleetTaskService.FlushInterval);
+            await System.Threading.Tasks.Task.Yield();
+        }
+
+        var beat = await TestWait.WaitForAsync(
+            async () => (await _store.GetTaskAsync(Alice, taskId!))!.LastHeartbeatUtc, b => b > started.LastHeartbeatUtc, "a later heartbeat");
+        Assert.Equal("replica-a", started.OwnerReplicaId);
+        Assert.True(beat > started.LastHeartbeatUtc);
+        await service.StopAsync(Alice, taskId!);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(-10, false)]
+    [InlineData(-60, true)]
+    public void InFlightOwnership_IsHeartbeatStale(int? secondsAgo, bool stale)
+    {
+        var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(stale, InFlightOwnership.IsHeartbeatStale(secondsAgo is null ? null : now.AddSeconds(secondsAgo.Value), now, TimeSpan.FromSeconds(45)));
+    }
 
     private static string TypeOf(string line) => JsonDocument.Parse(line).RootElement.GetProperty("type").GetString()!;
 
