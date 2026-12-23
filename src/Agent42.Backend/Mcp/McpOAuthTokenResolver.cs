@@ -111,8 +111,14 @@ public sealed class McpOAuthTokenResolver
         }
         finally
         {
-            await ReleaseRefreshLeaseAsync(lease, holder);
-            gate.Release();
+            try
+            {
+                await ReleaseRefreshLeaseAsync(lease, holder);
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
     }
 

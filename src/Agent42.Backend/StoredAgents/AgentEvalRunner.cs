@@ -76,7 +76,9 @@ public static class AgentEvalRunner
             return EvalRunReport.Refused(InProgress);
         }
 
-        if (!await TryLeaseAsync(grains, request.UserId))
+        // A holder of its own: a lease is re-taken by the SAME holder, so a shared constant would let every replica in (and let a stale run release the live one).
+        var holder = Guid.NewGuid().ToString("N");
+        if (!await TryLeaseAsync(grains, request.UserId, holder))
         {
             Running.TryRemove(request.UserId, out _);
             return EvalRunReport.Refused(InProgress);
@@ -89,7 +91,7 @@ public static class AgentEvalRunner
         }
         finally
         {
-            ReleaseWhenDrained(grains, request.UserId, stragglers);
+            ReleaseWhenDrained(grains, request.UserId, holder, stragglers);
         }
     }
 
@@ -101,27 +103,27 @@ public static class AgentEvalRunner
 
     private static string LeaseKey(string userId) => "eval-run:" + userId;
 
-    private static Task<bool> TryLeaseAsync(IGrainFactory grains, string userId)
-        => grains.GetGrain<IClusterLeaseGrain>(LeaseKey(userId)).TryAcquireAsync("run", GateLease);
+    private static Task<bool> TryLeaseAsync(IGrainFactory grains, string userId, string holder)
+        => grains.GetGrain<IClusterLeaseGrain>(LeaseKey(userId)).TryAcquireAsync(holder, GateLease);
 
-    private static void ReleaseGate(IGrainFactory grains, string userId)
+    private static void ReleaseGate(IGrainFactory grains, string userId, string holder)
     {
         Running.TryRemove(userId, out _);
-        _ = grains.GetGrain<IClusterLeaseGrain>(LeaseKey(userId)).ReleaseAsync("run").ContinueWith(static _ => { }, TaskScheduler.Default);
+        _ = grains.GetGrain<IClusterLeaseGrain>(LeaseKey(userId)).ReleaseAsync(holder).ContinueWith(static _ => { }, TaskScheduler.Default);
     }
 
     // The gate is released when every drain has finished, not when the wait expired: abandoned drains cannot pile up.
     // A drain never throws (RunOneAsync catches everything), so WhenAll always completes.
-    private static void ReleaseWhenDrained(IGrainFactory grains, string userId, List<Task> stragglers)
+    private static void ReleaseWhenDrained(IGrainFactory grains, string userId, string holder, List<Task> stragglers)
     {
         var pending = stragglers.Where(t => !t.IsCompleted).ToArray();
         if (pending.Length == 0)
         {
-            ReleaseGate(grains, userId);
+            ReleaseGate(grains, userId, holder);
             return;
         }
 
-        _ = Task.WhenAll(pending).ContinueWith(_ => ReleaseGate(grains, userId), TaskScheduler.Default);
+        _ = Task.WhenAll(pending).ContinueWith(_ => ReleaseGate(grains, userId, holder), TaskScheduler.Default);
     }
 
     private static async Task<string?> RefusalForAsync(IServiceProvider services, EvalRunRequest request)

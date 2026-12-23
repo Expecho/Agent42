@@ -32,14 +32,15 @@ public sealed class AgentEvalRunnerTests(SharedClusterFixture fixture) : SharedC
     {
         var user = NewUser();
         var lease = Cluster.GrainFactory.GetGrain<IClusterLeaseGrain>("eval-run:" + user);
-        Assert.True(await lease.TryAcquireAsync("another-replica", TimeSpan.FromMinutes(5)));
+        // Held under the name a fixed-holder implementation would use ("run"): a second run must still be refused.
+        Assert.True(await lease.TryAcquireAsync("run", TimeSpan.FromMinutes(5)));
 
         var refused = await RunAsync(user, Agent(), null, Case("hi", new EvalAssertion("answerContains", Value: "Hello")));
 
         Assert.Equal(AgentEvalRunner.InProgress, refused.Refusal);
         Assert.False(AgentEvalRunner.IsRunning(user)); // this replica did not keep its own flag after losing the lease
 
-        await lease.ReleaseAsync("another-replica");
+        await lease.ReleaseAsync("run");
         var ran = await RunAsync(user, Agent(), null, Case("hi", new EvalAssertion("answerContains", Value: "Hello")));
         Assert.Null(ran.Refusal);
         await TestWait.WaitUntilAsync(async () => !await lease.IsHeldAsync(), "the eval lease to be given back");
