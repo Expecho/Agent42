@@ -71,7 +71,9 @@ public sealed class FleetLessonService
     {
         var clock = time ?? TimeProvider.System;
         // The claim outlives the dream's own timeout, so a live run never loses it.
-        _running = new FleetDreamRegistry(grains, replica?.ReplicaId ?? ReplicaName.Current, options.DreamTimeout + TimeSpan.FromMinutes(2));
+        // With no timeout (zero) a dream has no deadline, so the claim gets a long one rather than two minutes.
+        var claimFor = options.DreamTimeout > TimeSpan.Zero ? options.DreamTimeout + TimeSpan.FromMinutes(2) : TimeSpan.FromMinutes(30);
+        _running = new FleetDreamRegistry(grains, replica?.ReplicaId ?? ReplicaName.Current, claimFor, logger);
         _lessons = new FleetLessonStore(store, options, settings, _running, logger, clock);
         _proposals = new FleetProposalWorkflow(store, _lessons, skills, logger, clock);
         _dreams = new FleetDreamRunner(store, options, chatClients, catalogs, _lessons, _proposals, _running, logger, clock, lifetime);

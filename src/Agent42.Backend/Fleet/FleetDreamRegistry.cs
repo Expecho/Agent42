@@ -10,7 +10,7 @@ namespace Agent42.Backend;
 /// map is what <see cref="WhenIdleAsync"/> waits on. Shared by the lessons store (an entry stored as <c>running</c> that is running nowhere was
 /// interrupted) and the dream runner (which registers and removes).
 /// </summary>
-internal sealed class FleetDreamRegistry(IGrainFactory? grains = null, string replicaId = "local", TimeSpan? claimFor = null)
+internal sealed class FleetDreamRegistry(IGrainFactory? grains = null, string replicaId = "local", TimeSpan? claimFor = null, ILogger? logger = null)
 {
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _running = new(StringComparer.Ordinal);
 
@@ -21,7 +21,9 @@ internal sealed class FleetDreamRegistry(IGrainFactory? grains = null, string re
 
     /// <summary>Whether a dream of the user runs on any replica.</summary>
     public async Task<bool> IsRunningAsync(string userId)
-        => _running.ContainsKey(userId) || (Claim(userId) is { } claim && await claim.OwnerAsync() is not null);
+        => _running.ContainsKey(userId)
+            // A claim THIS replica holds for a dream that is not in its own map is the leftover of a restart (the same replica id), not a run.
+            || (Claim(userId) is { } claim && await claim.OwnerAsync() is { } owner && !string.Equals(owner, replicaId, StringComparison.Ordinal));
 
     /// <summary>Registers the run; false when a dream of the user already runs here or on another replica.</summary>
     public async Task<bool> TryAddAsync(string userId, TaskCompletionSource run)
@@ -43,9 +45,19 @@ internal sealed class FleetDreamRegistry(IGrainFactory? grains = null, string re
     public async Task RemoveAsync(string userId)
     {
         _running.TryRemove(userId, out _);
-        if (Claim(userId) is { } claim)
+        if (Claim(userId) is not { } claim)
+        {
+            return;
+        }
+
+        // Best effort: a release that fails must not replace the dream's result or leave its waiters hanging; the claim expires by itself.
+        try
         {
             await claim.ReleaseAsync(replicaId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "A dream's claim could not be released; it expires by itself");
         }
     }
 

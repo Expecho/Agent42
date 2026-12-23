@@ -57,7 +57,7 @@ public interface IReplicaMailboxGrain : IGrainWithStringKey
 
     /// <summary>The fleet task's JSON event lines; empty when the task is not the user's.</summary>
     [Alias("FleetSubscribeAsync")]
-    IAsyncEnumerable<string> FleetSubscribeAsync(string userId, string taskId);
+    IAsyncEnumerable<string> FleetSubscribeAsync(string userId, string taskId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -93,14 +93,15 @@ public sealed class ReplicaMailboxGrain(ILocalSiloDetails silo, ILogger<ReplicaM
     public async Task<ReplicaCallOutcome> FleetAnswerAsync(string userId, string taskId, string answer, int? questionId)
         => Endpoint is { } endpoint ? await endpoint.AnswerFleetTaskHereAsync(userId, taskId, answer, questionId, CancellationToken.None) : ReplicaCallOutcome.NotFound;
 
-    public async IAsyncEnumerable<string> FleetSubscribeAsync(string userId, string taskId)
+    public async IAsyncEnumerable<string> FleetSubscribeAsync(
+        string userId, string taskId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (Endpoint is not { } endpoint || await endpoint.SubscribeFleetTaskHereAsync(userId, taskId, CancellationToken.None) is not { } lines)
+        if (Endpoint is not { } endpoint || await endpoint.SubscribeFleetTaskHereAsync(userId, taskId, cancellationToken) is not { } lines)
         {
             yield break;
         }
 
-        await foreach (var line in lines)
+        await foreach (var line in lines.WithCancellation(cancellationToken))
         {
             yield return line;
         }

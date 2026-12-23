@@ -325,10 +325,20 @@ public sealed partial class FleetTaskService(
             && OwnerMailbox(stored) is { } mailbox
             && await IsReachableAsync(mailbox, stored))
         {
-            return mailbox.FleetSubscribeAsync(userId, taskId);
+            return Forward(mailbox, userId, taskId, cancellationToken);
         }
 
         return await SubscribeFleetTaskHereAsync(userId, taskId, cancellationToken);
+    }
+
+    // The owner's stream, with the request's cancellation carried to the owner so an idle follower does not hold its subscription open.
+    private static async IAsyncEnumerable<string> Forward(
+        IReplicaMailboxGrain mailbox, string userId, string taskId, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        await foreach (var line in mailbox.FleetSubscribeAsync(userId, taskId, cancellationToken).WithCancellation(cancellationToken))
+        {
+            yield return line;
+        }
     }
 
     /// <summary>The same as <see cref="SubscribeAsync"/>, on this process only: what the owner's mailbox serves.</summary>

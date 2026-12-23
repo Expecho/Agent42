@@ -18,11 +18,19 @@ public sealed class FakeReplicaWorkEndpoint(ILocalSiloDetails silo) : IReplicaWo
 
     public IReadOnlyList<string> Lines { get; set; } = [];
 
+    /// <summary>When set, the stream stays open after its lines, until cancelled (an idle follower).</summary>
+    public bool HoldOpen { get; set; }
+
+    /// <summary>Set when a held stream was cancelled.</summary>
+    public bool StreamCancelled { get; private set; }
+
     public void Reset()
     {
         _calls.Clear();
         Outcome = ReplicaCallOutcome.Ok;
         Lines = [];
+        HoldOpen = false;
+        StreamCancelled = false;
     }
 
     public Task<ReplicaCallOutcome> StopFleetTaskHereAsync(string userId, string taskId, CancellationToken cancellationToken)
@@ -40,16 +48,27 @@ public sealed class FakeReplicaWorkEndpoint(ILocalSiloDetails silo) : IReplicaWo
     public Task<IAsyncEnumerable<string>?> SubscribeFleetTaskHereAsync(string userId, string taskId, CancellationToken cancellationToken)
     {
         _calls.Enqueue($"{silo.Name}:subscribe:{userId}:{taskId}");
-        return Task.FromResult<IAsyncEnumerable<string>?>(Stream());
+        return Task.FromResult<IAsyncEnumerable<string>?>(Stream(cancellationToken));
     }
 
-    private async IAsyncEnumerable<string> Stream()
+    private async IAsyncEnumerable<string> Stream([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         foreach (var line in Lines)
         {
             yield return line;
         }
 
-        await Task.CompletedTask;
+        if (HoldOpen)
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                StreamCancelled = true;
+                throw;
+            }
+        }
     }
 }

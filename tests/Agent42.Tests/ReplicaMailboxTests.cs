@@ -153,6 +153,33 @@ public sealed class ReplicaMailboxTests(SharedClusterFixture fixture) : SharedCl
         Assert.Contains($"{owner}:subscribe:{User}:t1", Calls);
     }
 
+    // An idle follower must not hold the owner's mailbox: a stop from another tab is served while a stream waits, and cancelling the
+    // request ends the stream on the owner too.
+    [Fact]
+    public async Task Subscribe_OfAnIdleStream_DoesNotBlockAStop_AndCancelsOnTheOwner()
+    {
+        await ActivateOwnMailboxesAsync();
+        var owner = SiloNames[0];
+        await RunningOn(owner);
+        EachEndpoint(e => { e.Lines = ["{\"type\":\"a\"}"]; e.HoldOpen = true; });
+        var service = ServiceAsReplicaB();
+        using var cancel = new CancellationTokenSource();
+
+        var stream = await service.SubscribeAsync(User, "t1", cancel.Token);
+        await using var enumerator = stream!.GetAsyncEnumerator(cancel.Token);
+        Assert.True(await enumerator.MoveNextAsync());
+        var waiting = enumerator.MoveNextAsync().AsTask(); // idle: the owner has nothing more to say
+
+        var stopped = await service.StopAsync(User, "t1").WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(FleetOutcome.Ok, stopped);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(TimeSpan.FromSeconds(10)));
+        await TestWait.WaitUntilAsync(
+            () => Cluster.Silos.Any(s => Cluster.GetSiloServiceProvider(s.SiloAddress).GetRequiredService<FakeReplicaWorkEndpoint>().StreamCancelled),
+            "the owner's stream to be cancelled");
+    }
+
     [Fact]
     public async Task Subscribe_WhenTheOwnerIsGone_ServesTheStoredLog()
     {
@@ -217,6 +244,22 @@ public sealed class ReplicaMailboxTests(SharedClusterFixture fixture) : SharedCl
         await claim.ReleaseAsync("replica-a");
         Assert.Null(await claim.OwnerAsync());
         Assert.True(await claim.TryClaimAsync("replica-b", TimeSpan.FromMinutes(5)));
+    }
+
+    [Fact]
+    public async Task Dream_OnARestartedReplica_DoesNotSeeItsOwnLeftoverClaimAsARunningDream()
+    {
+        // The claim a dead process held under the SAME replica id (a restart that keeps the name) is not a dream running now.
+        Assert.True(await Claim("restart-user").TryClaimAsync("replica-a", TimeSpan.FromMinutes(5)));
+        var store = new FleetStore(new InMemoryFleetBlobs());
+        var service = new FleetLessonService(
+            store, new FleetOptions(), new SingleUserChatClientFactoryProvider(new SingleChatClientFactory(new FakeChatClient(), LessonCatalogs.ModelA)),
+            new LessonCatalogs(), NullLogger<FleetLessonService>.Instance, grains: Cluster.GrainFactory, replica: new FixedReplicaIdentity("replica-a"));
+
+        Assert.False(await service.IsRunningAsync("restart-user"));
+        Assert.True(await new FleetLessonService(
+            store, new FleetOptions(), new SingleUserChatClientFactoryProvider(new SingleChatClientFactory(new FakeChatClient(), LessonCatalogs.ModelA)),
+            new LessonCatalogs(), NullLogger<FleetLessonService>.Instance, grains: Cluster.GrainFactory, replica: new FixedReplicaIdentity("replica-b")).IsRunningAsync("restart-user"));
     }
 
     [Fact]
