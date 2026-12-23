@@ -7,6 +7,9 @@ namespace Agent42.Backend;
 public sealed record ChatGatewayTimings(
     TimeSpan BackoffBase, TimeSpan BackoffMax, TimeSpan HealthySessionAge, TimeSpan? ParticipantTimeout = null)
 {
+    /// <summary>Whether each lease renewal reconciles the running sessions with the persisted directory (ADR 0179). A test of the broadcast path turns it off.</summary>
+    public bool Reconcile { get; init; } = true;
+
     public static readonly ChatGatewayTimings Default = new(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(1));
 }
 
@@ -48,6 +51,7 @@ public sealed class ChatGatewayService(
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile bool _holdsLease;
     private volatile bool _acquired;
+    private int _reconciling;
     private CancellationToken _stopping;
 
     /// <summary>Whether this instance currently holds the lease and runs the gateway.</summary>
@@ -158,7 +162,23 @@ public sealed class ChatGatewayService(
         }
 
         await NotifyParticipantsAsync(renewed: true);
-        await ReconcileAsync();
+
+        // Never on the renewal path: a hung session dispose or a slow directory call must not delay the renewal past the lease (ADR 0179).
+        if (_timings.Reconcile && Interlocked.Exchange(ref _reconciling, 1) == 0)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await ReconcileAsync();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _reconciling, 0);
+                }
+            });
+        }
+
         return true;
     }
 
@@ -168,10 +188,16 @@ public sealed class ChatGatewayService(
     {
         try
         {
-            var entries = await grains.GetGrain<IChatConnectionDirectoryGrain>(IChatConnectionDirectoryGrain.Key).ListAsync();
             await _gate.WaitAsync(_stopping);
             try
             {
+                // The listing is taken inside the gate: one read before it could miss a connection a RestartAsync started meanwhile, and stop it.
+                var entries = await grains.GetGrain<IChatConnectionDirectoryGrain>(IChatConnectionDirectoryGrain.Key).ListAsync();
+                if (!_holdsLease)
+                {
+                    return;
+                }
+
                 var wanted = entries.Select(e => e.ConnectionId).ToHashSet(StringComparer.Ordinal);
                 foreach (var entry in entries)
                 {

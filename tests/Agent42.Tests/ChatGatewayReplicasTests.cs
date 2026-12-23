@@ -15,6 +15,9 @@ namespace Agent42.Tests;
 public sealed class ChatGatewayReplicasTests(SharedClusterFixture fixture) : SharedClusterTests(fixture)
 {
     private static readonly ChatGatewayTimings Fast = new(TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(40), TimeSpan.FromMinutes(1), TimeSpan.FromMilliseconds(300));
+
+    // The fake lease renews every few milliseconds, so reconcile would repair everything at once and hide whether the broadcast works.
+    private static readonly ChatGatewayTimings NoReconcile = Fast with { Reconcile = false };
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
     private readonly IChatGatewaySecretProtector _protector = new ChatGatewaySecretProtector(
         new EphemeralDataProtectionProvider(), NullLogger<ChatGatewaySecretProtector>.Instance);
@@ -59,14 +62,14 @@ public sealed class ChatGatewayReplicasTests(SharedClusterFixture fixture) : Sha
         }
     }
 
-    private async Task<Replica> StartReplicaAsync(int silo, FakeLeaseAuthority authority)
+    private async Task<Replica> StartReplicaAsync(int silo, FakeLeaseAuthority authority, ChatGatewayTimings? timings = null)
     {
         var services = Cluster.GetSiloServiceProvider(Cluster.Silos[silo].SiloAddress);
         services.GetRequiredService<ReplicaBroadcast>().ForgetFailures();
         var adapter = new FakeChatPlatformAdapter();
         var service = new ChatGatewayService(
             Cluster.GrainFactory, [adapter], _protector, new NullInboundSink(), new FakeChatGatewayLease(authority, null),
-            [], new ChatSessionRegistry(), TimeProvider.System, NullLogger<ChatGatewayService>.Instance, Fast);
+            [], new ChatSessionRegistry(), TimeProvider.System, NullLogger<ChatGatewayService>.Instance, timings ?? Fast);
         Replica? replica = null;
         var control = new ClusterChatGatewayControl(
             service, services, TimeProvider.System, NullLogger<ClusterChatGatewayControl>.Instance,
@@ -90,9 +93,9 @@ public sealed class ChatGatewayReplicasTests(SharedClusterFixture fixture) : Sha
     {
         await ActivateOwnMailboxesAsync();
         var authority = new FakeLeaseAuthority();
-        await using var holder = await StartReplicaAsync(0, authority);
+        await using var holder = await StartReplicaAsync(0, authority, NoReconcile);
         await TestWait.WaitUntilAsync(() => holder.Service.HoldsLease);
-        await using var other = await StartReplicaAsync(1, authority);
+        await using var other = await StartReplicaAsync(1, authority, NoReconcile);
 
         var (userId, connectionId) = await NewConnectionAsync();
         await other.Control.RestartAsync(userId, connectionId); // the API call, served by the replica without the lease
@@ -126,13 +129,14 @@ public sealed class ChatGatewayReplicasTests(SharedClusterFixture fixture) : Sha
     {
         await ActivateOwnMailboxesAsync();
         var authority = new FakeLeaseAuthority();
-        await using var holder = await StartReplicaAsync(0, authority);
+        await using var holder = await StartReplicaAsync(0, authority, NoReconcile);
         await TestWait.WaitUntilAsync(() => holder.Service.HoldsLease);
-        await using var other = await StartReplicaAsync(1, authority);
+        await using var other = await StartReplicaAsync(1, authority, NoReconcile);
         var (userId, connectionId) = await NewConnectionAsync();
         await holder.Control.RestartAsync(userId, connectionId);
         await TestWait.WaitUntilAsync(() => holder.Service.IsLive(connectionId));
 
+        await Store(userId).DeleteAsync(connectionId); // as the API does: the connection leaves the directory, then the stop is asked for
         await other.Control.StopAsync(connectionId);
 
         await TestWait.WaitUntilAsync(() => !holder.Service.IsLive(connectionId), "the holder to stop the session");
@@ -144,9 +148,9 @@ public sealed class ChatGatewayReplicasTests(SharedClusterFixture fixture) : Sha
     {
         await ActivateOwnMailboxesAsync();
         var authority = new FakeLeaseAuthority();
-        await using var holder = await StartReplicaAsync(0, authority);
+        await using var holder = await StartReplicaAsync(0, authority, NoReconcile);
         await TestWait.WaitUntilAsync(() => holder.Service.HoldsLease);
-        await using var other = await StartReplicaAsync(1, authority);
+        await using var other = await StartReplicaAsync(1, authority, NoReconcile);
         var provider = new ServiceCollection().AddSingleton(other.Control).BuildServiceProvider();
         var sender = new ChatDeliverySender(
             Cluster.GrainFactory, new ChatSessionRegistry(), new ChatReplyStreamer(TimeProvider.System, NullLogger<ChatReplyStreamer>.Instance),
