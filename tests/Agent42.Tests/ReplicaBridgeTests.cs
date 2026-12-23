@@ -271,19 +271,25 @@ public sealed class ReplicaBridgeTests(SharedClusterFixture fixture) : SharedClu
         var client = OnSilo<ReplicaBridgeClient>(0);
         var message = JsonSerializer.Serialize<JsonRpcMessage>(new JsonRpcNotification { Method = "x" }, McpJsonUtilities.DefaultOptions);
 
-        // Messages for handles nobody opened are held briefly, bounded per handle and in all, and a close forgets them.
-        for (var i = 0; i < 150; i++)
+        // Messages for handles nobody opened are held briefly, bounded per handle and in all, and a close forgets them. None of it may throw.
+        var thrown = Record.Exception(() =>
         {
-            client.Deliver(900001, message);
-        }
+            for (var i = 0; i < 150; i++)
+            {
+                client.Deliver(900001, message);
+            }
 
-        for (var handle = 910000; handle < 910100; handle++)
-        {
-            client.Deliver(handle, message);
-        }
+            for (var handle = 910000; handle < 910100; handle++)
+            {
+                client.Deliver(handle, message);
+            }
 
-        client.Closed(900001, "gone");
-        client.Closed(424242, "never opened"); // unknown: ignored
+            client.Closed(900001, "gone");
+            client.Closed(424242, "never opened"); // unknown: ignored
+        });
+
+        Assert.Null(thrown);
+        await Task.CompletedTask;
     }
 
     [Fact]

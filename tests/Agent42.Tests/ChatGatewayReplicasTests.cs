@@ -140,6 +140,7 @@ public sealed class ChatGatewayReplicasTests(SharedClusterFixture fixture) : Sha
         await other.Control.StopAsync(connectionId);
 
         await TestWait.WaitUntilAsync(() => !holder.Service.IsLive(connectionId), "the holder to stop the session");
+        Assert.False(holder.Service.IsLive(connectionId));
     }
 
     // R6: a delivery raised on a replica without sessions goes to the holder, and only the holder sends it.

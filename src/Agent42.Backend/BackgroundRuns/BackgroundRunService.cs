@@ -243,7 +243,7 @@ public sealed partial class BackgroundRunService(
 
         handle.StartWatchdog(options.MaxDuration, time, () => StopOnDeadlineAsync(handle, child));
         ReportOffice(handle.UserId, handle.RunId, OfficeStates.Away, OfficeStations.Door, "Background run");
-        await TryAsync(() => markers?.PutAsync(MarkerOf(handle.UserId, handle.RunId)) ?? Task.CompletedTask, handle.RunId, "write its in-flight marker");
+        await TryAsync(() => markers?.PutAsync(MarkerOf(handle.UserId, handle.RunId), CancellationToken.None) ?? Task.CompletedTask, handle.RunId, "write its in-flight marker");
         await runner.StartAsync(
             handle.UserId, handle.RunId, ephemeral: false,
             child.ChatAsync(task, model, ephemeral: false, interactive: false, backgroundRunMaxToolIterations: options.MaxToolIterations),
@@ -318,7 +318,7 @@ public sealed partial class BackgroundRunService(
             return;
         }
 
-        await TryAsync(() => markers?.RemoveAsync(MarkerOf(userId, runId)) ?? Task.CompletedTask, runId, "remove its in-flight marker");
+        await TryAsync(() => markers?.RemoveAsync(MarkerOf(userId, runId), CancellationToken.None) ?? Task.CompletedTask, runId, "remove its in-flight marker");
         ReportOfficeFinish(userId, runId, status);
         var lastText = await LastAssistantTextAsync(child, runId);
         await TryAsync(() => UpsertIndexAsync(userId, IndexRow(run)), runId, "update its index row");
