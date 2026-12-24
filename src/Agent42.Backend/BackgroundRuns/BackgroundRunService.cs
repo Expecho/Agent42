@@ -73,7 +73,7 @@ public sealed partial class BackgroundRunService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Nothing was started, or it could not be recorded: release the slot and tell the model, never throw into its turn.
-            Release(handle);
+            await ReleaseAsync(handle);
             logger.LogError(ex, "Background run {RunId} could not start", handle.RunId);
             // The record may already exist: end it quietly (no origin notice, no push) so the reminder backstop never reports a run the model was told never started.
             await TryAsync(async () => await grains.GetGrain<IAgentGrain>($"{handle.UserId}/{handle.RunId}").FinishBackgroundRunAsync(BackgroundRunStatus.Failed, "it could not be started", time.GetUtcNow()), handle.RunId, "close its record");
@@ -189,8 +189,6 @@ public sealed partial class BackgroundRunService(
 
     // The run leaves the process registry only AFTER its cluster leases are released, so "no run here" also means "its slots are free": a
     // start right after the last run ends is not refused by a lease that was still being given back.
-    private void Release(RunHandle handle) => _ = ReleaseAsync(handle);
-
     private async Task ReleaseAsync(RunHandle handle)
     {
         await ReleaseLeasesAsync(handle);
@@ -280,7 +278,7 @@ public sealed partial class BackgroundRunService(
         }
         finally
         {
-            Release(handle);
+            await ReleaseAsync(handle);
         }
     }
 

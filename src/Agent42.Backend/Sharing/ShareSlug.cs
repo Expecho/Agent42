@@ -55,7 +55,7 @@ public static class ShareSlug
     /// <summary>A display title from a slug ("my-chat-about-x" becomes "My chat about x"), or null when the slug is not a valid slug.</summary>
     public static string? ToTitle(string? slug)
     {
-        if (string.IsNullOrEmpty(slug) || slug.Length > MaxLength || !System.Text.RegularExpressions.Regex.IsMatch(slug, Pattern))
+        if (string.IsNullOrEmpty(slug) || slug.Length > MaxLength || !System.Text.RegularExpressions.Regex.IsMatch(slug, Pattern, System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)))
         {
             return null;
         }
