@@ -61,6 +61,9 @@ services:
       AZURE_TENANT_ID: ${AZURE_TENANT_ID}
       AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:?set AZURE_CLIENT_ID in .env}
       AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:?set AZURE_CLIENT_SECRET in .env}
+      # Without this, the Aspire Cosmos client sees AZURE_CLIENT_ID and assumes a managed identity, which does not exist
+      # outside Azure: membership never starts and the app restarts forever.
+      AZURE_TOKEN_CREDENTIALS: EnvironmentCredential
       AzureOpenAI__TenantId: ${AZURE_TENANT_ID}
       WebSearch__Endpoint: http://searxng:8888
       # Optional hosted search keys (ADR 0155). Empty means absent: the provider is skipped and search stays on SearXNG.

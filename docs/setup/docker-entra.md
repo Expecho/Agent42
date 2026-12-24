@@ -17,7 +17,7 @@ Easy Auth stays the default on Azure. Nothing changes there unless you set `Auth
 ## What you need
 
 - An Azure subscription with a Cosmos DB account and a Storage account (the ones the [Azure deployment](azure.md)
-  creates, with the containers `agent-state`, `reminders`, `doc-chunks` and `chat-messages`).
+  creates, with the containers `agent-state`, `membership`, `reminders`, `doc-chunks` and `chat-messages`).
 - An **Entra app registration** that people sign in through.
 - A **service principal** (a second app registration with a secret) that the container uses to reach Cosmos and Blob.
 - Docker, and the repository's `compose.azure.yaml`.
@@ -107,6 +107,7 @@ Open <http://localhost:8080>. Then add a model provider under Preferences, as th
 | `Auth__Entra__TenantId`, `Auth__Entra__ClientId`, `Auth__Entra__ClientSecret` | The sign-in app registration. A missing one stops the app from starting, rather than letting everyone in as `local-dev` |
 | `Auth__PublicBaseUrl` | Optional. The address people use, when a proxy rewrites `Host`. Used for the sign-in and sign-out redirect URIs |
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | The service principal the container uses for Cosmos and Blob |
+| `AZURE_TOKEN_CREDENTIALS` | `EnvironmentCredential`, already set in `compose.azure.yaml`. Set it yourself if you start the container another way: without it the Cosmos client tries a managed identity |
 | `ConnectionStrings__cosmos`, `Storage__BlobEndpoint` | The account addresses |
 | `Access__Owners__0` | **Your own** Entra object id, which opens the dashboard and `/logs`. Never `local-dev` |
 
@@ -138,6 +139,7 @@ The compose file binds the app to `127.0.0.1` for the same reason.
 | `AADSTS50011` / redirect URI mismatch | The URI in the app registration must equal `<address>/signin-oidc` exactly, including scheme and port |
 | `AADSTS50105` | The user is not assigned to the enterprise application |
 | A sign-in loop on a non-localhost address | The cookie is `Secure` but the request looks like HTTP. Send `X-Forwarded-Proto` from the proxy |
+| The app keeps restarting and the log shows `ManagedIdentityCredential authentication unavailable` | `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` is missing from the container's environment |
 | The app will not start: `Auth:Entra:... is not set` | A required `Auth__Entra__*` value is empty. This is deliberate |
 
 ## See also
