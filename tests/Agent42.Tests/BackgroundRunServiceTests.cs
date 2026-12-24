@@ -103,6 +103,24 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     private async Task<IReadOnlyList<ChatTurn>> WaitResultAsync(IAgentGrain origin)
         => await TestWait.WaitForAsync(() => origin.GetHistoryAsync(), h => ResultTurns(h) >= 1, "the result turn in the origin chat");
 
+    private sealed class ThrowingCatalogs : IUserModelCatalogProvider
+    {
+        public Task<IModelCatalog> GetForUserAsync(string userId, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("catalog unavailable");
+    }
+
+    // A start that fails after the slot is reserved gives the slot back BEFORE it answers, so the user's next start is not refused as "busy".
+    [Fact]
+    public async Task Start_ThatFailsAfterReserving_ReleasesTheSlotBeforeAnswering()
+    {
+        using var harness = new Harness(Cluster, catalogs: new ThrowingCatalogs());
+        var failed = await harness.Service.StartAsync(Alice + "-release", "origin-release", "Do a thing", TestSiloConfigurator.DefaultModel);
+        Assert.Null(failed.RunId);
+        Assert.NotNull(failed.Error);
+
+        var retried = await harness.Create(catalogs: DefaultCatalogs()).StartAsync(Alice + "-release", "origin-release", "Do a thing", TestSiloConfigurator.DefaultModel);
+        Assert.NotEqual(BackgroundRunRefusal.UserBusy, retried.Refusal);
+    }
     // ---- the virtual office (ADR 0173) ----
 
     [Fact]
