@@ -163,7 +163,7 @@
       x0 = Math.min(x0, g.x); y0 = Math.min(y0, g.y);
       x1 = Math.max(x1, g.x + g.w); y1 = Math.max(y1, g.y + g.h);
     }
-    if (!isFinite(x0)) return fitWidth();
+    if (!Number.isFinite(x0)) return fitWidth();
     const vp = $("#viewport").getBoundingClientRect(), pad = 24;
     const bw = (x1 - x0) * COL, bh = (y1 - y0) * ROW;
     const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.min((vp.width - pad * 2) / bw, (vp.height - pad * 2) / bh)));
@@ -347,7 +347,7 @@
     if (!r.ok) { toast(errorOf(r)); return; }
     S.canvases.unshift(r.data);
     openCanvas(r.data.id);
-    loadUsage();
+    void loadUsage();
   }
 
   async function renameCanvas() {
@@ -378,7 +378,7 @@
   // The canvas is gone (deleted here, or by another tab): forget it and open the next one.
   function dropCanvas(id) {
     S.canvases = S.canvases.filter(c => c.id !== id);
-    loadUsage();
+    void loadUsage();
     if (S.current === id) {
       S.focusId = null;
       closeShare();
@@ -562,7 +562,7 @@
     if (isNew || refetch) refreshContent(rec);
     refreshView();
     refreshBadges();
-    if (refetch && S.history && S.history.id === w.id) loadHistory();
+    if (refetch && S.history && S.history.id === w.id) void loadHistory();
   }
 
   function place(rec) {
@@ -791,7 +791,7 @@
 
   function renderTimes(rec) {
     const w = rec.w, el = rec.parts.times;
-    const updated = w.updatedUtc ? Date.parse(w.updatedUtc) : NaN;
+    const updated = w.updatedUtc ? Date.parse(w.updatedUtc) : Number.NaN;
     el.textContent = Number.isFinite(updated) ? `updated ${relTime(updated)}` : "";
     const bits = [];
     if (w.createdUtc) bits.push(`Created ${new Date(w.createdUtc).toLocaleString()}`);
@@ -921,7 +921,7 @@
       place(rec);
       const now = { x: rec.w.x, y: rec.w.y, w: rec.w.w, h: rec.w.h };
       if (e.type === "pointercancel" || JSON.stringify(now) === JSON.stringify(from)) { Object.assign(rec.w, from); place(rec); return; }
-      commitPlacement(rec, from, now);
+      void commitPlacement(rec, from, now);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up);
@@ -1204,7 +1204,7 @@
         h("p", { class: "q-from", text: "Asked by " + asker + ", an outside agent. Your answer is sent to it." }),
         h("p", { class: "q-prompt", text: q.prompt }));
       body.append(card);
-      const expires = rec.w.expiresUtc ? Date.parse(rec.w.expiresUtc) : NaN;
+      const expires = rec.w.expiresUtc ? Date.parse(rec.w.expiresUtc) : Number.NaN;
       const state = rec.w.questionState === "answered" || rec.w.questionState === "declined" ? rec.w.questionState
         : (Number.isFinite(expires) && Date.now() >= expires ? "expired" : "open");
       if (state !== "open") { void showAnswer(card, q, rec, state, ticket); return; }
@@ -1380,7 +1380,7 @@
   function openDrawer() {
     $("#drawer").hidden = false;
     $("#agentsBtn").setAttribute("aria-expanded", "true");
-    loadAgents();
+    void loadAgents();
   }
 
   function closeDrawer() {
@@ -1756,7 +1756,7 @@
     window.addEventListener("pagehide", closeStream);
 
     const ok = await loadCanvases();
-    loadUsage();
+    void loadUsage();
     // /canvas/?canvas={id} is the link the MCP tools hand out: it opens that canvas (a gone one is dropped by the stream).
     // /canvas/?c={id}&w={widgetId} is the link a chat writes (ADR 0166 amendment); ?canvas= stays for the MCP links.
     const query = new URLSearchParams(location.search);
@@ -1768,5 +1768,5 @@
     else if (!ok) $("#emptyText").textContent = "Could not load your canvases.";
   }
 
-  boot();
+  void boot();
 })();

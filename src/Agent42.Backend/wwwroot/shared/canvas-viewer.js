@@ -250,7 +250,7 @@
 
   function renderTimes(rec) {
     const w = rec.w;
-    const updated = w.updatedUtc ? Date.parse(w.updatedUtc) : NaN;
+    const updated = w.updatedUtc ? Date.parse(w.updatedUtc) : Number.NaN;
     rec.times.textContent = Number.isFinite(updated) ? `updated ${relTime(updated)}` : "";
     const bits = [];
     if (w.createdUtc) bits.push(`Created ${new Date(w.createdUtc).toLocaleString()}`);
