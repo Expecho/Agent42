@@ -49,6 +49,12 @@ public sealed class ComposeAzureFileTests
         Assert.DoesNotContain("Storage__Provider", Text(), StringComparison.Ordinal);
     }
 
+    // The Aspire Cosmos client treats AZURE_CLIENT_ID without this variable as "use a managed identity", which does not exist outside
+    // Azure: cluster membership never started and the container restarted forever.
+    [Fact]
+    public void ComposeAzure_PinsTheServicePrincipalCredential_SoCosmosDoesNotTryAManagedIdentity()
+        => Assert.Equal("EnvironmentCredential", Env("AZURE_TOKEN_CREDENTIALS"));
+
     [Fact]
     public void ComposeAzure_IsLoopbackBound_ShellOff_AndHasNoPostgres()
     {

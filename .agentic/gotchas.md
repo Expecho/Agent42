@@ -5523,3 +5523,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `ReplicaMailboxGrain` is `[Reentrant]` on purpose (it holds no state and bridge calls interleave), so ordering is NOT given by the grain: a producer that needs order (`ReplicaBridgeEndpoint.PumpAsync`, `ReplicaBroadcast`'s per-peer sender) must await each call before the next. Do not add per-call mutable state to the mailbox, and do not fire a channel's messages concurrently or the MCP client sees them out of order.
 - **Evidence:** `src/Agent42.Agents/ChatTurns/ReplicaMailboxGrain.cs`, `src/Agent42.Backend/Mcp/ReplicaBridge.cs`, `tests/Agent42.Tests/ReplicaBridgeTests.cs`
 - **Verified:** 2026-12-23
+
+### Outside Azure, the Aspire Cosmos client needs `AZURE_TOKEN_CREDENTIALS`, or it ignores the service principal (ADR 0145)
+
+- **Claim:** `AddAzureCosmosClient("cosmos")` is given no credential, so Aspire builds its own, not `Program.cs`'s `DefaultAzureCredential`. With `AZURE_CLIENT_ID` set and `AZURE_TOKEN_CREDENTIALS` unset it used a managed identity (observed with Aspire 17.0.1), which plain Docker does not have. Blob still works, so the symptom points elsewhere: `No active nodes are compatible with grain ...` floods the log and the container restarts; the cause is the later `Membership failed to start` with `ManagedIdentityCredential authentication unavailable`. `compose.azure.yaml` therefore sets `EnvironmentCredential`.
+- **Evidence:** `compose.azure.yaml`, `src/Agent42.Backend/Storage/AzureStorageRegistration.cs`, `tests/Agent42.Tests/ComposeAzureFileTests.cs` (`ComposeAzure_PinsTheServicePrincipalCredential_SoCosmosDoesNotTryAManagedIdentity`)
+- **Verified:** 2026-12-24
