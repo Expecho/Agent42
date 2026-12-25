@@ -133,7 +133,7 @@ public sealed class AzureMonitorTraceExportTests
             source.StartActivity("span-" + i)!.Dispose();
         }
 
-        Assert.True(provider.ForceFlush());
+        Assert.True(provider.Shutdown()); // not ForceFlush, which can return while the batch is still being sent
 
         Assert.Equal(SpanCount, first.Spans.Count);
         Assert.Equal(SpanCount, second.Spans.Count);
