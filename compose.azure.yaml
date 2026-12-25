@@ -42,6 +42,11 @@ services:
         condition: service_completed_successfully
       searxng:
         condition: service_started
+    # Optional, git-ignored: raw app settings whose NAME varies, i.e. Identity__Aliases__<alias object id>=<owning object id>
+    # (ADR 0074, an authorization grant). Anything under `environment` wins over this file.
+    env_file:
+      - path: .env.app
+        required: false
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       # Sign-in is done by the app (ADR 0145). It refuses to start when the tenant, client id or secret is missing.
@@ -71,9 +76,24 @@ services:
       WebSearch__Firecrawl__ApiKey: ${FIRECRAWL_API_KEY:-}
       WebSearch__Providers: ${WEB_SEARCH_PROVIDERS:-}
       WebSearch__AnthropicHosted: ${WEB_SEARCH_ANTHROPIC_HOSTED:-}
-      # OFF: a signed-in user can run the Copilot shell INSIDE this container (ADR 0107), where it can read the service
+      # Optional long-term memory (ADR 0056). No key means off, with zero calls. With a key, every non-incognito turn that has memory
+      # selected is sent to this server; a blank address means the Hindsight CLOUD, so set both for a self-hosted one.
+      Hindsight__ApiKey: ${HINDSIGHT_API_KEY:-}
+      Hindsight__BaseAddress: ${HINDSIGHT_BASE_ADDRESS:-}
+      # Optional, each off when blank: web push (0028), Sign in with GitHub (0108), inbound email (0096), street addresses (0012).
+      Push__VapidPrivateKey: ${VAPID_PRIVATE_KEY:-}
+      Push__VapidSubject: ${VAPID_SUBJECT:-}
+      GitHub__OAuth__ClientSecret: ${GH_OAUTH_CLIENT_SECRET:-}
+      Email__MailgunSigningKey: ${MAILGUN_SIGNING_KEY:-}
+      Email__InboundDomain: ${EMAIL_INBOUND_DOMAIN:-}
+      Geocoding__GoogleApiKey: ${GOOGLE_MAPS_API_KEY:-}
+      # Optional telemetry to an OTLP/gRPC collector such as Grafana. Blank means no export.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-agent42-docker}
+      # OFF by default: a signed-in user can run the Copilot shell INSIDE this container (ADR 0107), where it can read the service
       # principal secret above and forge the principal header (ADR 0121, 0145). Turn it on only for people you fully trust.
-      Copilot__BuiltInToolsEnabled: "false"
+      Copilot__BuiltInToolsEnabled: "${COPILOT_SHELL_ENABLED:-false}"
       Copilot__WorkspaceRoot: /copilot
       # Your own Entra object id (Entra ID -> Users -> Object ID). Never `local-dev`: nobody is local-dev with real sign-in.
       # Env vars override array items by index, so entry 0 is yours and the committed entry 1 is blanked.

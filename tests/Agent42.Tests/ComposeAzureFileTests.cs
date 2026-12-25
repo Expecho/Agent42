@@ -55,6 +55,25 @@ public sealed class ComposeAzureFileTests
     public void ComposeAzure_PinsTheServicePrincipalCredential_SoCosmosDoesNotTryAManagedIdentity()
         => Assert.Equal("EnvironmentCredential", Env("AZURE_TOKEN_CREDENTIALS"));
 
+    [Theory]
+    [InlineData("Push__VapidPrivateKey")]
+    [InlineData("Push__VapidSubject")]
+    [InlineData("GitHub__OAuth__ClientSecret")]
+    [InlineData("Email__MailgunSigningKey")]
+    [InlineData("Email__InboundDomain")]
+    [InlineData("Geocoding__GoogleApiKey")]
+    [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT")]
+    public void ComposeAzure_OptionalFeatures_ComeFromTheEnvironment_AndDefaultToOff(string key)
+        => Assert.Matches(@"^\$\{[A-Z_]+:-\}$", Env(key));
+
+    // Memory is egress (ADR 0056): it must stay off until the operator sets a key, and the server address must be settable with it.
+    [Fact]
+    public void ComposeAzure_LongTermMemory_IsOffUnlessConfigured()
+    {
+        Assert.Equal("${HINDSIGHT_API_KEY:-}", Env("Hindsight__ApiKey"));
+        Assert.Equal("${HINDSIGHT_BASE_ADDRESS:-}", Env("Hindsight__BaseAddress"));
+    }
+
     [Fact]
     public void ComposeAzure_IsLoopbackBound_ShellOff_AndHasNoPostgres()
     {
@@ -62,7 +81,7 @@ public sealed class ComposeAzureFileTests
         Assert.NotEmpty(ports);
         Assert.All(ports, p => Assert.StartsWith("127.0.0.1:", p, StringComparison.Ordinal));
 
-        Assert.Equal("false", Env("Copilot__BuiltInToolsEnabled"));
+        Assert.Equal("${COPILOT_SHELL_ENABLED:-false}", Env("Copilot__BuiltInToolsEnabled")); // off unless the operator opts in
 
         var services = ((YamlMappingNode)Load()["services"]).Children.Keys.Select(k => ((YamlScalarNode)k).Value!).ToList();
         Assert.DoesNotContain("postgres", services);
