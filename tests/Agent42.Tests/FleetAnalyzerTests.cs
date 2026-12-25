@@ -16,7 +16,9 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
     private const string Alice = "alice";
     private const string Bob = "bob";
 
-    private static readonly string OnePlan =
+    // Per test, never static: a script hands out each plan ONCE. Shared, only the first test's task got the plan and waited for its
+    // approval; every later one failed at once with no team, and raced whatever that test did next.
+    private readonly string _onePlan =
         FakeChatClient.FleetTask("Write a haiku about lighthouses", new([FleetRunHarness.Plan("Sequential", "Writer")]));
 
     private readonly FleetStore _store = new(new InMemoryFleetBlobs());
@@ -555,7 +557,7 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
     [Fact]
     public async Task Rerun_StartsANonOriginTask_WithTheNoteTheCapAndANarrowedSelection()
     {
-        await SeedAsync(Alice, FleetTaskStatus.Failed, request: OnePlan, enabledTools: ["web_search", "fleet", "past_chats"], maxTokens: 1_000_000);
+        await SeedAsync(Alice, FleetTaskStatus.Failed, request: _onePlan, enabledTools: ["web_search", "fleet", "past_chats"], maxTokens: 1_000_000);
 
         var (newId, error) = await _launcher.RerunAsync(Alice, "t1", "avoid the web", ["fleet", "not-a-key"], null);
 
@@ -564,7 +566,7 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
         Assert.NotEqual("t1", record.Id);
         Assert.Null(record.OriginConversationId);
         Assert.False(record.Clarify || record.SelfReview);
-        Assert.StartsWith(OnePlan, record.Request, StringComparison.Ordinal);
+        Assert.StartsWith(_onePlan, record.Request, StringComparison.Ordinal);
         Assert.EndsWith("Adjustment for this re-run: avoid the web", record.Request, StringComparison.Ordinal);
         Assert.Equal(1_000_000, record.MaxTokens);
         Assert.Equal(FleetRunHarness.ModelA, record.PlannerModel);
@@ -575,7 +577,7 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
     [Fact]
     public async Task Rerun_DisableTools_CanOnlyNarrow()
     {
-        await SeedAsync(Alice, FleetTaskStatus.Failed, request: OnePlan, enabledTools: ["web_search"]);
+        await SeedAsync(Alice, FleetTaskStatus.Failed, request: _onePlan, enabledTools: ["web_search"]);
 
         var (newId, _) = await _launcher.RerunAsync(Alice, "t1", null, ["fleet", "memory"], null);
 
@@ -586,25 +588,25 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
     [Fact]
     public async Task Rerun_WithoutDisableTools_KeepsTheOriginalSelection()
     {
-        await SeedAsync(Alice, FleetTaskStatus.Failed, request: OnePlan, enabledTools: null);
+        await SeedAsync(Alice, FleetTaskStatus.Failed, request: _onePlan, enabledTools: null);
 
         var (newId, _) = await _launcher.RerunAsync(Alice, "t1", null, null, 500_000);
 
         var record = (await _store.GetTaskAsync(Alice, newId!))!;
         Assert.Null(record.EnabledTools);
         Assert.Equal(500_000, record.MaxTokens);
-        Assert.Equal(OnePlan, record.Request);
+        Assert.Equal(_onePlan, record.Request);
     }
 
     [Fact]
     public async Task Rerun_NoteIsCapped()
     {
-        await SeedAsync(Alice, FleetTaskStatus.Failed, request: OnePlan);
+        await SeedAsync(Alice, FleetTaskStatus.Failed, request: _onePlan);
 
         var (newId, _) = await _launcher.RerunAsync(Alice, "t1", new string('n', 10_000), null, null);
 
         var request = (await _store.GetTaskAsync(Alice, newId!))!.Request;
-        Assert.True(request.Length <= OnePlan.Length + 40 + FleetAnalyzerLimits.MaxNoteChars + 10, request.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.True(request.Length <= _onePlan.Length + 40 + FleetAnalyzerLimits.MaxNoteChars + 10, request.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.Contains("…[cut]", request, StringComparison.Ordinal);
     }
 
@@ -612,7 +614,7 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
     [Fact]
     public async Task Rerun_OverLimitTokens_IsRefusedWithTheServicesReason()
     {
-        await SeedAsync(Alice, FleetTaskStatus.Failed, request: OnePlan);
+        await SeedAsync(Alice, FleetTaskStatus.Failed, request: _onePlan);
 
         var (newId, error) = await _launcher.RerunAsync(Alice, "t1", null, null, 99_999_999_999);
 
@@ -623,7 +625,7 @@ public sealed class FleetAnalyzerTests : IAsyncDisposable
     [Fact]
     public async Task Rerun_WhileATaskIsRunning_IsRefused_AndStopThenWorks()
     {
-        await SeedAsync(Alice, FleetTaskStatus.Failed, request: OnePlan);
+        await SeedAsync(Alice, FleetTaskStatus.Failed, request: _onePlan);
         var (first, error) = await _launcher.RerunAsync(Alice, "t1", null, null, null);
         Assert.Null(error);
 

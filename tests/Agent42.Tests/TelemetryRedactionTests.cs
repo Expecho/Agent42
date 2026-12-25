@@ -68,7 +68,7 @@ public sealed class TelemetryRedactionTests
         EmitChatSpan(sourceName, "owner", OwnerOid, OwnerContent);
         EmitChatSpan(sourceName, "stranger", StrangerOid, StrangerContent);
         EmitChatSpan(sourceName, "anonymous", userId: null, AnonymousContent);
-        provider.ForceFlush();
+        provider.Shutdown(); // not ForceFlush, which can return while the batch is still being sent (OtelConfigurationTests)
     }
 
     /// <summary>

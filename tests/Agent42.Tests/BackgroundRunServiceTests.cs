@@ -311,12 +311,17 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     {
         using var harness = new Harness(Cluster);
         var origin = await SeedOriginAsync("bgstop-user", "origin-stop");
-        var runId = (await harness.Service.StartAsync("bgstop-user", "origin-stop", SlowTask, null)).RunId!;
-        await TestWait.WaitUntilAsync(async () => (await Chat("bgstop-user", runId).GetHistoryAsync()).Count >= 0 && harness.Service.RunningRuns == 1, "the run to start");
+
+        // The reply parks after its first chunk, so the stop always lands on a turn that is running and cannot finish first.
+        var clients = Cluster.Silos.Select(silo => Cluster.GetSiloServiceProvider(silo.SiloAddress).GetRequiredService<FakeChatClient>()).ToList();
+        var gates = clients.Select(client => client.OpenStreamGate(1)).ToList();
+        var runId = (await harness.Service.StartAsync("bgstop-user", "origin-stop", "a long job", null)).RunId!;
+        await TestWait.WaitUntilAsync(() => gates.Any(gate => gate.Reached.Task.IsCompleted), "the run to stream its first chunk");
 
         await Chat("bgstop-user", runId).StopAsync();
 
         var run = await WaitTerminalAsync("bgstop-user", runId);
+        clients.ForEach(client => client.CloseStreamGate());
         Assert.Equal(BackgroundRunStatus.Stopped, run.Status);
         Assert.Equal("it was stopped", run.Reason);
         var history = await WaitResultAsync(origin);

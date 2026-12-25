@@ -293,7 +293,10 @@ public sealed class OtelConfigurationTests
 
     /// <summary>
     /// Emits one gen_ai-shaped span carrying content, plus one counter measurement on a meter of the same
-    /// name, then flushes both providers.
+    /// name, then flushes the metrics and shuts the tracer provider down.
+    ///
+    /// <para>Shutdown, not <c>ForceFlush</c>: a batch processor's flush polls every second and reports success once the spans have
+    /// LEFT THE QUEUE, so on a slow machine it returned while the fan-out was still sending. Shutdown joins the export thread.</para>
     /// </summary>
     private static void EmitContentSpan(IHost host, string sourceName)
     {
@@ -313,7 +316,7 @@ public sealed class OtelConfigurationTests
             meterProvider.ForceFlush();
         }
 
-        tracerProvider.ForceFlush();
+        tracerProvider.Shutdown();
     }
 
     [Fact]
