@@ -31,6 +31,12 @@ public sealed class SearxngEngineConfigTests
     /// </summary>
     private static readonly Version FirstTagGoogleIsReachableOn = new(2026, 8, 29);
 
+    /// <summary>
+    /// The tag DuckDuckGo was measured to answer on (2026-12-25). On <c>2026.8.29-d226b78bc</c> it returned a CAPTCHA for every
+    /// query, which left Bing as the only working engine.
+    /// </summary>
+    private static readonly Version TagDuckDuckGoAnswersOn = new(2026, 12, 25);
+
     [Fact]
     public void Override_EnablesTheEnginesUpstreamShipsOff()
     {
@@ -104,6 +110,18 @@ public sealed class SearxngEngineConfigTests
             $"Base image {date} predates {FirstTagGoogleIsReachableOn}, where upstream downgraded Google from "
             + "`inactive` to `disabled`. The `engines:` override cannot reach an `inactive` engine, so Google "
             + "would be silently absent while settings.yml still claimed to enable it (ADR 0060).");
+    }
+
+    /// <summary>Going back to an older tag silently loses DuckDuckGo: the config stays valid and every query gets a CAPTCHA.</summary>
+    [Fact]
+    public void BaseTag_IsAtLeastTheOneDuckDuckGoAnswersOn()
+    {
+        var date = BaseTagDate();
+
+        Assert.True(
+            date >= TagDuckDuckGoAnswersOn,
+            $"Base image {date} predates {TagDuckDuckGoAnswersOn}, the tag DuckDuckGo was measured to work on; "
+            + "2026.8.29 got a CAPTCHA for every query (ADR 0060, 2026-12-25 note).");
     }
 
     /// <summary>The <c>yyyy.m.d</c> half of the tag, as a comparable value.</summary>
