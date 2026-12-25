@@ -17,6 +17,23 @@ amends: [0011, 0059]
 > `.agentic/gotchas.md` that the sidecar "forwards every query to DuckDuckGo/Bing" was therefore wrong on
 > both counts. This ADR makes the engine set match what the docs always said it was.
 
+> **Note, 2026-12-25: the pin is now `2026.12.25-06c57d66c`, and DuckDuckGo answers again.** On `2026.8.29-d226b78bc` it gave a
+> CAPTCHA for every query, so Bing was the only working engine and some queries came back empty. Upstream has since made its requests
+> look more like a real browser (searxng/searxng#6946 and #7027; which one matters here was not isolated). Both images were run with
+> this config from the same residential IP, minutes apart, on four queries:
+>
+> | | `2026.8.29` | `2026.12.25` |
+> |---|---|---|
+> | DuckDuckGo | CAPTCHA on 4 of 4 | results on 4 of 4 |
+> | Bing | results on 2 of 4 | results on 3 of 4 |
+> | Google | access denied | access denied |
+> | Queries with no results at all | 2 of 4 | 0 of 4 |
+>
+> The ADR 0059 properties measured again on the new tag all hold: root-relative prefixed assets, `/searxng/` and `/` both 200, bare
+> `/searxng` 308 to an absolute URL, the search form's method and action, autocomplete off, JSON answering 200, and a preferences save
+> giving a 302 with 21 cookies, all `Path=/`. A small sample from one IP: DuckDuckGo can start blocking again, and the Azure egress IP
+> was not measured.
+
 ## Context
 
 `web_search` has been returning empty result lists. [ADR 0059](0059-searxng-ui-behind-easy-auth-proxy.md)
