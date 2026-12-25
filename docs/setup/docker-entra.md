@@ -109,6 +109,9 @@ Open <http://localhost:8080>. Then add a model provider under Preferences, as th
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | The service principal the container uses for Cosmos and Blob |
 | `AZURE_TOKEN_CREDENTIALS` | `EnvironmentCredential`, already set in `compose.azure.yaml`. Set it yourself if you start the container another way: without it the Cosmos client tries a managed identity |
 | `ConnectionStrings__cosmos`, `Storage__BlobEndpoint` | The account addresses |
+| `Hindsight__ApiKey`, `Hindsight__BaseAddress` | Optional long-term memory, from `HINDSIGHT_API_KEY` and `HINDSIGHT_BASE_ADDRESS` in `.env`. No key means off. **A key sends every non-incognito turn with memory on to that server, and a blank address means the Hindsight cloud.** For a server on the same machine use `http://host.docker.internal:8888` |
+| `VAPID_*`, `GH_OAUTH_CLIENT_SECRET`, `MAILGUN_SIGNING_KEY`, `EMAIL_INBOUND_DOMAIN`, `GOOGLE_MAPS_API_KEY`, `OTLP_ENDPOINT` | Optional features in `.env`, each off when blank. Same values as on Azure, and they keep working if the hostname stays the same |
+| `Identity__Aliases__<alias object id>` | Optional, in a git-ignored `.env.app` file: lets a second account open the data of the object id you set as the value. This is an authorization grant |
 | `Access__Owners__0` | **Your own** Entra object id, which opens the dashboard and `/logs`. Never `local-dev` |
 
 ## HTTPS and the session cookie
@@ -126,9 +129,10 @@ The compose file binds the app to `127.0.0.1` for the same reason.
 - **Public links keep working.** Share links, the agent run API, the MCP endpoint and inbound email need no sign-in, as on
   Azure. Everything else needs a signed-in user.
 - **The Android app** signs in the same way and needs no change.
-- **The Copilot shell is off.** Any signed-in user could otherwise run commands inside the container, where they could read
-  the service principal secret and forge the sign-in headers. The owner list is a convenience, not a security boundary. Turn
-  `Copilot__BuiltInToolsEnabled` on only for people you fully trust.
+- **The Copilot shell is off by default.** Any signed-in user could otherwise run commands inside the container, where they could read
+  the service principal secret and forge the sign-in headers. The owner list is a convenience, not a security boundary. Set
+  `COPILOT_SHELL_ENABLED=true` in `.env` only when you fully trust everyone who can sign in; the shell also reaches whatever
+  the container can, including services on the Docker host.
 - **One replica**, as on Azure.
 
 ## Troubleshooting
