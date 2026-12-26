@@ -795,6 +795,7 @@ public sealed class LocalBridgeHelperTests
         var running = client.RunAsync(run.Token);
 
         await answered.Task.WaitAsync(stop.Token);
+        await upstream.Connections(3); // the server opens it after that answer
         await upstream.DisposalOf(2); // the self-closed channel, while the socket is still up
         await run.CancelAsync();
         Assert.False(await Task.WhenAny(running, Task.Delay(300)) == running, "returned with a disposal still running");
