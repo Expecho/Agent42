@@ -143,6 +143,7 @@ jobs:
           |--------|--------------|
           | `--server <url>` | Your Agent42 base URL, e.g. `https://chat.agent42.nl`. Required. |
           | `--upstream <url>` | The local MCP endpoint. Default `http://127.0.0.1:9210/mcp`; check `chrome://browseros/mcp` if yours differs. |
+          | `--stdio -- <command> [args...]` | Start a stdio MCP server instead of calling `--upstream`, e.g. `--stdio -- npx -y some-mcp-server`. Give it last: everything after `--` belongs to that command. |
           | `--auto-approve <tool,tool>` | Tool names that run without asking. Names are case-sensitive. Default: none. |
           | `--yolo` | Runs **every** tool call without asking, including tools that run JavaScript in your signed-in browser. Use it only for sessions you trust end to end. |
           | `--version` | Prints the version and exits. |

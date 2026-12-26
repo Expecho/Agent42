@@ -43,6 +43,23 @@ For any tool the server hasn't declared read-only, the helper asks you in its co
 
 **Regenerate key** rotates the key and disconnects the running helper.
 
+### Stdio servers
+
+Many MCP servers only speak stdio (a command you run). The helper can start one for you:
+
+```
+./Agent42.LocalBridge --server https://chat.agent42.nl --stdio -- npx -y @modelcontextprotocol/server-everything
+```
+
+- `--stdio` comes last: everything after `--` is the command and its arguments, so the helper's own options go before it. It replaces `--upstream`.
+- At startup the helper runs the server once, logs its tool count and stops it, which also downloads an `npx`/`uvx` package. If that fails the helper exits with code 2.
+- Each bridge session gets its own process, so a server that keeps state (a browser driver, say) can run more than once.
+- Starting a process has to fit Agent42's 10-second connect limit. Install a slow server instead of running it through `npx`. A server that ignores the MCP discovery probe loses 5 of those seconds.
+- The server inherits your environment (that is how it gets its API keys), without the bridge key. Its error output appears in the console as `[server]` lines.
+- On Windows a `.cmd` or `.bat` command (such as `npx`) runs through `cmd.exe`, so its arguments can't contain `"` or `%`.
+- The confirmation prompt applies as above. "Read-only" is the server's own claim about its tools.
+- The server runs on your computer with your rights. Only run one you trust.
+
 ## The Chrome extension
 
 Instead of the helper, the **Agent42 Chrome extension** can act as the bridge and drive your real Chrome profile with your sign-ins.

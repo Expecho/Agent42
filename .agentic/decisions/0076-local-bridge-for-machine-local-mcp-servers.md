@@ -49,6 +49,21 @@ amended_by: [0095, 0109]
 > `Options_YoloIsOffUnlessPassed`. **Mutation check:** dropping `_allowAll` from `ReviewAsync` turns exactly
 > the gate test red (35 passed, 1 failed). **Unverified:** the startup warning on a real terminal.
 
+> **Amended 2026-12-26 (user decision) — the helper can also start a stdio server**
+> (`--stdio -- <command> [args…]`). Stdio lives in the helper, on the user's machine, and **not** in the Agent42
+> server or container: there, anyone able to add an MCP server could run commands in the app's container. The
+> backend, the envelope contract and the gate are unchanged. **One child process per channel**, matching one
+> upstream session per channel (rejected: one shared process, which needs JSON-RPC id remapping and a
+> multiplexed `initialize`), so a stateful server can run more than once. **The helper starts the process
+> itself** and uses the SDK's `StreamClientTransport`; `StdioClientTransport` is not used, because on Windows it
+> wraps every command in `cmd.exe /c` with partial escaping (breaks a spaced path next to a quoted argument,
+> expands `%VAR%`). An `.exe` starts directly; a `.cmd`/`.bat` goes through `cmd.exe /d /v:off /s /c` with every
+> token quoted, and `"`, `%` or a line break are refused. The child inherits the environment minus
+> `AGENT42_BRIDGE_KEY`; its stderr is sanitized, shortened and prefixed. A startup check (handshake +
+> `tools/list`, 5 minutes) exits 2 on failure. A channel the helper closes itself is now disposed, and disposal
+> runs beside the receive loop. **Known limit:** each channel's process must start within the backend's 10 s
+> connect budget. Tests: `Stdio_*`, `Options_Stdio_*`, `Client_SlowDispose_DoesNotStallOtherChannels`.
+
 ## Context
 
 The user wants Agent42 conversations — running on a cloud model, in production — to drive **BrowserOS

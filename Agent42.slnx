@@ -6,6 +6,7 @@
     <Project Path="src/Agent42.Agents/Agent42.Agents.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Agent42.StdioStub/Agent42.StdioStub.csproj" />
     <Project Path="tests/Agent42.Tests/Agent42.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

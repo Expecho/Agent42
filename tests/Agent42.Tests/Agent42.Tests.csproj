@@ -29,6 +29,8 @@
     <ProjectReference Include="..\..\src\Agent42.Backend\Agent42.Backend.csproj" />
     <!-- The local bridge helper (ADR 0076). Its types under test are public: this repo has no InternalsVisibleTo. -->
     <ProjectReference Include="..\..\tools\Agent42.LocalBridge\Agent42.LocalBridge.csproj" />
+    <!-- A real stdio MCP server the bridge tests start as a child process. -->
+    <ProjectReference Include="..\Agent42.StdioStub\Agent42.StdioStub.csproj" />
   </ItemGroup>
 
   <ItemGroup>

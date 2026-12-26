@@ -9,9 +9,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Agent42.LocalBridge;
 
 /// <summary>
-/// Where a channel's MCP messages go on this machine (ADR 0076). v1 has one implementation,
-/// <see cref="HttpUpstream"/>; an adapter for a CLI-shaped server such as <c>agent-browser</c> is the
-/// planned second, and this interface is the seam for it.
+/// Where a channel's MCP messages go on this machine (ADR 0076): a local URL (<see cref="HttpUpstream"/>) or a
+/// stdio server the helper starts (<see cref="StdioUpstream"/>).
 /// </summary>
 public interface IUpstream
 {
@@ -65,6 +64,7 @@ public sealed class UpstreamChannel : IAsyncDisposable
     private readonly Action<string> _log;
     private readonly Channel<JsonElement> _inbound = Channel.CreateUnbounded<JsonElement>(new() { SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource _closedItself = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HashSet<RequestId> _pendingToolLists = [];
     private readonly Lock _lock = new();
     private readonly Task _run;
@@ -80,6 +80,12 @@ public sealed class UpstreamChannel : IAsyncDisposable
         _log = log;
         _run = Task.Run(RunAsync, cancellationToken: CancellationToken.None);
     }
+
+    /// <summary>
+    /// Completes when the channel closed from this side (the upstream failed or ended). The backend sends no
+    /// <c>close</c> back for it, so the owner has to dispose the channel.
+    /// </summary>
+    public Task ClosedItself => _closedItself.Task;
 
     /// <summary>Queues one JSON-RPC message from the backend.</summary>
     public void Enqueue(JsonElement message) => _inbound.Writer.TryWrite(message);
@@ -188,6 +194,10 @@ public sealed class UpstreamChannel : IAsyncDisposable
             catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Net.WebSockets.WebSocketException or ObjectDisposedException)
             {
                 // the bridge is going away anyway
+            }
+            finally
+            {
+                _closedItself.TrySetResult();
             }
         }
     }

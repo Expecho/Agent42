@@ -3737,6 +3737,21 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
   bytes on the real terminal; the 2026-09-20 amendment block)
 - **Verified:** 2026-11-24
 
+### A stdio server shares the bridge's console and environment: sanitize its stderr, strip the bridge key, never log its arguments
+
+- **Claim:** `StdioUpstream` starts a third-party process beside the confirmation prompt, so: **(1)** every stderr
+  line is sanitized, white space runs collapsed, cut at 200 characters and broken into 60-character pieces that
+  each carry `[server]` (a long line must not wrap into something that reads as a `Tool:` line); **(2)** `AGENT42_BRIDGE_KEY` is removed from the child's
+  environment; **(3)** only the executable name is logged, never the arguments (they may hold tokens) or an
+  exception message from launch or handshake (type name only; `StdioLaunchException` is the helper's own text).
+  Do not replace the launcher with the SDK's `StdioClientTransport`: on Windows it runs everything through
+  `cmd.exe /c` with partial escaping. Keep channel disposal off the socket receive loop.
+- **Enforced by:** `LocalBridgeHelperTests.Stdio_SanitizesServerStderr`, `Stdio_StripsBridgeKey_InheritsTheRest`,
+  `Stdio_StartupCheck_LogsCountNotArguments`, `Stdio_PassesArgumentsVerbatim` (the `.cmd` half runs on Windows
+  only; CI is Linux), `Client_SlowDispose_DoesNotStallOtherChannels`
+- **Evidence:** `tools/Agent42.LocalBridge/StdioUpstream.cs`, `tools/Agent42.LocalBridge/BridgeClient.cs` (`ChannelSet`)
+- **Verified:** 2026-12-26
+
 ### The Chrome extension cannot do three things a console helper can: set a socket header, see a 401, or stay awake on pings
 
 - **Claim:** three measured browser limits shape `tools/Agent42.ChromeExtension` (ADR 0109). Each has an obvious
