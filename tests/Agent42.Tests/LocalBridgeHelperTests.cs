@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Diagnostics;
 using Agent42.LocalBridge;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
+using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
 namespace Agent42.Tests;
@@ -388,6 +390,490 @@ public sealed class LocalBridgeHelperTests
         Assert.All(server.Requests, r => Assert.Null(r.SecFetchSite));
     }
 
+    // ---- stdio servers (ADR 0076 amendment): a real child process, tests/Agent42.StdioStub ----
+
+    private static string StubDll => Path.Combine(AppContext.BaseDirectory, "Agent42.StdioStub.dll");
+
+    private static string Dotnet => Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+
+    private static StdioUpstream Stub(ConcurrentQueue<string>? log = null, params string[] extra) =>
+        new(Dotnet, [StubDll, .. extra], line => log?.Enqueue(line));
+
+    private static Task<McpClient> ConnectStubAsync(IClientTransport upstream) => McpClient.CreateAsync(upstream);
+
+    private static async Task<string> CallAsync(McpClient client, string tool, Dictionary<string, object?>? arguments = null) =>
+        Assert.IsType<TextContentBlock>(Assert.Single((await client.CallToolAsync(tool, arguments)).Content)).Text;
+
+    private static async Task<int> ServerPidAsync(McpClient client) =>
+        int.Parse((await CallAsync(client, "env", new() { ["name"] = "PATH" })).Split('|')[^1], System.Globalization.CultureInfo.InvariantCulture);
+
+    private static Task AssertExitedAsync(int pid) => TestWait.WaitUntilAsync(() => HasExited(pid), $"process {pid} to exit");
+
+    private static bool HasExited(int pid)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    private static async Task<JsonRpcResponse> ExchangeAsync(RelayHarness relay, JsonRpcRequest request)
+    {
+        relay.FromBackend(request);
+        var response = Assert.IsType<JsonRpcResponse>(await relay.NextToBackendAsync());
+        Assert.Equal(request.Id, response.Id);
+        return response;
+    }
+
+    private static async Task InitializeAsync(RelayHarness relay)
+    {
+        await ExchangeAsync(relay, new JsonRpcRequest
+        {
+            Id = new RequestId("init"),
+            Method = RequestMethods.Initialize,
+            Params = JsonSerializer.SerializeToNode(
+                new InitializeRequestParams
+                {
+                    ProtocolVersion = "2025-06-18",
+                    ClientInfo = new Implementation { Name = "test", Version = "1" },
+                    Capabilities = new ClientCapabilities(),
+                }, McpJsonUtilities.DefaultOptions),
+        });
+        relay.FromBackend(new JsonRpcNotification { Method = NotificationMethods.InitializedNotification });
+    }
+
+    private static JsonRpcRequest ToolCall(int id, string name, object arguments) => new()
+    {
+        Id = new RequestId(id),
+        Method = RequestMethods.ToolsCall,
+        Params = new JsonObject { ["name"] = name, ["arguments"] = Args(arguments) },
+    };
+
+    [Fact]
+    public async Task Stdio_RoundTrip()
+    {
+        var gate = new ConfirmationGate(new ScriptedPrompt(ConfirmationAnswer.Allow));
+        var relay = new RelayHarness(gate, Stub());
+        await using var _ = relay.Channel;
+        await InitializeAsync(relay);
+
+        await ExchangeAsync(relay, new JsonRpcRequest { Id = new RequestId("list"), Method = RequestMethods.ToolsList });
+        var result = await ExchangeAsync(relay, ToolCall(1, "echo", new { text = "héllo wörld" }));
+
+        Assert.Equal("héllo wörld", result.Result!["content"]![0]!["text"]!.GetValue<string>());
+        Assert.True(gate.IsReadOnly("echo"));
+        Assert.False(gate.IsReadOnly("write"));
+    }
+
+    [Fact]
+    public async Task Stdio_DeniedCall_NeverReachesTheServer()
+    {
+        var marker = Path.Combine(Path.GetTempPath(), $"agent42-stub-{Guid.NewGuid():N}");
+        var prompt = new ScriptedPrompt(ConfirmationAnswer.Deny);
+        var relay = new RelayHarness(new ConfirmationGate(prompt), Stub());
+        await using var _ = relay.Channel;
+        await InitializeAsync(relay);
+
+        var denied = await ExchangeAsync(relay, ToolCall(1, "write", new { path = marker }));
+        // A later call answering proves the server has worked through everything sent before it.
+        prompt.Queued.Enqueue(ConfirmationAnswer.Allow);
+        await ExchangeAsync(relay, ToolCall(2, "echo", new { text = "done" }));
+
+        Assert.True(denied.Result!["isError"]!.GetValue<bool>());
+        Assert.False(File.Exists(marker));
+    }
+
+    [Fact]
+    public async Task Stdio_StripsBridgeKey_InheritsTheRest()
+    {
+        var previous = Environment.GetEnvironmentVariable(BridgeOptions.KeyVariable);
+        Environment.SetEnvironmentVariable(BridgeOptions.KeyVariable, "sk_bridge_secret");
+        Environment.SetEnvironmentVariable("AGENT42_STUB_TOKEN", "inherited");
+        try
+        {
+            await using var client = await ConnectStubAsync(Stub());
+
+            Assert.StartsWith("(unset)|", await CallAsync(client, "env", new() { ["name"] = BridgeOptions.KeyVariable }), StringComparison.Ordinal);
+            Assert.StartsWith("inherited|", await CallAsync(client, "env", new() { ["name"] = "AGENT42_STUB_TOKEN" }), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(BridgeOptions.KeyVariable, previous);
+            Environment.SetEnvironmentVariable("AGENT42_STUB_TOKEN", null);
+        }
+    }
+
+    [Fact]
+    public async Task Stdio_PassesArgumentsVerbatim()
+    {
+        string[] arguments = ["two words", @"C:\dir with space\", "a&b|c<d>e^f", "--yolo", "!x!", ""];
+        await using (var client = await ConnectStubAsync(Stub(extra: arguments)))
+        {
+            Assert.Equal(arguments, JsonSerializer.Deserialize<string[]>(await CallAsync(client, "args")));
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("agent42 shim ");
+        try
+        {
+            var shim = Path.Combine(directory.FullName, "stub.cmd");
+            await File.WriteAllTextAsync(shim, $"@\"{Dotnet}\" \"{StubDll}\" %*\r\n");
+            await using var client = await ConnectStubAsync(new StdioUpstream(Path.ChangeExtension(shim, null), arguments, _ => { }));
+
+            Assert.Equal(arguments, JsonSerializer.Deserialize<string[]>(await CallAsync(client, "args")));
+        }
+        finally
+        {
+            await DeleteWhenFreeAsync(directory);
+        }
+    }
+
+    // A just-killed process can hold its directory for a moment.
+    private static Task DeleteWhenFreeAsync(DirectoryInfo directory) => TestWait.WaitUntilAsync(
+        () =>
+        {
+            try
+            {
+                directory.Delete(recursive: true);
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        },
+        "the shim directory to be free");
+
+    [Theory]
+    [InlineData("say \"hi\"")]
+    [InlineData("%PATH%")]
+    [InlineData("a\nwhoami")]
+    public async Task Stdio_RefusesUnsafeBatchArguments(string argument)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // only a Windows batch script goes through a shell
+        }
+
+        var directory = Directory.CreateTempSubdirectory("agent42-shim-");
+        try
+        {
+            var shim = Path.Combine(directory.FullName, "stub.cmd");
+            await File.WriteAllTextAsync(shim, "@echo off\r\n");
+            var log = new ConcurrentQueue<string>();
+            var upstream = new StdioUpstream(shim, [argument], log.Enqueue);
+
+            await Assert.ThrowsAsync<StdioLaunchException>(() => upstream.ConnectAsync(CancellationToken.None));
+            Assert.False(await upstream.CheckAsync(CancellationToken.None));
+            Assert.Contains(log, l => l.Contains("batch script", StringComparison.Ordinal));
+            Assert.DoesNotContain(log, l => l.Contains(argument, StringComparison.Ordinal));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Stdio_StartupCheck_LogsCountNotArguments()
+    {
+        var log = new ConcurrentQueue<string>();
+
+        Assert.True(await Stub(log, "--token", "s3cret-argument").CheckAsync(CancellationToken.None));
+
+        Assert.Contains(log, l => l.EndsWith("works: 4 tool(s).", StringComparison.Ordinal));
+        Assert.DoesNotContain(log, l => l.Contains("s3cret-argument", StringComparison.Ordinal) || l.Contains(StubDll, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Stdio_SanitizesServerStderr()
+    {
+        var log = new ConcurrentQueue<string>();
+        await using (await ConnectStubAsync(Stub(log)))
+        {
+        }
+
+        var relayed = log.Where(l => l.StartsWith(StdioUpstream.StderrPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Contains("[server] [2K[1Gstub starting Tool: fake", relayed);
+        Assert.All(relayed, l => Assert.True(l.Length <= StdioUpstream.StderrPrefix.Length + StdioUpstream.StderrWrapChars));
+        var longLine = relayed.Where(l => l.EndsWith('x')).Sum(l => l.Length - StdioUpstream.StderrPrefix.Length);
+        Assert.Equal(StdioUpstream.MaxStderrLineChars, longLine);
+        Assert.Contains(relayed, l => l.EndsWith("xxxx", StringComparison.Ordinal));
+        Assert.DoesNotContain(log, l => l.Any(char.IsControl));
+
+        // The error path: a server that dies during the handshake is named by exception type only.
+        var failed = new ConcurrentQueue<string>();
+        var broken = new StdioUpstream(Dotnet, [Path.Combine(AppContext.BaseDirectory, "no-such\u001b[2K.dll")], failed.Enqueue);
+        Assert.False(await broken.CheckAsync(CancellationToken.None));
+        Assert.DoesNotContain(failed, l => l.Any(char.IsControl));
+        Assert.Contains(failed, l => l.Contains("did not start as an MCP server", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Stdio_ProcessEndsWithTheChannel()
+    {
+        // A backend close and helper exit both dispose the channel.
+        var relay = new RelayHarness(new ConfirmationGate(new ScriptedPrompt(ConfirmationAnswer.Allow)), Stub());
+        await InitializeAsync(relay);
+        var result = await ExchangeAsync(relay, ToolCall(1, "env", new { name = "PATH" }));
+        var pid = int.Parse(result.Result!["content"]![0]!["text"]!.GetValue<string>().Split('|')[^1], System.Globalization.CultureInfo.InvariantCulture);
+
+        await relay.Channel.DisposeAsync();
+        await AssertExitedAsync(pid);
+
+        // And so does disposing a client that holds the transport.
+        int clientPid;
+        await using (var client = await ConnectStubAsync(Stub()))
+        {
+            clientPid = await ServerPidAsync(client);
+        }
+
+        await AssertExitedAsync(clientPid);
+    }
+
+    // The helper closes the channel itself (here: a message it cannot read), and the server ignores its closed
+    // stdin, so only the kill ends it.
+    [Fact]
+    public async Task Stdio_ProcessEndsWithAFailedChannel_EvenWhenItIgnoresStdin()
+    {
+        var upstream = new StdioUpstream(Dotnet, [StubDll, "--linger"], _ => { }, TimeSpan.FromMilliseconds(500));
+        var relay = new RelayHarness(new ConfirmationGate(new ScriptedPrompt(ConfirmationAnswer.Allow)), upstream);
+        await InitializeAsync(relay);
+        var result = await ExchangeAsync(relay, ToolCall(1, "env", new { name = "PATH" }));
+        var pid = int.Parse(result.Result!["content"]![0]!["text"]!.GetValue<string>().Split('|')[^1], System.Globalization.CultureInfo.InvariantCulture);
+
+        relay.Channel.Enqueue(JsonSerializer.SerializeToElement(new { nonsense = true }));
+        await relay.Channel.ClosedItself.WaitAsync(TimeSpan.FromSeconds(10));
+        await relay.Channel.DisposeAsync();
+
+        await AssertExitedAsync(pid);
+    }
+
+    // Windows only: behind a .cmd shim the server is a grandchild, so the whole tree has to go.
+    [Fact]
+    public async Task Stdio_KillsTheTreeBehindABatchShim()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("agent42-tree-");
+        try
+        {
+            var shim = Path.Combine(directory.FullName, "stub.cmd");
+            await File.WriteAllTextAsync(shim, $"@\"{Dotnet}\" \"{StubDll}\" %*\r\n");
+            int pid;
+            await using (var client = await ConnectStubAsync(new StdioUpstream(shim, ["--linger"], _ => { }, TimeSpan.FromMilliseconds(500))))
+            {
+                pid = await ServerPidAsync(client);
+            }
+
+            await AssertExitedAsync(pid);
+        }
+        finally
+        {
+            await DeleteWhenFreeAsync(directory);
+        }
+    }
+
+    [Fact]
+    public async Task Stdio_StartupCheck_CancelledReturnsQuietly()
+    {
+        var log = new ConcurrentQueue<string>();
+        using var stop = new CancellationTokenSource();
+        await stop.CancelAsync();
+
+        Assert.False(await Stub(log).CheckAsync(stop.Token));
+
+        Assert.DoesNotContain(log, l => l.Contains("did not start", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Options_Stdio_TakesTheRestVerbatim()
+    {
+        var env = new Dictionary<string, string?> { [BridgeOptions.KeyVariable] = "sk_bridge_x" };
+
+        var (options, error) = BridgeOptions.Parse(
+            ["--server", "https://chat.example", "--stdio", "--", "/opt/my tools/server", "--yolo", "--upstream", "a b", "--"],
+            k => env.GetValueOrDefault(k));
+
+        Assert.Null(error);
+        Assert.Equal(["/opt/my tools/server", "--yolo", "--upstream", "a b", "--"], options!.Stdio);
+        Assert.False(options.Yolo);
+        Assert.Equal("server", options.UpstreamName);
+    }
+
+    [Theory]
+    [InlineData("--upstream http://127.0.0.1:1/mcp --stdio -- cmd")]
+    [InlineData("--stdio cmd")]
+    [InlineData("--stdio")]
+    [InlineData("--stdio --")]
+    [InlineData("-- cmd")]
+    public void Options_Stdio_RejectsBadCombinations(string rest)
+    {
+        var (options, error) = BridgeOptions.Parse(
+            ["--server", "https://chat.example", .. rest.Split(' ')], _ => "sk_bridge_x");
+
+        Assert.Null(options);
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public async Task Stdio_StartupCheck_FailsOnBadCommand()
+    {
+        var log = new ConcurrentQueue<string>();
+        Assert.False(await new StdioUpstream("agent42-no-such-command", [], log.Enqueue).CheckAsync(CancellationToken.None));
+
+        var previous = Environment.GetEnvironmentVariable(BridgeOptions.KeyVariable);
+        Environment.SetEnvironmentVariable(BridgeOptions.KeyVariable, "sk_bridge_x");
+        try
+        {
+            var exit = await Agent42.LocalBridge.Program.Main(
+                ["--server", "http://127.0.0.1:1", "--stdio", "--", "agent42-no-such-command"]);
+
+            Assert.Equal(2, exit);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(BridgeOptions.KeyVariable, previous);
+        }
+    }
+
+    // Channel 1's teardown is held open; channel 2 must still be served, channel 3 (closed by the helper itself,
+    // so the backend never says close) must be disposed, and RunAsync must not return before all are.
+    [Fact]
+    public async Task Client_SlowDispose_DoesNotStallOtherChannels()
+    {
+        var upstream = new SlowDisposeUpstream();
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
+        await using var app = builder.Build();
+        app.UseWebSockets();
+        app.Run(async http =>
+        {
+            using var socket = await http.WebSockets.AcceptWebSocketAsync();
+            Task SendAsync(BridgeEnvelope envelope) => socket.SendAsync(
+                System.Text.Encoding.UTF8.GetBytes(envelope.Serialize()), System.Net.WebSockets.WebSocketMessageType.Text, true, stop.Token);
+            var list = JsonSerializer.SerializeToElement<JsonRpcMessage>(
+                new JsonRpcRequest { Id = new RequestId(1), Method = RequestMethods.ToolsList }, McpJsonUtilities.DefaultOptions);
+
+            await SendAsync(new BridgeEnvelope(1, BridgeEnvelope.Open));
+            await SendAsync(new BridgeEnvelope(2, BridgeEnvelope.Open));
+            await upstream.Connections(2);
+            await SendAsync(new BridgeEnvelope(1, BridgeEnvelope.Close));
+            await SendAsync(new BridgeEnvelope(2, BridgeEnvelope.MessageType, list));
+
+            var buffer = new byte[64 * 1024];
+            await socket.ReceiveAsync(buffer, stop.Token);
+            answered.TrySetResult();
+
+            await SendAsync(new BridgeEnvelope(3, BridgeEnvelope.Open));
+            await upstream.Connections(3);
+            upstream.EndSession(2);
+            await socket.ReceiveAsync(buffer, stop.Token); // the helper's own close for channel 3
+            await Task.Delay(Timeout.Infinite, http.RequestAborted);
+        });
+        await app.StartAsync();
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+
+        var options = new BridgeOptions(new Uri(address), BridgeOptions.DefaultUpstream, "sk_bridge_k", new HashSet<string>());
+        var client = new BridgeClient(options, upstream, new ConfirmationGate(new ScriptedPrompt(ConfirmationAnswer.Deny)), _ => { });
+        using var run = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        var running = client.RunAsync(run.Token);
+
+        await answered.Task.WaitAsync(stop.Token);
+        await upstream.Connections(3); // the server opens it after that answer
+        await upstream.DisposalOf(2); // the self-closed channel, while the socket is still up
+        await run.CancelAsync();
+        Assert.False(await Task.WhenAny(running, Task.Delay(300)) == running, "returned with a disposal still running");
+
+        upstream.Release();
+        Assert.Equal(BridgeExit.Cancelled, await running.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    /// <summary>Sessions whose disposal is held open for the first one; any can be ended from the server side.</summary>
+    private sealed class SlowDisposeUpstream : IUpstream
+    {
+        private readonly List<Session> _sessions = [];
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<ITransport> ConnectAsync(CancellationToken cancellationToken)
+        {
+            lock (_sessions)
+            {
+                var session = new Session(_sessions.Count == 0 ? _release.Task : Task.CompletedTask);
+                _sessions.Add(session);
+                return Task.FromResult<ITransport>(session);
+            }
+        }
+
+        public void Release() => _release.TrySetResult();
+
+        public void EndSession(int index) => At(index).End();
+
+        public Task DisposalOf(int index) => At(index).Disposed.WaitAsync(TimeSpan.FromSeconds(10));
+
+        public Task Connections(int count) => TestWait.WaitUntilAsync(() => Count() >= count, $"{count} connections");
+
+        private int Count()
+        {
+            lock (_sessions)
+            {
+                return _sessions.Count;
+            }
+        }
+
+        private Session At(int index)
+        {
+            lock (_sessions)
+            {
+                return _sessions[index];
+            }
+        }
+
+        private sealed class Session : TransportBase
+        {
+            private readonly Task _hold;
+            private readonly TaskCompletionSource _disposed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public Session(Task hold)
+                : base("slow-dispose", NullLoggerFactory.Instance)
+            {
+                _hold = hold;
+                SetConnected();
+            }
+
+            public Task Disposed => _disposed.Task;
+
+            public void End() => SetDisconnected();
+
+            public override Task SendMessageAsync(JsonRpcMessage message, CancellationToken cancellationToken = default) =>
+                message is JsonRpcRequest request
+                    ? WriteMessageAsync(new JsonRpcResponse { Id = request.Id, Result = new JsonObject() }, cancellationToken)
+                    : Task.CompletedTask;
+
+            public override async ValueTask DisposeAsync()
+            {
+                await _hold;
+                SetDisconnected();
+                _disposed.TrySetResult();
+            }
+        }
+    }
+
     private static BridgeClient NewClient(
         Uri server, List<TimeSpan> delays, int stopAfter = int.MaxValue, CancellationTokenSource? stop = null, string key = "sk_bridge_k")
     {
@@ -459,10 +945,10 @@ public sealed class LocalBridgeHelperTests
         private readonly System.Threading.Channels.Channel<JsonRpcMessage> _toBackend =
             System.Threading.Channels.Channel.CreateUnbounded<JsonRpcMessage>();
 
-        public RelayHarness(ConfirmationGate gate)
+        public RelayHarness(ConfirmationGate gate, IUpstream? upstream = null)
         {
             Upstream = new FakeUpstream();
-            Channel = new UpstreamChannel(1, Upstream, gate, envelope =>
+            Channel = new UpstreamChannel(1, upstream ?? Upstream, gate, envelope =>
             {
                 if (envelope.Message is { } message)
                 {

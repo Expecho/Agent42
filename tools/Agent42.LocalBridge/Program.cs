@@ -42,11 +42,23 @@ public static class Program
 
         if (options.Yolo)
         {
-            Log("--yolo: EVERY tool call runs without asking, including ones that drive your signed-in browser.");
+            Log("--yolo: EVERY tool call runs without asking, including ones that act in your signed-in browser or on this computer.");
+        }
+
+        IUpstream upstream = new HttpUpstream(options.Upstream);
+        if (options.Stdio is { } commandLine)
+        {
+            var stdio = new StdioUpstream(commandLine[0], [.. commandLine.Skip(1)], Log);
+            if (!await stdio.CheckAsync(stop.Token))
+            {
+                return stop.IsCancellationRequested ? 0 : 2;
+            }
+
+            upstream = stdio;
         }
 
         var gate = new ConfirmationGate(new ConsolePrompt(), options.AutoApprove, allowAll: options.Yolo);
-        var client = new BridgeClient(options, new HttpUpstream(options.Upstream), gate, Log);
+        var client = new BridgeClient(options, upstream, gate, Log);
         return await client.RunAsync(stop.Token) switch
         {
             BridgeExit.Unauthorized => 1,
@@ -96,7 +108,7 @@ public sealed class ConsolePrompt : IConfirmationPrompt
         }
 
         Console.WriteLine();
-        Console.WriteLine("──── Agent42 wants to run a browser action ────");
+        Console.WriteLine("──── Agent42 wants to call a tool ────");
         Console.WriteLine($"Tool: {toolName}");
         Console.WriteLine("Arguments:");
         Console.WriteLine(arguments);

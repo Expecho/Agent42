@@ -121,7 +121,7 @@ public sealed class BridgeClient
         try
         {
             await socket.ConnectAsync(SocketUri(_options.Server), cancellationToken);
-            _log($"connected to {_options.Server}; relaying to {_options.Upstream}.");
+            _log($"connected to {_options.Server}; relaying to {_options.UpstreamName}.");
             await ServeAsync(socket, cancellationToken);
             if (socket.CloseStatusDescription == ReplacedCloseReason)
             {
@@ -152,7 +152,7 @@ public sealed class BridgeClient
     private async Task ServeAsync(ClientWebSocket socket, CancellationToken cancellationToken)
     {
         var sendGate = new SemaphoreSlim(1, 1);
-        var channels = new Dictionary<int, UpstreamChannel>();
+        var channels = new ChannelSet(_log);
 
         async Task SendAsync(BridgeEnvelope envelope)
         {
@@ -178,32 +178,100 @@ public sealed class BridgeClient
                     return;
                 }
 
-                await DispatchAsync(BridgeEnvelope.TryParse(text), channels, SendAsync);
+                Dispatch(BridgeEnvelope.TryParse(text), channels, SendAsync);
             }
         }
         finally
         {
-            foreach (var channel in channels.Values)
-            {
-                await channel.DisposeAsync();
-            }
+            // Waited for, so no child process outlives the helper.
+            await channels.CloseAllAsync();
         }
     }
 
-    private async Task DispatchAsync(BridgeEnvelope? envelope, Dictionary<int, UpstreamChannel> channels, Func<BridgeEnvelope, Task> send)
+    private void Dispatch(BridgeEnvelope? envelope, ChannelSet channels, Func<BridgeEnvelope, Task> send)
     {
         switch (envelope)
         {
-            case { Type: BridgeEnvelope.Open } open when !channels.ContainsKey(open.Channel):
-                channels[open.Channel] = new UpstreamChannel(open.Channel, _upstream, _gate, send, _log);
+            case { Type: BridgeEnvelope.Open } open when channels.Find(open.Channel) is null:
+                channels.Add(open.Channel, new UpstreamChannel(open.Channel, _upstream, _gate, send, _log));
                 break;
-            case { Type: BridgeEnvelope.MessageType, Message: { } message } frame
-                when channels.TryGetValue(frame.Channel, out var channel):
-                channel.Enqueue(message);
+            case { Type: BridgeEnvelope.MessageType, Message: { } message } frame:
+                channels.Find(frame.Channel)?.Enqueue(message);
                 break;
-            case { Type: BridgeEnvelope.Close } close when channels.Remove(close.Channel, out var closed):
-                await closed.DisposeAsync();
+            case { Type: BridgeEnvelope.Close } close:
+                channels.Close(close.Channel);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// One connection's channels. Disposal runs beside the receive loop: stopping a child process takes seconds,
+    /// and every other channel and the keep-alive answer would wait behind it.
+    /// </summary>
+    private sealed class ChannelSet(Action<string> log)
+    {
+        private readonly Dictionary<int, UpstreamChannel> _open = [];
+        private readonly List<Task> _closing = [];
+        private readonly Lock _lock = new();
+
+        public UpstreamChannel? Find(int id)
+        {
+            lock (_lock)
+            {
+                return _open.GetValueOrDefault(id);
+            }
+        }
+
+        public void Add(int id, UpstreamChannel channel)
+        {
+            lock (_lock)
+            {
+                _open[id] = channel;
+            }
+
+            _ = channel.ClosedItself.ContinueWith(_ => Close(id, channel), TaskScheduler.Default);
+        }
+
+        /// <summary>Removes and disposes a channel; with <paramref name="only"/>, not one that reused the id.</summary>
+        public void Close(int id, UpstreamChannel? only = null)
+        {
+            lock (_lock)
+            {
+                if (_open.TryGetValue(id, out var channel) && (only is null || channel == only))
+                {
+                    _open.Remove(id);
+                    _closing.RemoveAll(t => t.IsCompleted);
+                    _closing.Add(Task.Run(() => DisposeAsync(id, channel)));
+                }
+            }
+        }
+
+        public async Task CloseAllAsync()
+        {
+            Task[] closing;
+            lock (_lock)
+            {
+                foreach (var id in _open.Keys.ToArray())
+                {
+                    Close(id);
+                }
+
+                closing = [.. _closing];
+            }
+
+            await Task.WhenAll(closing);
+        }
+
+        private async Task DisposeAsync(int id, UpstreamChannel channel)
+        {
+            try
+            {
+                await channel.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                log($"channel {id}: closing failed ({ex.GetType().Name}).");
+            }
         }
     }
 

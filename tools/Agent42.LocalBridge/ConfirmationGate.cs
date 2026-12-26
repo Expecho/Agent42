@@ -69,9 +69,9 @@ public sealed partial class ConfirmationGate
     /// <summary>Largest argument text a person is asked to review. Beyond it the call is denied.</summary>
     public const int MaxReviewableArgChars = 20_000;
 
-    public const string DeclinedText = "The user declined this browser action.";
-    public const string TooLargeText = "The browser action was too large to review, so it was declined.";
-    public const string TimedOutText = "The user did not answer in time, so the browser action was declined.";
+    public const string DeclinedText = "The user declined this tool call.";
+    public const string TooLargeText = "The tool call was too large to review, so it was declined.";
+    public const string TimedOutText = "The user did not answer in time, so the tool call was declined.";
 
     public static readonly TimeSpan DefaultConfirmTimeout = TimeSpan.FromSeconds(60);
 
