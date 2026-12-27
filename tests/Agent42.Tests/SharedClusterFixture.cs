@@ -30,8 +30,14 @@ public class SharedClusterFixture : IAsyncLifetime
         var builder = new TestClusterBuilder();
         builder.Options.ConfigureFileLogging = false;
         builder.AddSiloBuilderConfigurator<TestSiloConfigurator>();
+        ConfigureCluster(builder);
         Cluster = builder.Build();
         await Cluster.DeployAsync();
+    }
+
+    /// <summary>Extra silo configurators for one class's cluster, applied after the shared one.</summary>
+    protected virtual void ConfigureCluster(TestClusterBuilder builder)
+    {
     }
 
     public virtual async Task DisposeAsync() => await Cluster.DisposeAsync();

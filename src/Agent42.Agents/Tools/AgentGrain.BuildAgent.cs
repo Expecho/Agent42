@@ -230,6 +230,7 @@ public sealed partial class AgentGrain
     private List<AITool> SelectableTools(ModelCapabilities capabilities, HashSet<string> enabled, bool hostedTools)
     {
         var tools = WithDraftOnlyBuiltIns(ApplyToolFilters([.. BuiltInTools(hostedTools), .. MailWatchTools(capabilities, enabled)], enabled));
+        AddAppTools(tools, capabilities);
         WrapMcpTools(tools, capabilities, enabled);
         return tools;
     }
@@ -340,6 +341,8 @@ public sealed partial class AgentGrain
             .. _backgroundRunTools.Functions(),
             // canvas_list + canvas_push + canvas_update (plan canvas-chat-push): the user's canvas store through a port, which no hosted tool provides.
             .. _canvasTools.Functions(),
+            // build_app + list_apps (ADR 0182): none when apps are off. The per-app run tools are added after the filter.
+            .. _appTools.AuthoringFunctions(),
         ];
         if (hostedTools)
         {
@@ -450,6 +453,7 @@ public sealed partial class AgentGrain
         // Rebuild the agent so the new selection reaches the model from the next turn — same
         // snapshot→rebuild→restore→write shape as RegisterDocumentAsync and BindAgentAsync. Do NOT invent a
         // new rebuild path. A no-op on an empty session; the write is what makes it survive deactivation.
+        await RefreshAppsAsync();
         var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _agent = BuildAgent(_modelId);
         _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);

@@ -370,6 +370,8 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // activation silently ignore them. Best-effort: a missing or corrupt package costs that one skill.
         _userSkills = (await _userSkillProvider.GetForUserAsync(_userId, cancellationToken)).Skills;
 
+        CreateAppTools();
+        await RefreshAppsAsync();
         _agent = BuildAgent(_modelId);
 
         _session = _state.State.SerializedSession is { Length: > 0 } serialized
@@ -436,6 +438,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         // uniform and avoids relying on an empty session being portable across instances.
         var snapshot = await _agent.SerializeSessionAsync(_session, cancellationToken: CancellationToken.None);
         _modelId = binding.Model;
+        await RefreshAppsAsync();
         _agent = BuildAgent(binding.Model);
         _session = await _agent.DeserializeSessionAsync(snapshot, cancellationToken: CancellationToken.None);
 
@@ -2048,6 +2051,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     private async Task<List<AgentStreamEvent>> PreTurnMcpNoticesAsync(bool interactive)
     {
         await ReResolveMcpAfterReconnectAsync(interactive);
+        await RefreshAppsForTurnAsync();
         return TakeMcpReauthNotices(McpServersNeedingReauth(), interactive);
     }
 
