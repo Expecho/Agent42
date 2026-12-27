@@ -61,6 +61,8 @@ diagrams and code) see [`docs/features/`](docs/features/README.md). Features tha
   and charts render inline, in the chat and in share links.
 - **Artifacts** — the model builds pages, small apps, SVG diagrams, documents and code files that open
   in a sandboxed side pane, with versions, copy and download; share links show them too.
+- **Apps** — a chat writes a small .NET program, you approve it, and it runs as a tool or on a schedule.
+  It runs inside the server without a sandbox: [`docs/features/user-apps.md`](docs/features/user-apps.md).
 - **Follow-up suggestions** — up to three suggested next prompts under each reply; tap one to
   send it.
 - **Conversation history** — every chat is saved and listed in the sidebar, so you can leave

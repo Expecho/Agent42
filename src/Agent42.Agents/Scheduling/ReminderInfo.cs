@@ -22,4 +22,7 @@ public sealed record ReminderInfo(
     // Schedule is the calendar rule frozen in the zone it was created in; NextDueUtc is the occurrence the next
     // tick represents, which makes the tick idempotent (a tick before it does nothing).
     [property: Id(6)] ReminderSchedule? Schedule = null,
-    [property: Id(7)] DateTimeOffset? NextDueUtc = null);
+    [property: Id(7)] DateTimeOffset? NextDueUtc = null,
+    // An app reminder (ADR 0182): the tick runs this app with this input instead of sending Prompt to the model.
+    [property: Id(8)] string? AppName = null,
+    [property: Id(9)] string? AppInput = null);

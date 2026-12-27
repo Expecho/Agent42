@@ -40,6 +40,17 @@ jobs:
         working-directory: tests/e2e
       - name: Build and start the stack
         run: $COMPOSE up -d --build
+      # ADR 0182: a same-uid process (a user app, a Copilot shell) must not read the host process. The first line is the
+      # positive control: without it a probe that cannot run at all would look like a pass.
+      - name: Probe that the host process is unreadable
+        run: |
+          $COMPOSE exec -T app sh -c '
+            cat /proc/self/environ >/dev/null || { echo "probe cannot read any environ"; exit 1; }
+            if cat /proc/1/environ >/dev/null 2>&1; then echo "host environ is readable"; exit 1; fi
+            if head -c1 /proc/1/maps >/dev/null 2>&1; then echo "host maps are readable"; exit 1; fi
+            if ls /tmp/dotnet-diagnostic-1-* >/dev/null 2>&1; then echo "host has a diagnostics socket"; exit 1; fi
+            dotnet --list-sdks | grep -q . || { echo "no SDK in the image"; exit 1; }
+          '
       - name: Run the self-host smoke
         run: npx --no-install playwright test selfhost
         working-directory: tests/e2e

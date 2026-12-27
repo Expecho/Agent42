@@ -11,6 +11,9 @@ using Microsoft.Extensions.AI;
 using OpenTelemetry.Instrumentation.AspNetCore;
 using Orleans.Dashboard;
 
+// First, before anything holds a secret in memory: user apps and shells run as the same uid (ADR 0182).
+ProcessHardening.MakeNonDumpable();
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Who authenticates the caller (ADR 0145): Easy Auth in front of the app (the default; absent changes nothing and prod's
@@ -172,6 +175,9 @@ builder.Services.AddCanvasMaps(builder.Configuration);
 // container (files when self-hosting), so a dead socket, an F5 or a second device can rejoin a turn in flight.
 builder.Services.AddChatTurns(builder.Configuration);
 builder.Services.AddInFlightShutdown(builder.Configuration); // ADR 0174: the Interrupted barrier at the silo's Active stage + the host's shutdown timeout
+
+// User apps (ADR 0182): agent-written apps the user approves. Apps:Enabled=false registers nothing.
+builder.Services.AddUserApps(builder.Configuration);
 
 // Single-agent background runs (ADR 0165): one prompt detached to run in its own chat through the resumable-turn runner above, with
 // its result posted back to the origin. After AddChatTurns, before AddAgent42Silo (it is the grain's launcher port).

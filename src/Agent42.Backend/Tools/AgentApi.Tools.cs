@@ -80,10 +80,19 @@ public static partial class AgentApi
             // /api/speech pattern). Only the DESCRIPTOR is hidden; the `memory` key stays in
             // AllSelectableToolKeys so the null == all sentinel and stored selections are untouched.
             var memoryAvailable = http.RequestServices.GetService<HindsightIntegration>()?.Client is not null;
+            // User apps (ADR 0182): no rows at all when apps are off; one row per APPROVED app otherwise.
+            var appsOn = http.RequestServices.GetService<IAppService>() is not null;
+            var appDescriptors = appsOn
+                ? (await grains.GetGrain<IUserAppsGrain>(userId).GetAsync()).Apps
+                    .Where(a => a.Approved is not null)
+                    .Select(a => new ToolDescriptor(
+                        ToolCatalog.AppKey(a.Name), a.Name, RequiresHostedTools: false, Description: a.Approved!.Description))
+                : [];
             var staticDescriptors = ToolCatalog.Descriptors
-                .Where(d => memoryAvailable || d.Key != ToolCatalog.Memory);
+                .Where(d => memoryAvailable || d.Key != ToolCatalog.Memory)
+                .Where(d => appsOn || d.Key != ToolCatalog.AppBuilder);
             return Results.Json<IReadOnlyList<ToolDescriptor>>(
-                [.. staticDescriptors, .. skillDescriptors, .. mcpDescriptors]);
+                [.. staticDescriptors, .. skillDescriptors, .. mcpDescriptors, .. appDescriptors]);
         });
 
         // The EFFECTIVE tools for one conversation (override ?? user-default ?? all), so the composer popover

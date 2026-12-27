@@ -44,6 +44,10 @@ Format — every entry MUST have `evidence:` (a repo path) and `verified:` (date
 
 ## Constraints
 
+### App tools are added after the static tool filter, and only an explicit `app:{name}` key grants one (ADR 0182)
+
+`ToolCatalog.IsToolEnabled` passes any unmapped name, so an app function added before the filter, or gated by it, would be on for everyone with a `null` selection. `AgentGrain.AddAppTools` and `FleetAppTools` check the explicit key, and the run function re-checks selection and approved hash at call time. Keep new doors call-only: authoring and scheduling go through `AppTools.AuthoringRefusal`. An app report turn must stay on a bare `GetClient(...)` call with no tools, and keeps its `AppReportTurns.Marker` so edit/regenerate can't re-run it as a normal turn. Evidence: `src/Agent42.Agents/Apps/AgentGrain.Apps.cs`, `tests/Agent42.Tests/AppScheduleTests.cs`. Verified 2026-12-27.
+
 ### Chrome on Android flags interim speech results as `isFinal` with `confidence: 0`
 
 - **Claim:** Voice dictation cannot be verified on desktop alone. Desktop Edge/Chrome and
@@ -607,7 +611,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** adding a sidecar is not free and not independent. Azure Container Apps bills the
   **per-replica** total, and the **sum** of CPU/memory across every container in the replica must land on
   an allowed combination (CPU in 0.25 steps, memory ≈ 2 GiB per CPU) — an invalid sum is rejected at
-  deploy, not at authoring. (Defaults at the 2026-11-21 audit: backend `0.25 CPU / 0.5Gi` + sidecar `0.5 CPU / 1Gi` = `0.75 CPU / 1.5Gi` per replica, `infra/main.bicep`.)
+  deploy, not at authoring. (Defaults since ADR 0182: backend `0.5 CPU / 1Gi` + sidecar `0.5 CPU / 1Gi` = `1.0 CPU / 2Gi` per replica, `infra/main.bicep`; with Signal on the backend is `1.0 / 2Gi`.)
   The sidecar's cost history: ADR 0011, "Operational".
   The replica count defaults to 1 (`maxReplicas` default 1, at most 10, ADR 0181), so there is one sidecar per replica: every extra replica adds one more sidecar and the whole per-replica total again. `az bicep build` will not catch a bad combination; an
   `az deployment group validate` against the real RG will.

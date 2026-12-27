@@ -30,7 +30,8 @@ public sealed partial class FleetToolCatalog(
     HindsightIntegration? memory = null,
     IChatSearchIndex? chatSearch = null,
     IPushNotificationSender? push = null,
-    IUserWebSearchResolver? webSearchResolver = null)
+    IUserWebSearchResolver? webSearchResolver = null,
+    IAppService? apps = null)
 {
     /// <summary>The names of the personal tools (ADR 0144), reserved even when absent so an MCP tool can't take one.</summary>
     public static readonly IReadOnlyList<string> PersonalToolNames =
@@ -65,12 +66,25 @@ public sealed partial class FleetToolCatalog(
             : FleetSkillTools.Select((await skills.GetForUserAsync(context.UserId, cancellationToken)).Skills, enabled,
                 webSearch is null ? new HashSet<string>() : new HashSet<string> { ToolCatalog.WebSearch });
         var personal = PersonalTools(context, enabled, selectedSkills);
+        personal.AddRange(await AppToolsAsync(context.UserId, enabled));
         // ADR 0160: the one async read. A key change mid-task is not picked up; the tool re-resolves per call.
         var pageReader = webSearch is not null && webSearchResolver is not null && enabled.Contains(ToolCatalog.WebSearch)
             && await webSearchResolver.ResolvePageReaderAsync(context.UserId, cancellationToken) is not null;
         // ADR 0160: a chat-started task's request is written by the model (ADR 0115), so its URLs never seed the allowlist.
         var seedRequest = context.RequestFromUser ? context.Request : "";
         return new(Build(selection, seedRequest, servers, context.Interaction, context.DocumentTools, personal, context.UserId, pageReader), selectedSkills);
+    }
+
+    // ADR 0182: read only when the selection names an app; null (= all) never does.
+    private async Task<IReadOnlyList<AIFunction>> AppToolsAsync(string userId, HashSet<string> enabled)
+    {
+        if (apps is null || !enabled.Any(ToolCatalog.IsAppKey))
+        {
+            return [];
+        }
+
+        var snapshot = await grains.GetGrain<IUserAppsGrain>(userId).GetAsync();
+        return new FleetAppTools(apps, snapshot.Apps, enabled, userId, logger).Tools;
     }
 
     // The personal tools of ADR 0144, each family behind its own gate (see the type's remarks).
@@ -134,18 +148,18 @@ public sealed partial class FleetToolCatalog(
                 .OfType<AIFunction>());
         }
 
-        // The web tools are ours, so they sit outside Usable (which reserves read_web_page against MCP) but their names are taken.
-        return [.. documentTools ?? [], .. personalTools ?? [], .. webTools, .. Usable(tools, webTools)];
+        // Our own tools sit outside Usable (which reserves read_web_page against MCP), but their names are taken.
+        return [.. documentTools ?? [], .. personalTools ?? [], .. webTools, .. Usable(tools, [.. webTools, .. personalTools ?? []])];
     }
 
-    private List<AIFunction> Usable(List<AIFunction> tools, List<AIFunction> webTools)
+    private List<AIFunction> Usable(List<AIFunction> tools, List<AIFunction> ownTools)
     {
         var names = new HashSet<string>(StringComparer.Ordinal)
         {
             "write_artifact", "read_artifact", "list_artifacts", "note_set", "note_get", "delegate_to_team",
             ToolCatalog.ReadWebPage, FleetDocumentTools.SearchName, FleetDocumentTools.ReadName,
         };
-        names.UnionWith(webTools.Select(t => t.Name));
+        names.UnionWith(ownTools.Select(t => t.Name));
         names.UnionWith(PersonalToolNames);
         names.UnionWith(FleetCanvas.ToolNames);
         names.UnionWith(FleetTodos.ToolNames);

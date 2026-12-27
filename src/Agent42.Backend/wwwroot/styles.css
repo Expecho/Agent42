@@ -2934,6 +2934,12 @@ body {
   gap: 6px;
 }
 
+/* Settings > Apps (ADR 0182). */
+.apps__app { border: 1px solid var(--line); border-radius: 6px; background: var(--bg-inset); padding: 8px 10px; }
+.apps__state { font-weight: 600; margin: 8px 0 4px; }
+.apps__block summary { cursor: pointer; margin: 4px 0; }
+.apps__code { max-height: 320px; overflow: auto; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: 400 11.5px var(--mono); white-space: pre; }
+
 .providers__empty {
   color: var(--ink-faint);
   font: 400 11.5px var(--mono);

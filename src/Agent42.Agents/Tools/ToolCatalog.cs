@@ -206,6 +206,19 @@ public static class ToolCatalog
     /// </summary>
     public const string Canvas = "canvas";
 
+    /// <summary>Writing, listing and scheduling the user's own apps (ADR 0182). Running one is <see cref="AppKey"/>.</summary>
+    public const string AppBuilder = "app_builder";
+
+    /// <summary>
+    /// The key prefix of one approved app. Unlike every other key it is NEVER implied by the <c>null == all</c>
+    /// selection (ADR 0182, deliberately unlike ADR 0021): a new app is off everywhere until ticked.
+    /// </summary>
+    public const string AppKeyPrefix = "app:";
+
+    public static string AppKey(string name) => AppKeyPrefix + name;
+
+    public static bool IsAppKey(string key) => key.StartsWith(AppKeyPrefix, StringComparison.Ordinal);
+
     /// <summary>
     /// The agent-skills <b>wildcard</b> ("all skills") meta-key (per-skill selectable tools, amends 0021).
     /// Each skill is individually selectable as a per-skill key <c>skill:{name}</c> (see
@@ -258,7 +271,7 @@ public static class ToolCatalog
     public static IReadOnlyList<string> AllSelectableToolKeys { get; } =
         [
             WebSearch, Location, Scheduling, Skills, CodeInterpreter, Mcp, Memory, ReadWebDocument, PushNotification,
-            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background, Canvas,
+            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background, Canvas, AppBuilder,
         ];
 
     // Maps a REGISTERED tool's Name to its logical key. get_date is deliberately absent (always-on).
@@ -293,6 +306,9 @@ public static class ToolCatalog
         [FleetToolLimits.CanvasToolName] = Fleet,
         [BackgroundRunToolLimits.StartToolName] = Background,
         [CanvasToolLimits.ListToolName] = Canvas,
+        [AppToolLimits.BuildName] = AppBuilder,
+        [AppToolLimits.ListName] = AppBuilder,
+        [AppToolLimits.ScheduleName] = AppBuilder,
         [CanvasToolLimits.PushToolName] = Canvas,
         [CanvasToolLimits.UpdateToolName] = Canvas,
         [CodeInterpreter] = CodeInterpreter,
@@ -382,6 +398,9 @@ public static class ToolCatalog
         // an Agent42 store. The description names what is consented to: the assistant writing to your boards on its own.
         new(Canvas, "Canvas", RequiresHostedTools: false,
             Description: "Lets the assistant put charts, tables, status cards, notes and diagrams on your canvases and update what it put there, then link you to them."),
+        // AppBuilder (ADR 0182) is LAST for the same order-stability reason.
+        new(AppBuilder, "App builder", RequiresHostedTools: false,
+            Description: "Lets the assistant write and schedule small apps of your own. Each needs your approval, and is ticked separately."),
     ];
 
     /// <summary>The logical key for a registered tool name, or null (e.g. <c>get_date</c>, or an unmapped tool).</summary>
@@ -514,6 +533,7 @@ public static class ToolCatalog
                 .. AllSelectableToolKeys.Where(tools.Contains),
                 .. tools.Where(IsSkillKey).Distinct(),
                 .. tools.Where(IsMcpServerKey).Distinct(),
+                .. tools.Where(IsAppKey).Distinct(),
             ];
 }
 

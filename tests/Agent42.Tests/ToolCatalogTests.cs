@@ -224,11 +224,11 @@ public class ToolCatalogTests
     public void BrowserToolsAndSharedState_AreAppendedLast_AndMapTheirTools()
     {
         Assert.Equal(
-            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas],
-            ToolCatalog.AllSelectableToolKeys.TakeLast(6));
+            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas, ToolCatalog.AppBuilder],
+            ToolCatalog.AllSelectableToolKeys.TakeLast(7));
         Assert.Equal(
-            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas],
-            ToolCatalog.Descriptors.TakeLast(6).Select(d => d.Key));
+            [ToolCatalog.BrowserTools, ToolCatalog.SharedState, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas, ToolCatalog.AppBuilder],
+            ToolCatalog.Descriptors.TakeLast(7).Select(d => d.Key));
 
         foreach (var tool in BrowserToolNames)
         {
@@ -243,8 +243,8 @@ public class ToolCatalogTests
     public void ReadDocument_SitsBeforeBrowserTools_AndIsDescribed()
     {
         // Counted from the end, so each key appended after it (fleet, background runs) moves it one further in.
-        Assert.Equal(ToolCatalog.ReadDocument, ToolCatalog.AllSelectableToolKeys[^7]);
-        var descriptor = ToolCatalog.Descriptors[^7];
+        Assert.Equal(ToolCatalog.ReadDocument, ToolCatalog.AllSelectableToolKeys[^8]);
+        var descriptor = ToolCatalog.Descriptors[^8];
         Assert.Equal(ToolCatalog.ReadDocument, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -271,8 +271,8 @@ public class ToolCatalogTests
     [Fact]
     public void PastChats_IsSelectable_Described_AndMapsBothTools()
     {
-        Assert.Equal(ToolCatalog.PastChats, ToolCatalog.AllSelectableToolKeys[^4]);
-        var descriptor = ToolCatalog.Descriptors[^4];
+        Assert.Equal(ToolCatalog.PastChats, ToolCatalog.AllSelectableToolKeys[^5]);
+        var descriptor = ToolCatalog.Descriptors[^5];
         Assert.Equal(ToolCatalog.PastChats, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -302,8 +302,8 @@ public class ToolCatalogTests
     public void Fleet_IsAppendedLast_Described_AndMapsEveryTool()
     {
         // Background runs (ADR 0165) and canvas came after it, so fleet is now third to last in both lists.
-        Assert.Equal(ToolCatalog.Fleet, ToolCatalog.AllSelectableToolKeys[^3]);
-        var descriptor = ToolCatalog.Descriptors[^3];
+        Assert.Equal(ToolCatalog.Fleet, ToolCatalog.AllSelectableToolKeys[^4]);
+        var descriptor = ToolCatalog.Descriptors[^4];
         Assert.Equal(ToolCatalog.Fleet, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -319,8 +319,8 @@ public class ToolCatalogTests
     [Fact]
     public void BackgroundKey_IsAppendedLast_Described_AndMapsItsTool()
     {
-        Assert.Equal(ToolCatalog.Background, ToolCatalog.AllSelectableToolKeys[^2]);
-        var descriptor = ToolCatalog.Descriptors[^2];
+        Assert.Equal(ToolCatalog.Background, ToolCatalog.AllSelectableToolKeys[^3]);
+        var descriptor = ToolCatalog.Descriptors[^3];
         Assert.Equal(ToolCatalog.Background, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -343,8 +343,8 @@ public class ToolCatalogTests
     [Fact]
     public void CanvasKey_IsAppendedLast_Described_AndMapsEveryTool()
     {
-        Assert.Equal(ToolCatalog.Canvas, ToolCatalog.AllSelectableToolKeys[^1]);
-        var descriptor = ToolCatalog.Descriptors[^1];
+        Assert.Equal(ToolCatalog.Canvas, ToolCatalog.AllSelectableToolKeys[^2]);
+        var descriptor = ToolCatalog.Descriptors[^2];
         Assert.Equal(ToolCatalog.Canvas, descriptor.Key);
         Assert.False(descriptor.RequiresHostedTools);
         Assert.False(string.IsNullOrWhiteSpace(descriptor.Description));
@@ -414,7 +414,7 @@ public class ToolCatalogTests
         Assert.Equal(
             [
                 "web_search", "location", "scheduling", "skills", "code_interpreter", "mcp", "memory", "read_web_document",
-                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background", "canvas",
+                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background", "canvas", "app_builder",
             ],
             ToolCatalog.AllSelectableToolKeys);
     }

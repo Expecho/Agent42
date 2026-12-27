@@ -60,6 +60,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The startup hook of user apps (ADR 0182): referenced only so its dll lands next to this app. -->
+    <ProjectReference Include="..\Agent42.AppHook\Agent42.AppHook.csproj" />
     <ProjectReference Include="..\Agent42.Agents\Agent42.Agents.csproj" />
     <ProjectReference Include="..\Agent42.ServiceDefaults\Agent42.ServiceDefaults.csproj" />
   </ItemGroup>

@@ -552,11 +552,11 @@
   // A task follows the user's default chat selection unless this picker was changed: only then is an override sent,
   // so a new MCP server still reaches a task that didn't override (ADR 0021, null == all). It shows only what the
   // fleet uses: web_search, the user's skills, long-term memory (a row only when /api/tools lists it, ADR 0131), past
-  // chats, push notifications (ADR 0144), and the MCP servers with their tools, so a sent override
+  // chats, push notifications (ADR 0144), the user's apps (ADR 0182), and the MCP servers with their tools, so a sent override
   // drops every other key on purpose: it is this task's, never written back to the profile. A local picker, because
   // this classic script can't import js/tools.js. MCP and skill names are server- or user-supplied: text only.
   const FLEET_STATIC_KEYS = new Set(["web_search", "memory", "past_chats", "push_notification"]);
-  const fleetToolKey = key => FLEET_STATIC_KEYS.has(key) || key.startsWith("mcp:") || key.startsWith("skill:");
+  const fleetToolKey = key => FLEET_STATIC_KEYS.has(key) || ["mcp:", "skill:", "app:"].some(p => key.startsWith(p));
   const toolPicker = { picked: new Set(), dirty: false, target: undefined };
   const toolChildren = row => (S.tools || []).filter(r => r.parentKey === row.key);
 
@@ -571,7 +571,8 @@
   function resetToolPicker(override) {
     const selection = override ?? S.defaultTools;
     const set = selection && new Set(selection);
-    toolPicker.picked = new Set((S.tools || []).filter(r => !set || grants(set, r)).map(r => r.key));
+    // A null selection means every tool but no app: an app is granted only by its own key (ADR 0182).
+    toolPicker.picked = new Set((S.tools || []).filter(r => set ? grants(set, r) : !r.key.startsWith("app:")).map(r => r.key));
     toolPicker.dirty = override != null;
     renderToolPicker();
   }

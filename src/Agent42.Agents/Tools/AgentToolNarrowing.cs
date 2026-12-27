@@ -19,13 +19,14 @@ public static class AgentToolNarrowing
     /// The keys an external caller or an unattended run must not reach (ADR 0070 and the amendments that grew
     /// this set): <see cref="ToolCatalog.Memory"/> (ADR 0056/0057), <see cref="ToolCatalog.PushNotification"/>
     /// (ADR 0075), <see cref="ToolCatalog.PastChats"/> (ADR 0112), <see cref="ToolCatalog.Fleet"/> (ADR 0115),
-    /// <see cref="ToolCatalog.Background"/> (ADR 0165) and <see cref="ToolCatalog.Canvas"/> (ADR 0166).
+    /// <see cref="ToolCatalog.Background"/> (ADR 0165), <see cref="ToolCatalog.Canvas"/> (ADR 0166) and
+    /// <see cref="ToolCatalog.AppBuilder"/> (ADR 0182; running an explicitly listed <c>app:{name}</c> stays allowed).
     /// Each is the owner's, spans their other conversations or acts outside the turn; see ADR 0070 for the
     /// reasoning per key.
     /// </summary>
     public static readonly IReadOnlySet<string> ExcludedFromAskAgent =
         new HashSet<string>(
-            [ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas],
+            [ToolCatalog.Memory, ToolCatalog.PushNotification, ToolCatalog.PastChats, ToolCatalog.Fleet, ToolCatalog.Background, ToolCatalog.Canvas, ToolCatalog.AppBuilder],
             StringComparer.Ordinal);
 
     /// <summary>The agent's selection with <see cref="ExcludedFromAskAgent"/> removed (ADR 0070).</summary>
@@ -50,7 +51,8 @@ public static class AgentToolNarrowing
     {
         var agentKeys = enabledTools ?? ToolCatalog.AllSelectableToolKeys;
         var result = agentKeys
-            .Where(key => !ExcludedFromAskAgent.Contains(key) && key != ToolCatalog.Mcp && !ToolCatalog.IsMcpServerKey(key))
+            .Where(key => !ExcludedFromAskAgent.Contains(key) && key != ToolCatalog.Mcp
+                && !ToolCatalog.IsMcpServerKey(key) && !ToolCatalog.IsAppKey(key))
             .ToList();
 
         foreach (var key in (allowTools ?? []).Distinct(StringComparer.Ordinal))

@@ -78,6 +78,8 @@ services:
       Copilot__BuiltInToolsEnabled: "false"
       # Chats' working directories for the Copilot agent kind (ADR 0107), on a volume so they survive a restart.
       Copilot__WorkspaceRoot: /copilot
+      # User apps (ADR 0182): agent-written programs you approve. They run inside this container, without a sandbox.
+      Apps__Enabled: "${APPS_ENABLED:-true}"
       # Without Easy Auth every caller is "local-dev"; naming it here lets you reach /dashboard and /logs. Env vars override
       # array items by index, so entry 0 becomes local-dev and the committed production entry 1 is blanked.
       Access__Owners__0: local-dev

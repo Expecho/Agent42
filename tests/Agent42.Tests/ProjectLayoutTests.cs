@@ -94,7 +94,7 @@ public sealed class ProjectLayoutTests
         {
             "Agent42.Agents",
             [
-                "Artifacts", "Attachments", "BackgroundRuns", "Canvas", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
+                "Apps", "Artifacts", "Attachments", "BackgroundRuns", "Canvas", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
                 "Location", "MailWatch", "Mcp", "Memory", "Models", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
                 "Sharing", "Skills", "Speech", "StoredAgents", "Telemetry", "Tools", "UserSkills", "Users", "Web", "Webhooks",
             ]
@@ -102,7 +102,7 @@ public sealed class ProjectLayoutTests
         {
             "Agent42.Backend",
             [
-                "Access", "Api", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "Canvas", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
+                "Access", "Api", "Apps", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "Canvas", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
                 "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Mcp", "Memory", "Models", "Office", "Orleans", "Properties", "Push",
                 "Search", "SharedState", "Sharing", "Speech", "Storage", "StoredAgents", "Telemetry", "Tools", "UserSkills",
                 "Users", "Web", "Webhooks", "wwwroot",
@@ -145,6 +145,7 @@ public sealed class ProjectLayoutTests
         "Research/AgentGrain.Research.cs",
         "Artifacts/AgentGrain.ArtifactCompaction.cs",
         "Copilot/AgentGrain.Copilot.cs",
+        "Apps/AgentGrain.Apps.cs",
         "ClientTools/AgentGrain.ClientTools.cs",
         "SharedState/AgentGrain.SharedState.cs",
     ];
@@ -164,6 +165,9 @@ public sealed class ProjectLayoutTests
     /// <summary>The endpoint groups <c>MapAgentApi</c> was split into, and the folder each sits in.</summary>
     public static TheoryData<string, string> AgentApiParts() => new()
     {
+        { "Apps/AgentApi.Apps.cs", "MapAppEndpoints" },
+        { "Apps/AgentApi.Apps.cs", "MapAppReviewEndpoints" },
+        { "Apps/AgentApi.Apps.cs", "MapAppSecretEndpoints" },
         { "Conversations/AgentApi.Conversations.cs", "MapConversationEndpoints" },
         { "Conversations/AgentApi.ChatGroups.cs", "MapChatGroupEndpoints" },
         { "Conversations/AgentApi.ChatTurns.cs", "MapChatTurnEndpoints" },

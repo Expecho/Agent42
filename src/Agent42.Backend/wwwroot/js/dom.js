@@ -147,7 +147,14 @@ export const profileTabs = wireTabs([
   [document.getElementById("tabChat"), document.getElementById("panelChat")],
   [document.getElementById("tabWebSearch"), document.getElementById("panelWebSearch")],
   [document.getElementById("tabMaps"), document.getElementById("panelMaps")],
+  [document.getElementById("tabApps"), document.getElementById("panelApps")],
 ]);
+
+// User apps (ADR 0182).
+export const tabApps = document.getElementById("tabApps");
+export const appsList = document.getElementById("appsList");
+export const appsSecrets = document.getElementById("appsSecrets");
+export const appsStatus = document.getElementById("appsStatus");
 
 // Google Maps key (ADR 0167 amendment). Maps is tab index 8.
 export const mapsKeyInput = document.getElementById("mapsKeyInput");

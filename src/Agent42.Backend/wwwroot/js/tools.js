@@ -19,7 +19,8 @@ export async function loadTools() {
   } catch { /* silo may be unreachable; the catalog stays empty and no checkboxes render */ }
 }
 
-export const allToolKeys = () => toolCatalog.map((t) => t.key);
+// An app key (`app:{name}`, ADR 0182) is never part of "all": a new app stays off until someone ticks it.
+export const allToolKeys = () => toolCatalog.map((t) => t.key).filter((k) => !k.startsWith("app:"));
 
 // Re-fetch /api/tools after MCP CRUD (ADR 0026): the catalog is per-user for the MCP portion, so a newly
 // added/removed/toggled server must appear/disappear in the pickers without a page reload. Re-render the
@@ -76,7 +77,8 @@ export function renderToolChecks(container, selectedKeys) {
   const skillsWildcard = selected.has("skills");
   container.innerHTML = "";
   // Built-ins must exclude BOTH prefixes, or the prefixed groups would render twice.
-  const builtins = toolCatalog.filter((t) => !t.key.startsWith("mcp:") && !t.key.startsWith("skill:"));
+  const builtins = toolCatalog.filter((t) => !["mcp:", "skill:", "app:"].some((p) => t.key.startsWith(p)));
+  const apps = toolCatalog.filter((t) => t.key.startsWith("app:"));
   const skills = toolCatalog.filter((t) => t.key.startsWith("skill:"));
   // Partitioned on parentKey, never on the key prefix alone: a server row and its tool rows both start
   // with "mcp:", so the old filter would sweep the tools in beside their own parents.
@@ -221,6 +223,7 @@ export function renderToolChecks(container, selectedKeys) {
   // container, which left the first card unlabelled while every group below it was named.
   addGroup("Built-in", builtins);
   addGroup("Skills", skills);
+  addGroup("Apps", apps);
   if (mcpServers.length > 0) {
     addHeading("MCP servers");
     for (const server of mcpServers) addServer(server);

@@ -86,6 +86,10 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.UserCanvasSharesState",
         "Agent42.Agents.CanvasShareLink",
         "Agent42.Agents.CanvasShareDirectoryState",
+        // User apps (ADR 0182).
+        "Agent42.Agents.UserAppsState",
+        "Agent42.Agents.UserApp",
+        "Agent42.Agents.AppVersion",
     ];
 
     // The type name a document is keyed on must keep resolving. Hard-coded literals, deliberately: a
@@ -698,6 +702,44 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         var empty = Serializer().Deserialize<CanvasShareDirectoryState>(Serializer().Serialize(new CanvasShareDirectoryState { UserId = "u", CanvasId = "c" }));
         Assert.False(empty.IncludeHtmlAndImages);
         Assert.Null(Serializer().Deserialize<CanvasShareDirectoryState>(Serializer().Serialize(new CanvasShareDirectoryState())).UserId);
+    }
+
+    [Fact]
+    public void UserApps_RoundTrip_AndKeepTheApprovedHash()
+    {
+        var version = new AppVersion { Code = "x();", Description = "d", SecretNames = ["B", "A"], Tests = "t" };
+        var state = new UserAppsState { Revision = 3 };
+        state.Apps.Add(new UserApp
+        {
+            Name = "rates",
+            Approved = version,
+            Pending = version with { Code = "y();" },
+            FailureReported = true,
+        });
+        state.Secrets["API_KEY"] = "cipher";
+
+        var restored = Serializer().Deserialize<UserAppsState>(Serializer().Serialize(state));
+
+        var app = Assert.Single(restored.Apps);
+        Assert.Equal(version.Hash, app.Approved!.Hash);
+        Assert.Equal("y();", app.Pending!.Code);
+        Assert.Equal(["B", "A"], app.Approved.SecretNames);
+        Assert.Equal("cipher", restored.Secrets["API_KEY"]);
+        Assert.Equal(3, restored.Revision);
+        Assert.True(app.FailureReported);
+    }
+
+    [Fact]
+    public void AnAppReminder_RoundTrips()
+    {
+        var state = new AgentGrainState();
+        state.ScheduledPrompts["job"] = new ReminderInfo(
+            "job", "Run the app 'rates'", 60, 60, DateTimeOffset.UtcNow, 0, AppName: "rates", AppInput: "eur");
+
+        var restored = Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(state));
+
+        var reminder = restored.ScheduledPrompts["job"];
+        Assert.Equal(("rates", "eur"), (reminder.AppName, reminder.AppInput));
     }
 
     [Fact]
