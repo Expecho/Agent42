@@ -11,6 +11,9 @@ using Microsoft.Extensions.AI;
 using OpenTelemetry.Instrumentation.AspNetCore;
 using Orleans.Dashboard;
 
+// First, before anything holds a secret in memory: user apps and shells run as the same uid (ADR 0182).
+ProcessHardening.MakeNonDumpable();
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Who authenticates the caller (ADR 0145): Easy Auth in front of the app (the default; absent changes nothing and prod's

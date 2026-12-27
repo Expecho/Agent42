@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Agent42.AppHook/Agent42.AppHook.csproj" />
     <Project Path="src/Agent42.AppHost/Agent42.AppHost.csproj" />
     <Project Path="src/Agent42.ServiceDefaults/Agent42.ServiceDefaults.csproj" />
     <Project Path="src/Agent42.Backend/Agent42.Backend.csproj" />

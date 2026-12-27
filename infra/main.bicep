@@ -119,14 +119,14 @@ param copilotFilesAccountName string = 'stagent42cp${uniqueString(resourceGroup(
 @description('Size cap in GiB of the copilot workspaces share.')
 param copilotFilesShareQuotaGiB int = 10
 
-@description('Whether the chat gateway offers Signal (ADR 0111, phase 3). Off until the Azure Files measurement of plan Step 24 passed. On, the backend runs a signal-cli child process and gets +0.25 CPU / +0.5Gi for its JVM.')
+@description('Whether the chat gateway offers Signal (ADR 0111, phase 3). Off until the Azure Files measurement of plan Step 24 passed. On, the backend runs a signal-cli child process and gets +0.5 CPU / +1Gi for its JVM.')
 param signalEnabled bool = false
 
 @description('Backend CPU while Signal is on (containerCpu plus the signal-cli JVM). With SearXNG it must stay an allowed pair.')
-param signalBackendCpu string = '0.75'
+param signalBackendCpu string = '1.0'
 
 @description('Backend memory while Signal is on (containerMemory plus the signal-cli JVM).')
-param signalBackendMemory string = '1.5Gi'
+param signalBackendMemory string = '2Gi'
 
 @description('Endpoint of the existing Azure AI Foundry / Azure OpenAI resource. Kept only as the DORMANT Foundry-provider inheritance source (ProviderSettings.ResolveFoundry): baseline Models:Providers is empty (ADR 0019), so nothing reads it today; a user\'s Foundry provider declares its own. Non-secret; harmless if unused.')
 param azureOpenAIEndpoint string = ''
@@ -156,10 +156,10 @@ param authSessionLifetime string = '14.00:00:00'
 // app's previous compute cost. Replicas stay pinned at 1 (rule 12's in-process state, ADR 0174), so there is
 // exactly one SearXNG per deployment.
 @description('CPU cores allocated to the backend container.')
-param containerCpu string = '0.25'
+param containerCpu string = '0.5'
 
 @description('Memory allocated to the backend container.')
-param containerMemory string = '0.5Gi'
+param containerMemory string = '1Gi'
 
 @description('CPU cores allocated to the SearXNG sidecar. Must keep the replica total (backend + sidecar) on an allowed CPU/memory combination.')
 param searxngCpu string = '0.5'

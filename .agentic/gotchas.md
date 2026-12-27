@@ -607,7 +607,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** adding a sidecar is not free and not independent. Azure Container Apps bills the
   **per-replica** total, and the **sum** of CPU/memory across every container in the replica must land on
   an allowed combination (CPU in 0.25 steps, memory ≈ 2 GiB per CPU) — an invalid sum is rejected at
-  deploy, not at authoring. (Defaults at the 2026-11-21 audit: backend `0.25 CPU / 0.5Gi` + sidecar `0.5 CPU / 1Gi` = `0.75 CPU / 1.5Gi` per replica, `infra/main.bicep`.)
+  deploy, not at authoring. (Defaults since ADR 0182: backend `0.5 CPU / 1Gi` + sidecar `0.5 CPU / 1Gi` = `1.0 CPU / 2Gi` per replica, `infra/main.bicep`; with Signal on the backend is `1.0 / 2Gi`.)
   The sidecar's cost history: ADR 0011, "Operational".
   The replica count defaults to 1 (`maxReplicas` default 1, at most 10, ADR 0181), so there is one sidecar per replica: every extra replica adds one more sidecar and the whole per-replica total again. `az bicep build` will not catch a bad combination; an
   `az deployment group validate` against the real RG will.

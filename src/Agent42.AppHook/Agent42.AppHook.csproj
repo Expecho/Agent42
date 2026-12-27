@@ -1,0 +1,11 @@
+<!-- The startup hook of user apps (ADR 0182). The runner points DOTNET_STARTUP_HOOKS at this assembly; it has no
+     dependencies, because it loads into an arbitrary app. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

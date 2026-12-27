@@ -15,11 +15,13 @@ COPY Directory.Packages.props ./
 COPY src/Agent42.Backend/Agent42.Backend.csproj src/Agent42.Backend/
 COPY src/Agent42.Agents/Agent42.Agents.csproj src/Agent42.Agents/
 COPY src/Agent42.ServiceDefaults/Agent42.ServiceDefaults.csproj src/Agent42.ServiceDefaults/
+COPY src/Agent42.AppHook/Agent42.AppHook.csproj src/Agent42.AppHook/
 RUN dotnet restore src/Agent42.Backend/Agent42.Backend.csproj
 
 COPY src/Agent42.Backend/ src/Agent42.Backend/
 COPY src/Agent42.Agents/ src/Agent42.Agents/
 COPY src/Agent42.ServiceDefaults/ src/Agent42.ServiceDefaults/
+COPY src/Agent42.AppHook/ src/Agent42.AppHook/
 
 RUN dotnet publish src/Agent42.Backend/Agent42.Backend.csproj -c Release -o /app --no-restore
 
@@ -65,6 +67,15 @@ COPY --from=signal-cli /opt/signal-cli /opt/signal-cli
 ENV JAVA_HOME=/opt/java/openjdk \
     SIGNAL_CLI_VERSION=${SIGNAL_CLI_VERSION} \
     SIGNAL_CLI_RELEASED=${SIGNAL_CLI_RELEASED}
+
+# The .NET SDK, for user apps (ADR 0182): an approved file-based app is compiled in this container. Copied from the
+# `build` stage, which has no --platform, so it is the TARGET platform's SDK (a $BUILDPLATFORM stage would ship the
+# builder's). It overlays the runtime already here.
+COPY --from=build /usr/share/dotnet /usr/share/dotnet
+# DOTNET_EnableDiagnostics=0: no diagnostics socket a same-uid child could use to dump this process.
+ENV DOTNET_EnableDiagnostics=0 \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1
 
 COPY --from=build /app .
 
