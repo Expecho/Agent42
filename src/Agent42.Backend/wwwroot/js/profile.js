@@ -10,6 +10,7 @@ import { loadSkills } from "./skills.js";
 import { loadChatConnections } from "./chatgateway.js";
 import { loadWebSearch } from "./websearch.js";
 import { loadMaps } from "./maps.js";
+import { loadApps } from "./apps.js";
 import { updatePushControl } from "./push.js";
 import { applyPalette, applyTheme } from "./theme.js";
 import { allToolKeys, readToolChecks, refreshToolsBadge, renderToolChecks, toolCatalog } from "./tools.js";
@@ -154,6 +155,7 @@ export async function openProfileDialog() {
   void loadChatConnections(); // and their chat-app bots (ADR 0111)
   void loadWebSearch(); // and their web-search order and keys (ADR 0157)
   void loadMaps(); // and whether a Google Maps key is saved (ADR 0167)
+  void loadApps(); // and their own apps awaiting review (ADR 0182)
   void loadConfigHealth(); // and the STATIC configuration health (live probes are opt-in, on the button)
   profileDialog.showModal();
   profileLanguage.focus();

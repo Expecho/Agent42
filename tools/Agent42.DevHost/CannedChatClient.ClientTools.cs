@@ -38,6 +38,12 @@ public sealed partial class CannedChatClient
     /// <summary>The reply quotes the shared state the model was shown this run.</summary>
     public const string StateQuestionTrigger = "what is in the shared state";
 
+    /// <summary>The model asks for the greeting app to be built (ADR 0182).</summary>
+    public const string BuildAppTrigger = "build a greeting app";
+
+    /// <summary>The model calls the approved greeting app.</summary>
+    public const string RunAppTrigger = "run the greeting app";
+
     private static FunctionCallContent? ClientToolCall(
         IReadOnlyList<ChatMessage> list, int lastUserIndex, string text, ChatOptions? options)
     {
@@ -56,6 +62,10 @@ public sealed partial class CannedChatClient
             _ when Has(text, ChecklistTrigger) => (SharedStateLimits.UpdateToolName, ChecklistPatch()),
             _ when Has(text, TickTrigger) => (SharedStateLimits.UpdateToolName, Patch(
                 new { op = "replace", path = "/checklist/0/done", value = true })),
+            _ when Has(text, BuildAppTrigger) => (AppToolLimits.BuildName,
+                new Dictionary<string, object?> { ["name"] = "greet", ["specification"] = "Greet the person named on stdin." }),
+            _ when Has(text, RunAppTrigger) => (AppToolLimits.RunPrefix + "greet",
+                new Dictionary<string, object?> { ["input"] = "Ann" }),
             _ => ((string?)null, (Dictionary<string, object?>?)null),
         };
 

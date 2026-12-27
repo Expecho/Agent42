@@ -594,6 +594,12 @@
             <svg class="prefs__navicon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13 6.5c0 4-5 7.5-5 7.5S3 10.500 3 6.500a5 5 0 0 1 10 0z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"/><circle cx="8" cy="6.5" r="1.8" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
             <span class="prefs__navlabel">Google Maps</span>
           </button>
+          <!-- APPENDED last (ADR 0182): MCP must stay index 3 for the OAuth return. Hidden when apps are off. -->
+          <button class="agent-form__tab" type="button" role="tab" id="tabApps"
+                  aria-selected="false" aria-controls="panelApps" tabindex="-1">
+            <svg class="prefs__navicon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" fill="none"/></svg>
+            <span class="prefs__navlabel">Apps</span>
+          </button>
         </nav>
 
         <div class="prefs__pane">
@@ -873,6 +879,18 @@
                 </div>
                 <p class="agent-form__note" id="mapsKeyStatus" role="status" hidden></p>
                 <p class="agent-form__note">The key is never shown again after saving. Every map draw is a billed Google request on your account: in Google Cloud, restrict the key to the Maps Static API and set a quota. Agent 42 sends only a map's marker and path coordinates and one-letter labels to Google, through its server; the key never reaches a browser.</p>
+              </section>
+            </div>
+            <div class="agent-form__panel" role="tabpanel" id="panelApps" aria-labelledby="tabApps" hidden>
+              <h3 class="prefs__panel-title">Apps</h3>
+              <p class="prefs__panel-desc">Small programs a chat wrote for you. An app runs only after you approve it, and only in chats and agents where you tick it under Tools.</p>
+              <p class="agent-form__note">Apps run inside this server, not in a sandbox: app code can reach other users' data. Approval protects you against mistakes and against instructions hidden in text a model read. It is not a security boundary: a Copilot chat with a shell, or an app you already approved, can approve drafts and overwrite secrets, and a self-hosted server without sign-in has no protection at all. Read the code before you approve it.</p>
+              <p class="agent-form__note" id="appsStatus" role="status" hidden></p>
+              <ul class="providers__list" id="appsList"></ul>
+              <section class="agent-form__section">
+                <span class="agent-form__label">// Secrets</span>
+                <p class="agent-form__note">Shared by your apps; each app receives only the names it lists. A value is never shown again. Output is scrubbed of it, which catches accidents only.</p>
+                <div id="appsSecrets"></div>
               </section>
             </div>
           </div>

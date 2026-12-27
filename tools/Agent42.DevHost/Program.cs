@@ -213,6 +213,7 @@ builder.Services.AddHttpClient(CanvasMapRenderer.HttpClientName).ConfigurePrimar
 builder.Services.AddChatTurnsInMemory(builder.Configuration);
 
 // User apps (ADR 0182): agent-written apps the user approves. Apps:Enabled=false registers nothing.
+builder.Services.AddSingleton<IAppBuildSession, CannedAppBuildSession>();
 builder.Services.AddUserApps(builder.Configuration);
 
 // Single-agent background runs (ADR 0165): the same service as production, over the in-memory turn store and the canned client.
