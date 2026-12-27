@@ -381,6 +381,13 @@ public sealed partial class AgentGrain
         // truncation-wrapped by the provider (ADR 0004).
         foreach (var (server, t) in _toolSelection.SelectedMcpTools(SelectionContext(), capabilities, enabled))
         {
+            // An MCP tool named like one of the user's apps would be a duplicate name, which fails the model call.
+            if (t is AIFunction f && f.Name.StartsWith(AppToolLimits.RunPrefix, StringComparison.Ordinal)
+                && tools.OfType<AIFunction>().Any(x => x.Name == f.Name))
+            {
+                continue;
+            }
+
             tools.Add(WithDraftOnly(server, WithReauthNotice(server, WithUrlSeeding(server, WithElicitation(server, t)))));
         }
     }
