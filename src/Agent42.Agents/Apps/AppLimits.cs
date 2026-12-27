@@ -10,4 +10,11 @@ public static class AppLimits
     public const int MaxSecretValueLength = 4096;
     public const int MaxStdoutChars = 8 * 1024;
     public const int MaxStderrChars = 2 * 1024;
+    public const int MaxSecretsPerUser = 50;
+    public const int MaxDescriptionLength = 500;
+    public const int MaxInputSchemaLength = 2000;
+    public const int MaxTestsBytes = 32 * 1024;
+    public const int MaxTestOutputChars = 4 * 1024;
+    public const int MaxBuildErrorChars = 2 * 1024;
+    public const int MaxInputChars = 8 * 1024;
 }

@@ -75,6 +75,7 @@ public static partial class AgentApi
         MapCanvasQuestionEndpoints(app);
         MapCanvasGuideEndpoints(app);
         MapOfficeEndpoints(app);
+        MapAppEndpoints(app);
 
         return app;
     }

@@ -176,6 +176,9 @@ builder.Services.AddCanvasMaps(builder.Configuration);
 builder.Services.AddChatTurns(builder.Configuration);
 builder.Services.AddInFlightShutdown(builder.Configuration); // ADR 0174: the Interrupted barrier at the silo's Active stage + the host's shutdown timeout
 
+// User apps (ADR 0182): agent-written apps the user approves. Apps:Enabled=false registers nothing.
+builder.Services.AddUserApps(builder.Configuration);
+
 // Single-agent background runs (ADR 0165): one prompt detached to run in its own chat through the resumable-turn runner above, with
 // its result posted back to the origin. After AddChatTurns, before AddAgent42Silo (it is the grain's launcher port).
 builder.Services.AddBackgroundRuns(builder.Configuration);
