@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +20,7 @@ public sealed record AppRunnerOptions
 /// cleared environment, secrets delivered through <c>Agent42.AppHook</c> on stdin, output masked and then truncated.
 /// It runs in this container as this user: it limits accidents, it is not a sandbox.
 /// </summary>
-public sealed class DotnetAppRunner(AppRunnerOptions options) : IAppRunner, IDisposable
+public sealed partial class DotnetAppRunner(AppRunnerOptions options) : IAppRunner, IDisposable
 {
     private static readonly string HookPath = Path.Combine(AppContext.BaseDirectory, "Agent42.AppHook.dll");
 
@@ -35,7 +36,7 @@ public sealed class DotnetAppRunner(AppRunnerOptions options) : IAppRunner, IDis
 
         if (!await _gate.WaitAsync(options.BusyWait, cancellationToken))
         {
-            return new AppRunResult(AppRunStatus.Busy, -1, "", "Another app is building or running. Try again shortly.");
+            return Busy();
         }
 
         try
@@ -64,20 +65,11 @@ public sealed class DotnetAppRunner(AppRunnerOptions options) : IAppRunner, IDis
         AppRunRequest request, CancellationToken cancellationToken)
     {
         using var workspace = new AppWorkspace();
-        // Empty files stop MSBuild from importing whatever lies higher up the tree.
-        foreach (var name in (string[])["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"])
-        {
-            await File.WriteAllTextAsync(Path.Combine(workspace.Root, name), "<Project />", cancellationToken);
-        }
-
+        await AppScaffold.IsolateAsync(workspace.Root, cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(workspace.Root, "app.cs"), request.Code, cancellationToken);
         var output = Path.Combine(workspace.Root, "out");
-        var start = workspace.DotnetStartInfo(
-            "build", "app.cs", "--configuration", "Release", "--output", output, "--disable-build-servers",
-            "-p:PublishAot=false", "-p:UseSharedCompilation=false", "-p:UseAppHost=false",
-            "-p:StartupHookSupport=true", "-clp:ErrorsOnly", "--tl:off");
-        start.Environment["NUGET_PACKAGES"] = Path.Combine(workspace.Root, "packages");
-        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        var start = BuildStartInfo(workspace, "app.cs", output);
+        start.ArgumentList.Add("-p:UseAppHost=false"); // only the dll is run; a test project needs its host
 
         var result = await AppProcess.RunAsync(start, "", options.BuildTimeout, cancellationToken);
         if (result.TimedOut)
@@ -121,6 +113,21 @@ public sealed class DotnetAppRunner(AppRunnerOptions options) : IAppRunner, IDis
             Clean(result.Output, request, AppLimits.MaxStdoutChars),
             Clean(result.Error, request, AppLimits.MaxStderrChars));
     }
+
+    // A fresh NuGet folder per build: the disk is shared with every app and shell of this user.
+    private static ProcessStartInfo BuildStartInfo(AppWorkspace workspace, string project, string output)
+    {
+        var start = workspace.DotnetStartInfo(
+            "build", project, "--configuration", "Release", "--output", output, "--disable-build-servers",
+            "-p:PublishAot=false", "-p:UseSharedCompilation=false",
+            "-p:StartupHookSupport=true", "-clp:ErrorsOnly", "--tl:off");
+        start.Environment["NUGET_PACKAGES"] = Path.Combine(workspace.Root, "packages");
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        return start;
+    }
+
+    private static AppRunResult Busy() =>
+        new(AppRunStatus.Busy, -1, "", "Another app is building or running. Try again shortly.");
 
     private static string Clean(AppCapture capture, AppRunRequest request, int maxChars) =>
         AppOutput.Clean(capture.Text, request.Secrets.Values, maxChars, capture.Cut);

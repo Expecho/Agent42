@@ -27,6 +27,8 @@ public static class CopilotRegistration
         services.AddSingleton<ICopilotAgentFactory>(sp => sp.GetRequiredService<CopilotAgentFactory>());
         // GitHub Copilot model discovery (ADR 0108) rides the same runtime; UserModelCatalogProvider takes it optionally.
         services.AddSingleton<ICopilotModelLister>(sp => sp.GetRequiredService<CopilotAgentFactory>());
+        // The user-app builder's session (ADR 0182); used only when AddUserApps registered the builder.
+        services.TryAddSingleton<IAppBuildSession, CopilotAppBuildSession>();
         // "Sign in with GitHub" (ADR 0108). Always registered here; blank options make it answer 503. A plain HttpClient,
         // so no AddServiceDefaults retry pipeline (rule 8).
         services.AddSingleton(new GitHubOAuthClient(new HttpClient(), new GitHubOAuthOptions

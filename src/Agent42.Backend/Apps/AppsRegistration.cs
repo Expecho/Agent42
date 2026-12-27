@@ -19,6 +19,9 @@ public static class AppsRegistration
         services.TryAddSingleton<IAppRunner>(_ => new DotnetAppRunner(new AppRunnerOptions()));
         services.TryAddSingleton<IAppSecretProtector, AppSecretProtector>();
         services.TryAddSingleton<IAppService, AppService>();
+        services.TryAddSingleton(new AppBuilderOptions());
+        // Resolves IAppBuildSession optionally: the Backend's comes with the Copilot runtime, DevHost registers a canned one.
+        services.TryAddSingleton<IAppBuilder, AppBuilderService>();
         return services;
     }
 }
