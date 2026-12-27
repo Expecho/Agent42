@@ -27,11 +27,9 @@ public sealed class AppDoorTests(AppsClusterFixture fixture) : AppGrainTests(fix
         await listed.EnqueuePromptAsync(FakeChatClient.CallToolPrompt("app_greet", new { input = "queued" }), null);
         await unlisted.EnqueuePromptAsync(FakeChatClient.CallToolPrompt("app_greet", new { input = "unlisted" }), null);
 
-        // One-way calls: the history read waits behind each turn, but the turn may still be starting.
-        for (var i = 0; i < 100 && (!Ran("queued") || (await unlisted.GetHistoryAsync()).Count < 2); i++)
-        {
-            await Task.Delay(50);
-        }
+        // One-way calls: wait until the listed turn ran the app and the unlisted one was recorded.
+        await TestWait.WaitUntilAsync(
+            async () => Ran("queued") && (await unlisted.GetHistoryAsync()).Count >= 2, "both queued turns");
 
         Assert.True(Ran("queued"));
         Assert.False(Ran("unlisted"));

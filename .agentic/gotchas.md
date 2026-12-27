@@ -44,6 +44,10 @@ Format — every entry MUST have `evidence:` (a repo path) and `verified:` (date
 
 ## Constraints
 
+### App tools are added after the static tool filter, and only an explicit `app:{name}` key grants one (ADR 0182)
+
+`ToolCatalog.IsToolEnabled` passes any unmapped name, so an app function added before the filter, or gated by it, would be on for everyone with a `null` selection. `AgentGrain.AddAppTools` and `FleetAppTools` check the explicit key, and the run function re-checks selection and approved hash at call time. Keep new doors call-only: authoring and scheduling go through `AppTools.AuthoringRefusal`. An app report turn must stay on a bare `GetClient(...)` call with no tools, and keeps its `AppReportTurns.Marker` so edit/regenerate can't re-run it as a normal turn. Evidence: `src/Agent42.Agents/Apps/AgentGrain.Apps.cs`, `tests/Agent42.Tests/AppScheduleTests.cs`. Verified 2026-12-27.
+
 ### Chrome on Android flags interim speech results as `isFinal` with `confidence: 0`
 
 - **Claim:** Voice dictation cannot be verified on desktop alone. Desktop Edge/Chrome and

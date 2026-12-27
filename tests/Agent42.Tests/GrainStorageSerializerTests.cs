@@ -711,7 +711,10 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         var state = new UserAppsState { Revision = 3 };
         state.Apps.Add(new UserApp
         {
-            Name = "rates", Approved = version, Pending = version with { Code = "y();" }, FailureReported = true,
+            Name = "rates",
+            Approved = version,
+            Pending = version with { Code = "y();" },
+            FailureReported = true,
         });
         state.Secrets["API_KEY"] = "cipher";
 

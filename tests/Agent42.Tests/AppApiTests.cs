@@ -38,7 +38,9 @@ public sealed class AppApiTests(AppApiFixture fixture) : SharedClusterTests<AppA
     {
         var version = new AppVersion
         {
-            Code = "#:package Humanizer.Core@2.14.1\nx();", Description = "d", SecretNames = ["API_KEY"],
+            Code = "#:package Humanizer.Core@2.14.1\nx();",
+            Description = "d",
+            SecretNames = ["API_KEY"],
         };
         Assert.Null(await Cluster.GrainFactory.GetGrain<IUserAppsGrain>(user).SaveDraftAsync("rates", version));
         return version;

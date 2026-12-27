@@ -95,6 +95,8 @@ services:
       # principal secret above and forge the principal header (ADR 0121, 0145). Turn it on only for people you fully trust.
       Copilot__BuiltInToolsEnabled: "${COPILOT_SHELL_ENABLED:-false}"
       Copilot__WorkspaceRoot: /copilot
+      # User apps (ADR 0182): agent-written programs you approve. They run inside this container, without a sandbox.
+      Apps__Enabled: "${APPS_ENABLED:-true}"
       # Your own Entra object id (Entra ID -> Users -> Object ID). Never `local-dev`: nobody is local-dev with real sign-in.
       # Env vars override array items by index, so entry 0 is yours and the committed entry 1 is blanked.
       Access__Owners__0: ${OWNER_OBJECT_ID:?set OWNER_OBJECT_ID in .env}

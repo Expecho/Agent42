@@ -158,6 +158,7 @@ param signalEnvironmentStorageName string
 
 @description('Whether the chat gateway offers Signal. Off, the share is still mounted but nothing reads it and no daemon starts.')
 param signalEnabled bool = false
+param appsEnabled bool = true
 
 // The image runs as $APP_UID (src/Agent42.Backend/Dockerfile), 1654 in the aspnet base image (measured with
 // `docker run --rm mcr.microsoft.com/dotnet/aspnet:11.0 id app`), while an SMB mount is root-owned by default: without
@@ -326,6 +327,7 @@ resource containerApp 'Microsoft.App/containerApps@2026-01-01' = {
             // Signal (ADR 0111, phase 3): the signal-cli account store mounted below, read only by the daemon the backend
             // runs as a child process under the gateway lease. Dormant unless signalEnabled.
             { name: 'ChatGateway__Signal__Enabled', value: string(signalEnabled) }
+            { name: 'Apps__Enabled', value: string(appsEnabled) }
             // The scale ceiling the app can refuse on: Signal's daemon and store are single-replica (ADR 0179).
             { name: 'Scale__MaxReplicas', value: string(maxReplicas) }
             { name: 'ChatGateway__Signal__DataDir', value: '/mnt/signal' }

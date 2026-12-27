@@ -122,6 +122,9 @@ param copilotFilesShareQuotaGiB int = 10
 @description('Whether the chat gateway offers Signal (ADR 0111, phase 3). Off until the Azure Files measurement of plan Step 24 passed. On, the backend runs a signal-cli child process and gets +0.5 CPU / +1Gi for its JVM.')
 param signalEnabled bool = false
 
+@description('User apps (ADR 0182): agent-written .NET apps the user approves, running inside the app container. false registers no tool, endpoint or schedule.')
+param appsEnabled bool = true
+
 @description('Backend CPU while Signal is on (containerCpu plus the signal-cli JVM). With SearXNG it must stay an allowed pair.')
 param signalBackendCpu string = '1.0'
 
@@ -336,6 +339,7 @@ module containerApp 'modules/container-app.bicep' = {
     copilotEnvironmentStorageName: copilotEnvironmentStorage.outputs.name
     signalEnvironmentStorageName: signalEnvironmentStorage.outputs.name
     signalEnabled: signalEnabled
+    appsEnabled: appsEnabled
     cpu: backendCpu
     memory: backendMemory
     minReplicas: minReplicas
