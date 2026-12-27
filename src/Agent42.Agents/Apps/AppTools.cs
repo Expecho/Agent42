@@ -36,7 +36,8 @@ public sealed class AppTools(
         var hash = version.Hash;
         async Task<string> RunAsync([Description("The app's input.")] string input)
         {
-            if (TurnContext.CurrentOrClosed.IsClosed || !selected(name))
+            // A mail-watch turn never runs an app (ADR 0162), whatever wraps the tool.
+            if (TurnContext.CurrentOrClosed is { IsClosed: true } or { DraftOnly: true } || !selected(name))
             {
                 return $"The app '{name}' can't be run here.";
             }
@@ -83,6 +84,11 @@ public sealed class AppTools(
 
     private async Task<string> ListAsync()
     {
+        if (AuthoringRefusal() is { } refusal)
+        {
+            return refusal;
+        }
+
         var snapshot = await grains.GetGrain<IUserAppsGrain>(userId).GetAsync();
         return snapshot.Apps.Count == 0
             ? "The user has no apps yet."
@@ -99,7 +105,8 @@ public sealed class AppTools(
             (null, not null) => "waiting for review",
             _ => "the last build failed (see Settings > Apps)",
         };
-        return $"{app.Name}: {state}. {(app.Approved ?? app.Pending)?.Description}".TrimEnd();
+        // Only a description the user approved: a draft's is the builder's unreviewed text.
+        return $"{app.Name}: {state}. {app.Approved?.Description}".TrimEnd();
     }
 
     /// <summary>Why this turn may not write or schedule apps, or null. An allow-list: a browser turn that is saved.</summary>

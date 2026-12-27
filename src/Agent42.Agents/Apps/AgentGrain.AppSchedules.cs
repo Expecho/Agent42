@@ -71,12 +71,30 @@ public sealed partial class AgentGrain
             await _state.WriteStateAsync(CancellationToken.None);
         }
 
+        // Unticked since it was scheduled: the schedule stays, but nothing runs.
+        if (!IsAppSelected(info.AppName!))
+        {
+            return;
+        }
+
         ServiceProvider.GetService<IAppScheduleRunner>()?.Start(new ScheduledAppRun(
             _userId, this.GetPrimaryKeyString(), reminderName, new AppJob(info.AppName!, info.AppInput ?? "")));
     }
 
-    public async Task ReportAppRunAsync(AppReport report)
+    public async Task<bool> ReportAppRunAsync(AppReport report)
     {
+        // The chat was deleted while its app ran (PurgeAsync clears the record): writing would bring it back.
+        if (!_state.RecordExists)
+        {
+            return true;
+        }
+
+        // Never over an in-flight turn, whose messages and attachment entry it would split. The host asks again.
+        if (_runsInFlight > 0)
+        {
+            return false;
+        }
+
         PublishUsageApplication();
         _runsInFlight++;
         try
@@ -87,6 +105,8 @@ public sealed partial class AgentGrain
         {
             await EndRunAsync();
         }
+
+        return true;
     }
 
     private async Task RunAppReportAsync(AppReport report)

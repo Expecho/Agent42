@@ -25,6 +25,7 @@ Ask a chat to run a ticked app on a schedule ("run `rates` every weekday at 8").
 - Output is answered by a model **with no tools**, and you get a notification. A later turn in that chat does have tools and sees that output, marked as data.
 - A failure is reported once, until the app succeeds again.
 - A run that is lost to a server restart is not repeated.
+- Unticking the app in that chat stops the runs. If the chat stays busy for ten minutes, a report is dropped.
 - Copilot chats can call apps but cannot schedule them.
 
 ## Where apps work
@@ -46,4 +47,5 @@ Chats, Copilot chats, agent fleet tasks, custom agents (API, inbound email, chat
 
 - An app can read and change other users' data, approve drafts and change secrets. So can a Copilot chat with a shell.
 - A process an app detaches can live until the container restarts.
+- Deleting an app does not untick its name. A later app with the same name is ticked wherever the old one was, once you approve it.
 - At 1 GiB a build under load can run out of memory.

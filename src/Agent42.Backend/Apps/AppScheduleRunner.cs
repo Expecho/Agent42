@@ -12,6 +12,12 @@ public sealed class AppScheduleRunner(
     // The runner itself waits for the one-at-a-time gate, so this covers a long build ahead of the run.
     private const int BusyAttempts = 10;
 
+    // A chat busy with a turn is asked again; after this the report is dropped.
+    private const int ReportAttempts = 20;
+
+    /// <summary>The pause before a busy chat is asked again.</summary>
+    public TimeSpan ReportRetryDelay { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>The latest hand-off, for tests.</summary>
     public Task LastRun { get; private set; } = Task.CompletedTask;
 
@@ -44,12 +50,26 @@ public sealed class AppScheduleRunner(
                 return;
             }
 
-            await grains.GetGrain<IAgentGrain>(run.GrainKey)
-                .ReportAppRunAsync(new AppReport(run.ReminderName, app, AppToolLimits.Frame(app, result)));
+            await ReportAsync(run, new AppReport(run.ReminderName, app, AppToolLimits.Frame(app, result)));
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "The scheduled run of app {App} failed.", app);
+        }
+    }
+
+    private async Task ReportAsync(ScheduledAppRun run, AppReport report)
+    {
+        var chat = grains.GetGrain<IAgentGrain>(run.GrainKey);
+        for (var attempt = 1; !await chat.ReportAppRunAsync(report); attempt++)
+        {
+            if (attempt == ReportAttempts)
+            {
+                logger.LogWarning("The report of app {App} was dropped: its chat stayed busy.", report.App);
+                return;
+            }
+
+            await Task.Delay(ReportRetryDelay);
         }
     }
 }

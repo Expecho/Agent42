@@ -215,3 +215,19 @@ explicit-only app keys (7), warm activation (8), tool plumbing and name validati
 running outside the grain (10), AOT flag (11), missing tests/verify lines (12), compose.azure, masking order and
 transitive packages (13). The revised draft was not re-reviewed, and neither was the Copilot builder added
 afterwards at the user's request.
+
+## Divergence from the plan (implementation, 2026-12-27)
+
+- The tool pickers (chat, stored agent, fleet) treat a `null` selection as "everything except apps"; without this each app would have been ticked by default.
+- `list_apps` refuses outside a browser turn, like authoring, and never returns a draft's description.
+- Scheduling needs the app both approved and ticked; unticking it later stops the runs but keeps the schedule. Cancelling uses the existing cancel tools, so it needs the Scheduling key.
+- A report for a chat that is busy is retried for about ten minutes and then dropped; a report for a deleted chat is discarded.
+- A fleet task has a cap of 20 app runs.
+- A mail-watch turn's refusal is covered by a unit test of the run function, not by a full mail-watch turn.
+- `appsEnabled` is a Bicep parameter only; no repo variable feeds it.
+- Accepted, not fixed: deleting an app leaves `app:{name}` in selections.
+
+### Not verified
+
+- A builder run with a real model, and the Copilot tool call timeout against a slow build or run.
+- The arm64 image, and memory use of a build on the deployed 0.5 CPU / 1 GiB.

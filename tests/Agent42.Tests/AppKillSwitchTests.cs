@@ -35,3 +35,15 @@ public sealed class AppKillSwitchTests(SharedClusterFixture fixture) : SharedClu
         Assert.DoesNotContain(AppToolLimits.ScheduleName, reply.ToString());
     }
 }
+
+/// <summary>A host that registers no app services answers 404 on the app endpoints.</summary>
+public sealed class AppKillSwitchApiTests(SharedApiFixture fixture) : SharedClusterTests<SharedApiFixture>(fixture)
+{
+    [Fact]
+    public async Task The_app_endpoints_answer_404()
+    {
+        using var response = await Fixture.Client.GetAsync("/api/apps");
+
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+    }
+}

@@ -119,6 +119,14 @@ public class AppRunnerTests
     }
 
     [Fact]
+    public void Masking_happens_before_truncation()
+    {
+        var cleaned = AppOutput.Clean(new string('a', 40) + " supersecret tail", ["supersecret"], 46);
+
+        Assert.DoesNotContain("super", cleaned);
+    }
+
+    [Fact]
     public void Masking_drops_a_half_secret_at_the_capture_cut()
     {
         var cleaned = AppOutput.Clean(new string('a', 40) + " supersecr", ["supersecret"], 100, captureCut: true);

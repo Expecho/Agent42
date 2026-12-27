@@ -53,7 +53,8 @@ public sealed partial class AgentGrain
     // Before a turn: an approval or a delete made since this chat activated reaches it. Never under a running turn.
     private async Task RefreshAppsForTurnAsync()
     {
-        if (_turnCts is null && await RefreshAppsAsync())
+        // _turnCts alone misses the non-interactive runs, which publish no stop handle.
+        if (_turnCts is null && _runsInFlight <= 1 && await RefreshAppsAsync())
         {
             await RebuildAgentPreservingSessionAsync(_modelId);
         }

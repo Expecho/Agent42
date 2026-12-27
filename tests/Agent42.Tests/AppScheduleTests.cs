@@ -82,6 +82,30 @@ public sealed class AppScheduleTests(AppsClusterFixture fixture) : AppGrainTests
     }
 
     [Fact]
+    public async Task A_report_for_a_deleted_chat_writes_nothing()
+    {
+        var chat = await ScheduledChatAsync("job-deleted", "hello");
+        await chat.PurgeAsync();
+
+        Assert.True(await chat.ReportAppRunAsync(new AppReport("job", "greet", "late")));
+
+        Assert.Empty(await chat.GetHistoryAsync());
+        Assert.Equal(0, Pushes("job-deleted"));
+    }
+
+    [Fact]
+    public async Task An_unticked_app_keeps_its_schedule_but_does_not_run()
+    {
+        var chat = await ScheduledChatAsync("job-off", "off-input");
+        await chat.SetEnabledToolsAsync([ToolCatalog.AppBuilder]);
+
+        await FireAsync(chat);
+
+        Assert.DoesNotContain(AppsClusterFixture.Runner.Requests, r => r.Input == "off-input");
+        Assert.Single(await chat.GetScheduledPromptsAsync());
+    }
+
+    [Fact]
     public async Task A_failing_app_is_reported_once()
     {
         var chat = await ScheduledChatAsync("job-fail", "fail");
