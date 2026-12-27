@@ -342,7 +342,7 @@ public sealed partial class AgentGrain
             // canvas_list + canvas_push + canvas_update (plan canvas-chat-push): the user's canvas store through a port, which no hosted tool provides.
             .. _canvasTools.Functions(),
             // build_app + list_apps (ADR 0182): none when apps are off. The per-app run tools are added after the filter.
-            .. _appTools.AuthoringFunctions(),
+            .. _appTools.AuthoringFunctions(), .. AppScheduleFunctions(),
         ];
         if (hostedTools)
         {

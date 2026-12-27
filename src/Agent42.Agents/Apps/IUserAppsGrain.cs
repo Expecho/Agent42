@@ -24,6 +24,9 @@ public interface IUserAppsGrain : IGrainWithStringKey
 
     Task<bool> DeleteAsync(string name);
 
+    /// <summary>Records how a scheduled run ended. True for the first failure since the last success.</summary>
+    Task<bool> RecordScheduledRunAsync(string name, bool failed);
+
     /// <summary>Returns why it was refused, or null.</summary>
     Task<string?> SetSecretAsync(string name, string ciphertext);
 

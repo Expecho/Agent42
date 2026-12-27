@@ -103,7 +103,9 @@ public sealed partial class AgentGrain
             // The chat's fleet reads (ADR 0158) read the same agent-written files and logs; start/get stay (ADR 0115).
             || FleetToolLimits.ChatReadToolNames.Contains(toolName)
             // The canvas tools (plan canvas-chat-push, P4): not offered to a Copilot chat, whose shell runs unasked.
-            || CanvasToolLimits.ToolNames.Contains(toolName);
+            || CanvasToolLimits.ToolNames.Contains(toolName)
+            // No scheduling from a Copilot chat (ADR 0182): its shell is a part the report turn could not undo.
+            || toolName == AppToolLimits.ScheduleName;
 
     // The custom tools handed to Copilot. Only AIFunctions, so no hosted tool can arrive (and SelectableTools is asked
     // for the shims anyway). read_web_page is dropped like it (Copilot has its own URL tools, ADR 0107/0160); read_web_document is dropped because it feeds the RAG provider a copilot chat does not

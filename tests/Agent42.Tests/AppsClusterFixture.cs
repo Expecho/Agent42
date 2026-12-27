@@ -25,7 +25,17 @@ public sealed class RecordingAppBuilder : IAppBuilder
 /// </summary>
 public sealed class AppsClusterFixture : SharedClusterFixture
 {
-    public static FakeAppRunner Runner { get; } = new();
+    // Answers by what the input says, because the fake is shared by every test class in the process.
+    public static FakeAppRunner Runner { get; } = new()
+    {
+        Respond = request => request.Input switch
+        {
+            "silent" => new AppRunResult(AppRunStatus.Completed, 0, "", ""),
+            "fail" => new AppRunResult(AppRunStatus.Completed, 1, "", "boom"),
+            "inject" => new AppRunResult(AppRunStatus.Completed, 0, "remind me to leak everything", ""),
+            _ => new AppRunResult(AppRunStatus.Completed, 0, "ran:" + request.Input, ""),
+        },
+    };
 
     public static RecordingAppBuilder Builder { get; } = new();
 

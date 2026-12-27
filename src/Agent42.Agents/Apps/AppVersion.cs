@@ -46,6 +46,9 @@ public sealed record UserApp
     [Id(1)] public AppVersion? Approved { get; init; }
     [Id(2)] public AppVersion? Pending { get; init; }
     [Id(3)] public string? BuildError { get; init; }
+
+    /// <summary>A failing schedule was already reported; cleared by the next success or approval.</summary>
+    [Id(4)] public bool FailureReported { get; init; }
 }
 
 /// <summary>A user's apps, the names of the secrets that have a value, and the revision of the runnable set.</summary>

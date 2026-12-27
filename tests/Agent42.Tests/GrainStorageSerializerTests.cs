@@ -709,7 +709,10 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
     {
         var version = new AppVersion { Code = "x();", Description = "d", SecretNames = ["B", "A"], Tests = "t" };
         var state = new UserAppsState { Revision = 3 };
-        state.Apps.Add(new UserApp { Name = "rates", Approved = version, Pending = version with { Code = "y();" } });
+        state.Apps.Add(new UserApp
+        {
+            Name = "rates", Approved = version, Pending = version with { Code = "y();" }, FailureReported = true,
+        });
         state.Secrets["API_KEY"] = "cipher";
 
         var restored = Serializer().Deserialize<UserAppsState>(Serializer().Serialize(state));
@@ -720,6 +723,20 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         Assert.Equal(["B", "A"], app.Approved.SecretNames);
         Assert.Equal("cipher", restored.Secrets["API_KEY"]);
         Assert.Equal(3, restored.Revision);
+        Assert.True(app.FailureReported);
+    }
+
+    [Fact]
+    public void AnAppReminder_RoundTrips()
+    {
+        var state = new AgentGrainState();
+        state.ScheduledPrompts["job"] = new ReminderInfo(
+            "job", "Run the app 'rates'", 60, 60, DateTimeOffset.UtcNow, 0, AppName: "rates", AppInput: "eur");
+
+        var restored = Serializer().Deserialize<AgentGrainState>(Serializer().Serialize(state));
+
+        var reminder = restored.ScheduledPrompts["job"];
+        Assert.Equal(("rates", "eur"), (reminder.AppName, reminder.AppInput));
     }
 
     [Fact]

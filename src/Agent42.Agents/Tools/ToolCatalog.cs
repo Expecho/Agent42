@@ -308,6 +308,7 @@ public static class ToolCatalog
         [CanvasToolLimits.ListToolName] = Canvas,
         [AppToolLimits.BuildName] = AppBuilder,
         [AppToolLimits.ListName] = AppBuilder,
+        [AppToolLimits.ScheduleName] = AppBuilder,
         [CanvasToolLimits.PushToolName] = Canvas,
         [CanvasToolLimits.UpdateToolName] = Canvas,
         [CodeInterpreter] = CodeInterpreter,

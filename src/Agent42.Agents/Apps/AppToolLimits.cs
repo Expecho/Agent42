@@ -7,6 +7,12 @@ public static partial class AppToolLimits
 {
     public const string BuildName = "build_app";
     public const string ListName = "list_apps";
+    public const string ScheduleName = "schedule_app";
+
+    public const string ScheduleDescription =
+        "Run one of the user's approved apps on a schedule, without a model doing the work. Only output is reported "
+        + "back to this chat: an app that prints nothing stays silent. Same timing rules as schedule_prompt; cancel "
+        + "with cancel_scheduled_prompt.";
 
     /// <summary>The prefix of an approved app's own tool: <c>app_{name}</c>.</summary>
     public const string RunPrefix = "app_";

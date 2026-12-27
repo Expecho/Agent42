@@ -1828,6 +1828,12 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             return;
         }
 
+        if (_state.State.ScheduledPrompts.TryGetValue(reminderName, out var scheduled) && scheduled.AppName is not null)
+        {
+            await AppScheduleTickAsync(reminderName, scheduled);
+            return;
+        }
+
         PublishUsageApplication();
 
         // A fired reminder always persists and nobody watches it, so its run is background (ADR 0106). A fresh

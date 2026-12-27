@@ -76,7 +76,7 @@ public sealed class UserAppsGrain(
             return AppDecisionResult.Stale;
         }
 
-        Put(app with { Approved = pending, Pending = null, BuildError = null });
+        Put(app with { Approved = pending, Pending = null, BuildError = null, FailureReported = false });
         state.State.Revision++;
         await state.WriteStateAsync();
         return AppDecisionResult.Done;
@@ -118,6 +118,18 @@ public sealed class UserAppsGrain(
         state.State.Revision++;
         await state.WriteStateAsync();
         return true;
+    }
+
+    public async Task<bool> RecordScheduledRunAsync(string name, bool failed)
+    {
+        if (Find(name) is not { } app || app.FailureReported == failed)
+        {
+            return false;
+        }
+
+        Put(app with { FailureReported = failed });
+        await state.WriteStateAsync();
+        return failed;
     }
 
     public async Task<string?> SetSecretAsync(string name, string ciphertext)

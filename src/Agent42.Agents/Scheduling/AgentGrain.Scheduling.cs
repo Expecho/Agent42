@@ -33,6 +33,18 @@ public sealed partial class AgentGrain
         [Description("Clock-time mode: repeat every N days/weeks/months (default 1, max 100). Must be 1 for once and weekdays.")] int? every = null,
         [Description("Clock-time mode, weekly only: comma-separated days, e.g. 'mon,wed,fri'. Defaults to the weekday of 'at'.")] string? daysOfWeek = null)
     {
+        return await ScheduleAsync(
+            name, prompt, new(dueInMinutes, repeatEveryMinutes, at, repeat, every, daysOfWeek), app: null);
+    }
+
+    private sealed record Timing(
+        double? DueInMinutes, double? RepeatEveryMinutes, string? At, string? Repeat, int? Every, string? DaysOfWeek);
+
+    // Shared by schedule_prompt and schedule_app (ADR 0182), so both have the same refusals and recurrence.
+    private async Task<string> ScheduleAsync(string name, string prompt, Timing timing, AppJob? app)
+    {
+        var (dueInMinutes, repeatEveryMinutes, at, repeat, every, daysOfWeek) = timing;
+
         // Scheduling is unavailable in an ephemeral chat (ADR 0034): a durable Orleans reminder would fire
         // ReceiveReminder, which persists the session and sends the away-reply Web Push (ADR 0028) — both
         // break the incognito guarantee. Refuse before registering anything, so nothing durable is created.
@@ -73,14 +85,15 @@ public sealed partial class AgentGrain
         }
 
         return clockMode
-            ? await ScheduleClockPromptAsync(name, prompt, at, repeat, every, daysOfWeek)
-            : await ScheduleRelativePromptAsync(name, prompt, dueInMinutes, repeatEveryMinutes);
+            ? await ScheduleClockPromptAsync(name, prompt, timing, app)
+            : await ScheduleRelativePromptAsync(name, prompt, timing, app);
     }
 
     // The original interval reminder, unchanged: an Orleans reminder with a fixed period.
     private async Task<string> ScheduleRelativePromptAsync(
-        string name, string prompt, double? dueInMinutes, double? repeatEveryMinutes)
+        string name, string prompt, Timing timing, AppJob? app)
     {
+        var (dueInMinutes, repeatEveryMinutes) = (timing.DueInMinutes, timing.RepeatEveryMinutes);
         if (dueInMinutes is null || repeatEveryMinutes is null)
         {
             return "Relative timing needs both dueInMinutes and repeatEveryMinutes.";
@@ -98,7 +111,8 @@ public sealed partial class AgentGrain
             TimeSpan.FromMinutes(repeatEveryMinutes.Value), CancellationToken.None);
 
         _state.State.ScheduledPrompts[name] = new ReminderInfo(
-            name, prompt, dueInMinutes.Value, repeatEveryMinutes.Value, DateTimeOffset.UtcNow, TimesFired: 0);
+            name, prompt, dueInMinutes.Value, repeatEveryMinutes.Value, DateTimeOffset.UtcNow, TimesFired: 0,
+            AppName: app?.App, AppInput: app?.Input);
         await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
@@ -111,8 +125,7 @@ public sealed partial class AgentGrain
 
     // A reminder due at a wall-clock time in the user's stored zone (frozen into the reminder). Registered with
     // dueTime = time to the first occurrence and a heartbeat period (see SchedulingLimits); the tick is state-driven.
-    private async Task<string> ScheduleClockPromptAsync(
-        string name, string prompt, string? at, string? repeat, int? every, string? daysOfWeek)
+    private async Task<string> ScheduleClockPromptAsync(string name, string prompt, Timing timing, AppJob? app)
     {
         // Read fresh: the activation-time profile snapshot is stale for the life of the activation.
         var zoneId = (await GrainFactory.GetGrain<IUserProfileGrain>(_userId).GetAsync()).TimeZone;
@@ -124,7 +137,7 @@ public sealed partial class AgentGrain
         }
 
         var now = _timeProvider.GetUtcNow();
-        if (!ReminderSchedule.TryCreate(zoneId, at, repeat, every, daysOfWeek, now, out var schedule, out var error))
+        if (!ReminderSchedule.TryCreate(zoneId, timing.At, timing.Repeat, timing.Every, timing.DaysOfWeek, now, out var schedule, out var error))
         {
             return error;
         }
@@ -141,7 +154,8 @@ public sealed partial class AgentGrain
             TimeSpan.FromMinutes(SchedulingLimits.HeartbeatMinutes), CancellationToken.None);
 
         _state.State.ScheduledPrompts[name] = new ReminderInfo(
-            name, prompt, 0, 0, now, TimesFired: 0, Schedule: schedule, NextDueUtc: first);
+            name, prompt, 0, 0, now, TimesFired: 0, Schedule: schedule, NextDueUtc: first,
+            AppName: app?.App, AppInput: app?.Input);
         await _state.WriteStateAsync(CancellationToken.None);
 
         _logger.LogInformation(
@@ -193,7 +207,8 @@ public sealed partial class AgentGrain
         }
 
         var late = now - due > TimeSpan.FromMinutes(SchedulingLimits.GraceMinutes);
-        if (!late && await ReminderCanRunAsync(reminderName))
+        // An app needs no model to run.
+        if (!late && (info.AppName is not null || await ReminderCanRunAsync(reminderName)))
         {
             return true;
         }

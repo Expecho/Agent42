@@ -42,6 +42,12 @@ public sealed partial class AgentGrain
             return HistoryEditOutcome.Nothing;
         }
 
+        // An app report is not the user's text: re-running it as a normal turn would give it tools (ADR 0182).
+        if (messages[userIndices[^1]].AdditionalProperties?.ContainsKey(AppReportTurns.Marker) is true)
+        {
+            return HistoryEditOutcome.Unsupported;
+        }
+
         // After every other refusal and before anything is removed: the re-run that follows would otherwise hit the
         // no-model early exit with the old turn already gone.
         if (!await HasModelAsync())

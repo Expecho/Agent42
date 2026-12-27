@@ -244,6 +244,10 @@ public interface IAgentGrain : IGrainWithStringKey
     [Alias("GetHistoryAsync")]
     Task<IReadOnlyList<ChatTurn>> GetHistoryAsync();
 
+    /// <summary>A scheduled app had something to say (ADR 0182): a reply from a model with no tools, then a push.</summary>
+    [Alias("ReportAppRunAsync")]
+    Task ReportAppRunAsync(AppReport report);
+
     /// <summary>
     /// Returns the prompt currently scheduled for this conversation, oldest first.
     /// </summary>
