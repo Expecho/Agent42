@@ -55,7 +55,11 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.UserWebSearchConfigState",
         "Agent42.Agents.UserMapsConfigState",
         "Agent42.Agents.UserPushState",
-        "Agent42.Agents.OfficeTimelineState",
+        // The logbook (ADR 0185): the index, a month, and what a month holds.
+        "Agent42.Agents.LogbookState",
+        "Agent42.Agents.LogbookMonthState",
+        "Agent42.Agents.LogbookEntry",
+        "Agent42.Agents.LogbookLink",
         "Agent42.Agents.UserShareLinksState",
         "Agent42.Agents.UserSkillsState",
         // ADR 0120: the fleet share links.
@@ -706,19 +710,49 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
     }
 
     [Fact]
-    public void OfficeTimeline_RoundTrips_AndAnEmptyOneKeepsAList()
+    public void Logbook_RoundTrips_AndItsSizeEstimateIsAnUpperBound()
     {
         var at = new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero);
-        var entry = new OfficeTimelineEntry(at, "session:a:s1", "session", "agent42", OfficeTimelineEvents.Waiting, "claude-code", "Needs permission", "/?c=1");
+        // Every kind of character that grows when written, and the widest ones that do not.
+        var nasty = string.Concat(Enumerable.Repeat("\"\\\n\t<&'\u00e9\u4e16\U0001F600", 200));
+        var full = new LogbookEntry
+        {
+            Id = "202612-" + new string('a', 32),
+            Kind = LogbookKinds.Background,
+            AuthorId = "a1",
+            Author = LogbookLimits.Cut(nasty, 120),
+            Actor = "reviewer",
+            Title = LogbookLimits.Cut(nasty, 120),
+            Summary = LogbookLimits.Cut(nasty, LogbookLimits.MaxSummary),
+            Outcome = LogbookOutcomes.Interrupted,
+            Project = "agent42",
+            Links = [.. Enumerable.Range(0, LogbookLimits.MaxLinks).Select(i => new LogbookLink("link " + i, "https://example.com/" + i))],
+            SourceConversationId = Guid.NewGuid().ToString(),
+            SourceTaskId = Guid.NewGuid().ToString("N"),
+            StartedAt = at,
+            FinishedAt = at.AddMinutes(3),
+            Runs = 24,
+        };
+        var bare = new LogbookEntry();
+        foreach (var entry in new[] { full, bare })
+        {
+            var alone = Serializer().Serialize(new LogbookMonthState { Entries = [entry] }).ToArray().Length;
+            Assert.InRange(alone, 1, LogbookLimits.EstimateBytes(entry));
+        }
 
-        var restored = Serializer().Deserialize<OfficeTimelineState>(
-            Serializer().Serialize(new OfficeTimelineState { Entries = [entry], ClearedAt = at }));
-        var empty = Serializer().Deserialize<OfficeTimelineState>(Serializer().Serialize(new OfficeTimelineState()));
+        var month = Serializer().Deserialize<LogbookMonthState>(Serializer().Serialize(new LogbookMonthState { Entries = [full], ClearedAt = at }));
+        var index = Serializer().Deserialize<LogbookState>(Serializer().Serialize(
+            new LogbookState { Months = ["2026-12"], LastSeenAt = at, Projects = ["agent42"], ClearedAt = at }));
 
-        Assert.Equal(entry, Assert.Single(restored.Entries));
-        Assert.Equal(at, restored.ClearedAt);
-        Assert.Empty(empty.Entries);
-        Assert.Null(empty.ClearedAt);
+        var restored = Assert.Single(month.Entries);
+        Assert.Equal(full.Links, restored.Links);
+        // Records compare their lists by reference.
+        List<LogbookLink> none = [];
+        Assert.Equal(full with { Links = none }, restored with { Links = none });
+        Assert.Equal(at, month.ClearedAt);
+        Assert.Equal(["2026-12"], index.Months);
+        Assert.Equal(["agent42"], index.Projects);
+        Assert.Equal((at, at), (index.LastSeenAt, index.ClearedAt));
     }
 
     [Fact]

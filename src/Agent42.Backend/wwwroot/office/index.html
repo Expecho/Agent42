@@ -67,6 +67,7 @@
         <span class="view-toggle" role="group" aria-label="View">
           <button id="viewScene" class="btn" type="button" aria-pressed="true">Office</button>
           <button id="viewList" class="btn" type="button" aria-pressed="false">List</button>
+          <button id="viewLogbook" class="btn" type="button" aria-pressed="false">Logbook</button>
         </span>
         <span id="account" class="account"></span>
         </div>
@@ -83,6 +84,7 @@
         <tbody id="listBody"></tbody>
       </table>
     </div>
+    <section id="logbookView" class="logbook" aria-label="Logbook" hidden></section>
     <p id="empty" class="empty" hidden>No agents yet. Create one in the chat, or on <a href="/canvas/">the canvas</a>, and it shows up here.</p>
     <div id="card" class="card" role="dialog" aria-label="Agent details" hidden></div>
     <div id="live" class="visually-hidden" role="status" aria-live="polite"></div>
@@ -93,7 +95,7 @@
   <script type="module" src="office-scene.js"></script>
   <script defer src="scene-proxy.js"></script>
   <script defer src="roster.js"></script>
-  <script defer src="timeline.js"></script>
+  <script defer src="logbook.js"></script>
   <script defer src="office.js"></script>
 </body>
 </html>

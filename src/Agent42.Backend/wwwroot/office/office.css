@@ -2,7 +2,7 @@
    switch is free (the scene reads the --office-* values when it is created). No hex or named colours in this file or in any office
    script: the scripts set classes and read variables. */
 .office-title { margin: 0; font: 500 16px/1.3 var(--serif); }
-.office-title { margin-right: auto; white-space: nowrap; }
+.office-title { margin-right: auto; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .view-toggle { display: inline-flex; gap: 4px; }
 .view-toggle .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -124,20 +124,45 @@
 .roster li[data-state="idle"] .roster__name { font-weight: 400; }
 .roster__link { padding-right: 8px; color: var(--accent); font-size: 11.5px; }
 
-
-/* the stored timeline under the roster */
-.timeline { padding: 8px; border-top: 1px solid var(--border); font-size: 11.5px; }
-.timeline__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.timeline__title { margin: 0; font: 600 12px var(--mono); }
-.timeline__actions { display: flex; align-items: center; gap: 6px; }
-.timeline__ask, .timeline__none { color: var(--muted); }
-.timeline summary { padding: 6px 0; cursor: pointer; color: var(--muted); font-family: var(--mono); }
-.timeline ul { list-style: none; margin: 0; padding: 0; }
-.timeline li { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
-.timeline li[data-event="waiting"] .timeline__detail { color: var(--accent); }
-.timeline li[data-event="failed"] .timeline__detail { color: var(--bad); }
-.timeline__time { color: var(--faint); font-family: var(--mono); }
-.timeline__what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.timeline__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.timeline__detail { overflow-wrap: anywhere; }
-.timeline__detail { color: var(--muted); }
+/* the logbook under the roster and as a view (ADR 0185) */
+#stage[data-view="logbook"] #empty { display: none; }
+.logbook { max-width: 860px; margin: 0 auto; padding: 16px; }
+.logbook__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.logbook__search { flex: 1 1 200px; min-width: 0; }
+.logbook__search, .logbook__filter { padding: 6px 10px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-raised); color: var(--ink); font: 400 12.5px var(--mono); }
+.logbook__filter { max-width: 160px; }
+.logbook__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.logbook__ask, .logbook__note { color: var(--muted); font-size: 12px; }
+.logbook__day h2, .logbook__linked { margin: 18px 0 6px; color: var(--muted); font: 600 12px var(--mono); }
+.logbook__divider { margin: 18px 0 0; padding-bottom: 6px; border-bottom: 1px solid var(--accent); color: var(--accent); font: 600 11.5px var(--mono); }
+.log-entry { border-bottom: 1px solid var(--line-soft); }
+.log-entry summary { display: flex; align-items: baseline; gap: 10px; padding: 9px 6px; cursor: pointer; list-style: none; }
+.log-entry summary::-webkit-details-marker { display: none; }
+.log-entry summary:hover, .log-entry[open] summary { background: var(--bg-inset); }
+.log-entry summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.log-entry__time { color: var(--faint); font: 400 11.5px var(--mono); }
+.log-entry__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.log-entry__title { overflow-wrap: anywhere; font-size: 13.5px; }
+.log-entry__meta { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.log-entry__outcome { color: var(--muted); font: 600 11.5px var(--mono); white-space: nowrap; }
+.log-entry[data-outcome="done"] .log-entry__outcome { color: var(--green); }
+.log-entry[data-outcome="partial"] .log-entry__outcome { color: var(--accent); }
+.log-entry[data-outcome="failed"] .log-entry__outcome, .log-entry[data-outcome="interrupted"] .log-entry__outcome { color: var(--bad); }
+.log-entry__body { padding: 4px 6px 14px; }
+.log-entry__text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
+.log-entry__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
+.log-entry__foot a { color: var(--accent); font-size: 12.5px; }
+.log-entry__foot .logbook__actions { margin-left: auto; }
+.logbook-side { padding: 10px 12px; border-top: 1px solid var(--line); font-size: 11.5px; }
+.logbook-side__head { display: flex; align-items: baseline; justify-content: space-between; }
+.logbook-side h2 { margin: 0; font: 600 12px var(--mono); }
+.logbook-side__count { color: var(--accent); font-weight: 600; }
+.logbook-side ul { list-style: none; margin: 6px 0 10px; padding: 0; }
+.logbook-side__entry { display: flex; flex-direction: column; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.logbook-side__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logbook-side__entry:hover .logbook-side__title { color: var(--accent); }
+.logbook-side__meta, .logbook-side__none { color: var(--muted); }
+.logbook-side li[data-outcome="failed"] .logbook-side__meta, .logbook-side li[data-outcome="interrupted"] .logbook-side__meta { color: var(--bad); }
+@media (max-width: 640px) {
+  .logbook__filter { flex: 1 1 120px; max-width: none; }
+}

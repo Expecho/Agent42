@@ -35,22 +35,6 @@ public sealed class OfficeApiTests(OfficeApiFixture fixture) : SharedClusterTest
         return Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
     }
 
-    [Fact]
-    public async Task Timeline_IsTheCallersOwn_AndClears()
-    {
-        var mine = Fixture.Cluster.GrainFactory.GetGrain<Agent42.Agents.IOfficeTimelineGrain>("timeline-api-a");
-        await mine.AppendAsync([new Agent42.Agents.OfficeTimelineEntry(
-            DateTimeOffset.UtcNow.AddSeconds(-1), "agent:a1", "stored", "Scribe", Agent42.Agents.OfficeTimelineEvents.Finished)]);
-
-        Assert.Contains("\"name\":\"Scribe\"", await (await Get("/api/office/timeline", "timeline-api-a")).Content.ReadAsStringAsync());
-        Assert.Equal("[]", await (await Get("/api/office/timeline", "timeline-api-b")).Content.ReadAsStringAsync());
-
-        var clear = new HttpRequestMessage(HttpMethod.Delete, "/api/office/timeline");
-        clear.Headers.Add(IdHeader, "timeline-api-a");
-        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await Client.SendAsync(clear)).StatusCode);
-        Assert.Empty(await mine.ListAsync());
-    }
-
     private static async Task<(string Name, string Data)> ReadEventAsync(StreamReader reader, CancellationToken ct)
     {
         string? name = null;

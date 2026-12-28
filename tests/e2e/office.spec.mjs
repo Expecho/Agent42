@@ -285,20 +285,83 @@ test("roster: ordered by urgency, and a row focuses its agent and keeps the card
   await expect(page.locator("#card")).toBeVisible();
 });
 
+// ADR 0185: the logbook, filled by DevHost's demo entries. The delete test takes the one entry no other test looks at.
+const entry = (page, title) => page.locator("#logbookView .log-entry").filter({ hasText: title });
 
-// ADR 0184: the stored timeline, fed by the same demo, and cleared only after a confirm in the page.
-test("timeline: the demo's moments are listed under today, and a clear is confirmed first", async ({ page }) => {
+test("logbook: listed by day, searched, filtered, and its text is never markup", async ({ page }) => {
+  const errors = watchErrors(page);
   await open(page);
-  const timeline = page.locator("#timeline");
-  await expect(timeline.locator("summary").first()).toHaveText("Today", { timeout: 60_000 });
-  await expect(timeline.locator("li").first()).toContainText(/Started|Waiting|Finished|Failed/);
+  const side = page.locator("#logbookSide");
+  // Another spec's background run may be logged above it.
+  await expect(side.locator("li", { hasText: "Compare three static site generators" })).toHaveCount(1, { timeout: 30_000 });
+  await side.getByRole("button", { name: "Open logbook" }).click();
+  await expect(page).toHaveURL(/\/office\/\?view=logbook$/);
+  await expect(page.locator("#scene")).toHaveAttribute("data-render", "off");
 
-  await timeline.getByRole("button", { name: "Clear", exact: true }).click();
-  await timeline.getByRole("button", { name: "Keep" }).click();
-  await expect(timeline.locator("li").first()).toBeVisible();
+  const importer = entry(page, "Refactor the importer");
+  await expect(importer).toContainText("Plotter / reviewer · Outside agent · website");
+  await expect(importer.locator(".log-entry__text")).toBeHidden();
+  await importer.locator("summary").click();
+  await expect(importer.locator(".log-entry__text")).toHaveText("Split the parser. <b>Two tests</b> still fail on Windows.");
+  await expect(importer.locator("a")).toHaveAttribute("rel", "noopener noreferrer");
 
-  await timeline.getByRole("button", { name: "Clear", exact: true }).click();
-  const cleared = page.waitForResponse((r) => r.url().endsWith("/api/office/timeline") && r.request().method() === "DELETE");
-  await timeline.getByRole("button", { name: "Yes, clear" }).click();
-  expect((await cleared).status()).toBe(204);
+  await page.getByLabel("Search the logbook").fill("HUGO");
+  await expect(page.locator("#logbookView .log-entry")).toHaveCount(1);
+  await expect(entry(page, "Compare three static site generators").locator("a")).toHaveAttribute("href", "/fleet/?task=demo");
+  await page.getByLabel("Search the logbook").fill("");
+  await page.getByLabel("Outcome").selectOption("partial");
+  await expect(page.locator("#logbookView .log-entry")).toHaveCount(1);
+  await page.getByLabel("Kind of work").selectOption("reminder");
+  await expect(page.locator("#logbookView .logbook__note").last()).toHaveText("Nothing matches.");
+
+  // Opening it was the visit: nothing is new any more.
+  await expect(side.locator(".logbook-side__count")).toHaveText("");
+  await page.locator("#viewList").click();
+  await expect(page).toHaveURL(/\/office\/$/);
+  await expect(page.locator("#logbookView")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("logbook: a delete is confirmed first, and a link opens one entry", async ({ page }) => {
+  await page.goto("/office/?view=logbook");
+  const failed = entry(page, "Summarise the release notes");
+  await expect(failed).toHaveCount(1, { timeout: 30_000 });
+  await failed.locator("summary").click();
+  await failed.getByRole("button", { name: "Delete" }).click();
+  await failed.getByRole("button", { name: "Keep" }).click();
+  await expect(failed).toHaveCount(1);
+  await failed.getByRole("button", { name: "Delete" }).click();
+  await failed.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(failed).toHaveCount(0);
+
+  const id = await entry(page, "Check the backup report").getAttribute("data-id");
+  await page.goto("/office/?view=logbook&log=" + id);
+  await expect(entry(page, "Check the backup report").locator(".log-entry__text")).toBeVisible();
+
+  // Deleting the entry shown above the list leaves room for the next linked one.
+  const seeded = await page.evaluate(async () => (await (await fetch("/api/logbook")).json()).entries.find((e) => e.title === "Check the backup report"));
+  await page.route("**/api/logbook?*", (route) => route.fulfill({ json: { entries: [], next: null, lastSeenAt: null, projects: [] } }));
+  await page.route("**/api/logbook/" + id, (route) => (route.request().method() === "DELETE" ? route.fulfill({ status: 204 }) : route.fulfill({ json: seeded })));
+  await page.goto("/office/?view=logbook&log=" + id);
+  await entry(page, "Check the backup report").getByRole("button", { name: "Delete" }).click();
+  await entry(page, "Check the backup report").getByRole("button", { name: "Yes, delete" }).click();
+  await expect(entry(page, "Check the backup report")).toHaveCount(0);
+  await page.locator("#logbookSide .logbook-side__entry", { hasText: "Check the backup report" }).click();
+  await expect(entry(page, "Check the backup report").locator(".log-entry__text")).toBeVisible();
+  await page.unrouteAll();
+
+  await page.goto("/office/?view=logbook&log=202601-" + "0".repeat(32));
+  await expect(page.locator("#logbookView")).toContainText("The linked entry no longer exists.");
+});
+
+test("logbook: works without WebGL", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return String(type).startsWith("webgl") ? null : real.call(this, type, ...rest);
+    };
+  });
+  await page.goto("/office/?view=logbook");
+  await expect(entry(page, "Check the backup report")).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator("#logbookView")).toBeVisible();
 });

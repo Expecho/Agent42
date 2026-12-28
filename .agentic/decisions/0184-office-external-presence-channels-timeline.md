@@ -5,6 +5,7 @@ status: accepted
 tags: [ui, office, presence, canvas, egress, privacy, persistence, no-migration]
 supersedes: [0173] # partial: "no persistence", "plain chats get no avatar", chat avatars link to "/"
 extends: [0013, 0166, 0183]
+amended_by: [0185] # partial supersession: the stored timeline is replaced by the logbook
 ---
 
 # Office: presence reported by AI clients, channel avatars, conversation links, a stored 7-day timeline

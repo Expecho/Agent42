@@ -26,6 +26,9 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
     // The in-flight index the next Service() writes markers to (ADR 0175); null writes none.
     private InFlightMarkers? _markers;
 
+    // What the next Service() logs its finished tasks to (ADR 0185); null logs nothing.
+    private RecordingLogbook? _logbook;
+
     public async ValueTask DisposeAsync()
     {
         foreach (var service in _services)
@@ -59,7 +62,8 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
             settings: userSettings ? new FleetSettingsService(effective, store, new FixedCatalogs()) : null,
             office: office,
             replica: _replica is null ? null : new FixedReplica(_replica),
-            markers: _markers);
+            markers: _markers,
+            logbook: _logbook);
         _services.Add(service);
         return service;
     }
@@ -94,10 +98,13 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
     public async Task OfficeObserver_ReceivesTheTasksSignals()
     {
         var office = new RecordingOffice();
+        _logbook = new RecordingLogbook();
         var service = Service(office: office);
 
         var (taskId, _) = await service.SubmitAsync(Alice, new(OnePlan, Model: FleetRunHarness.ModelA));
         await FinishedAsync(service, Alice, taskId!);
+        await TestWait.WaitUntilAsync(() => _logbook.Writes.Count == 1, "the logbook entry, which does hold the content");
+        Assert.Contains("help you today", _logbook.Writes[0].Work.Summary);
 
         Assert.All(office.Reports, r => Assert.Equal(Alice, r.UserId));
         var signals = office.Signals;
@@ -1201,10 +1208,45 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
         await TestWait.WaitUntilAsync(async () => (await _markers.ListAsync()).Count == 0, "the marker removed when the task ended");
     }
 
+    // ADR 0185: every ending leaves its entry under the task's one key, whoever settles it.
+    [Fact]
+    public async Task Logbook_EveryEnding_IsLoggedUnderTheTasksKey()
+    {
+        _logbook = new RecordingLogbook();
+        var service = Service();
+        var (done, _) = await service.SubmitAsync(Alice, new(OnePlan, Model: FleetRunHarness.ModelA));
+        var finished = await FinishedAsync(service, Alice, done!);
+        await TestWait.WaitUntilAsync(() => _logbook.Writes.Count == 1, "the finished task's entry");
+        var gate = new GatedChatClient(new FakeChatClient());
+        var stopping = Service(client: gate);
+        var (stopped, _) = await stopping.SubmitAsync(Alice, new(OnePlan));
+        await gate.Entered.WaitAsync(TimeSpan.FromSeconds(30));
+        await stopping.StopAsync(Alice, stopped!);
+        await TestWait.WaitUntilAsync(() => _logbook.Writes.Count == 2, "the stopped task's entry");
+        await _store.SaveTaskAsync(Record("t-left", Alice, FleetTaskStatus.Running));
+        await service.GetAsync(Alice, "t-left"); // read-time normalisation
+        await service.GetAsync(Alice, "t-left");
+        await _store.SaveTaskAsync(Record("t-failed", Alice, FleetTaskStatus.Failed) with { OriginConversationId = "c1", RecoveredFrom = "t-left" });
+        var janitor = (IInFlightFinalizer)service;
+        var marker = new InFlightMarker(InFlightKinds.FleetTask, Alice, "", "t-failed", "replica-a", DateTimeOffset.UtcNow);
+        await janitor.FinalizeAsync(marker, new HashSet<string>(), CancellationToken.None);
+        await janitor.FinalizeAsync(marker with { Id = "t-gone" }, new HashSet<string>(), CancellationToken.None);
+
+        var works = _logbook.Writes.Select(w => w.Work).ToList();
+        Assert.Equal(
+            [($"fleet:{done}", LogbookOutcomes.Done), ($"fleet:{stopped}", LogbookOutcomes.Stopped), ("fleet:t-left", LogbookOutcomes.Interrupted), ("fleet:t-failed", LogbookOutcomes.Failed)],
+            works.Select(w => (w.SourceKey, w.Outcome)));
+        Assert.Equal(finished.Result, works[0].Summary);
+        // The chat that started a task is a link, never the source: deleting that chat keeps the entry.
+        Assert.Null(works[3].SourceConversationId);
+        Assert.Equal(["/fleet/?task=t-failed", "/?c=c1", "/fleet/?task=t-left"], works[3].Links.Select(l => l.Url));
+    }
+
     [Fact]
     public async Task Fleet_Janitor_InterruptsOnlyATaskWhoseOwnerIsGone()
     {
         var time = new ManualTimeProvider();
+        _logbook = new RecordingLogbook();
         var service = (IInFlightFinalizer)ServiceAs("replica-b", time);
         await _store.SaveTaskAsync(Record("t-dead", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-a", LastHeartbeatUtc = time.GetUtcNow() });
         await _store.SaveTaskAsync(Record("t-quiet", Alice, FleetTaskStatus.Running) with { OwnerReplicaId = "replica-c", LastHeartbeatUtc = time.GetUtcNow().AddMinutes(-5) });
@@ -1223,6 +1265,9 @@ public sealed partial class FleetTaskServiceTests : IAsyncDisposable
         Assert.Equal(FleetTaskStatus.Interrupted, (await _store.GetTaskAsync(Alice, "t-quiet"))!.Status);
         Assert.Equal(FleetTaskStatus.Running, (await _store.GetTaskAsync(Alice, "t-live"))!.Status);
         Assert.Equal(FleetTaskStatus.Done, (await _store.GetTaskAsync(Alice, "t-done"))!.Status);
+        Assert.Equal(
+            [("fleet:t-dead", LogbookOutcomes.Interrupted), ("fleet:t-quiet", LogbookOutcomes.Interrupted), ("fleet:t-done", LogbookOutcomes.Done)],
+            _logbook.Writes.Select(w => (w.Work.SourceKey, w.Work.Outcome)));
     }
 
     [Theory]

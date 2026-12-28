@@ -55,6 +55,9 @@ public static class Agent42SiloRegistration
         // FETCHER varies per host, because only it opens a socket.
         services.TryAddSingleton<IDocumentIngestor, WebDocumentIngestor>();
 
+        // The logbook (ADR 0185): AgentGrain, the fleet and the background runs all resolve it optionally, so a host that missed it would log nothing.
+        services.TryAddSingleton<ILogbookWriter, LogbookWriter>();
+
         ThrowIfPortsMissing(services);
         return services;
     }

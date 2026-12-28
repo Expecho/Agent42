@@ -16,9 +16,9 @@
 
 Click an avatar to open what it is doing: that conversation for chat and background avatars (one that has not run yet opens the app), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
 
-**Under it, the timeline** keeps the last **7 days** (at most 1000 entries), newest first and grouped by day: who **started**, is **waiting**, **finished** or **failed**, with an Open link. A canvas agent only appears when it asks a question, and an avatar that goes silent leaves no "finished". **Clear** removes it all, after a confirmation in the page. It is written in batches, so a new entry can take half a minute to show.
-
 **The sidebar lists who is in** (in the drawer on a phone): the ones waiting for you first, then failures, working, away, done and idle, with how long they have been so (not for idle ones) and an Open link. Sub-actors sit under their key's agent. A click opens the agent's card, and in the 3D view turns the camera to it.
+
+**Under it, the [logbook](logbook.md)** shows the latest finished work and how much is new; the **Logbook** button at the top opens all of it.
 
 The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser drops the graphics context, the page shows the List view and says why.
 
@@ -26,20 +26,19 @@ The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser 
 
 ## What it never shows
 
-Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. A plain chat in the app has no avatar. The timeline stores the same names, fixed words, tool names and links (a Claude Code session's name is its project folder), for your eyes only.
+Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. A plain chat in the app has no avatar. The [logbook](logbook.md) is separate: it does hold results, and it never travels with these signals.
 
 ## Limits (v1)
 
-- The avatars are **live state in the server's memory**: after a restart the office starts empty and fills as things happen (the timeline is stored and stays). An open canvas question only reappears when its agent next writes.
-- The timeline is best effort: with more than one replica an entry can be missed or doubled, a crash loses the last unwritten seconds, and what a run reports while the server is shutting down (such as "failed" for an interrupted turn) can be lost. A fleet task's own end is listed as "Fleet task".
+- The avatars are **live state in the server's memory**: after a restart the office starts empty and fills as things happen (the logbook is stored and stays). An open canvas question only reappears when its agent next writes.
 - Work with no stored agent shows on the avatar of the channel it came through (Telegram, Slack, Discord, Signal, Reminders, Mail, API), which leaves ten minutes after it settles. A stored agent's work shows on its own avatar. A plain chat in the app, and the turn that reports a fleet task or background run back into its chat, show nothing. Inbound email counts as API.
 - One viewer cap: four open office tabs per user.
 
 ## For developers
 
 - **Presence route** (ADR 0184): `POST /api/canvas-mcp/presence` with a canvas key in `X-Api-Key`, body at most 2 KB: `event` (`session_start`, `session_end`, `prompt`, `tool_start`, `tool_end`, `waiting`, `subagent_start`, `subagent_stop`, `turn_end`, `turn_failed`, `compact`), `session` (8 to 64 letters, digits, dashes), and optionally `client`, `tool`, `subagent`, `repo`, `wait` (`permission`, `input`), `at` (unix ms). 204, 400, 401 or 429 (600 tool and subagent events, 120 others, per key per minute). Nothing else in the body is read. Any client can use it; only Claude Code has a plugin.
-- Decision and rationale: ADR 0173, ADR 0183 for the three.js renderer, ADR 0184 for sessions. Backend in `src/Agent42.Backend/Office/` (`OfficePresenceHub`, `OfficeRoster`, `OfficeFleetMapper`, `OfficeChatMapper`, `OfficeStationMap`, `AgentApi.Office.cs`); frontend in `src/Agent42.Backend/wwwroot/office/`: `office.js` (stream and state), `roster.js` and `scene-proxy.js` are classic scripts; `office-scene.js` is a module that loads `scene/` (`layout.js` floor plan and pathfinding, `renderer.js`, `furniture.js`, `characters.js`, `labels.js`).
+- Decision and rationale: ADR 0173, ADR 0183 for the three.js renderer, ADR 0184 for sessions. Backend in `src/Agent42.Backend/Office/` (`OfficePresenceHub`, `OfficeRoster`, `OfficeFleetMapper`, `OfficeChatMapper`, `OfficeStationMap`, `AgentApi.Office.cs`); frontend in `src/Agent42.Backend/wwwroot/office/`: `office.js` (stream and state), `roster.js`, `logbook.js` and `scene-proxy.js` are classic scripts; `office-scene.js` is a module that loads `scene/` (`layout.js` floor plan and pathfinding, `renderer.js`, `furniture.js`, `characters.js`, `labels.js`).
 - three.js is vendored (`wwwroot/office/vendor/`). To upgrade or export another class: edit `tools/office-vendor/` (`package.json` pin, `entry.js`), run `npm ci && npm run build` there, point the imports in `scene/` at the new file name and commit the output.
 - Producers report through an optional `IOfficeActivity`; hosts call `AddOffice()` after `AddCanvasService()`.
 - Offline demo: `Office__DemoFeed=true dotnet run --project tools/Agent42.DevHost` plays a scripted loop for `local-dev` (`Office__DemoStepMs` sets the pace); the Playwright `office.spec.mjs` runs against it.
-- Endpoints: `GET /api/office/snapshot`, `GET /api/office/stream` (SSE: `snapshot`, `signal`, `ping`, `resnapshot`), `GET` and `DELETE /api/office/timeline`. `OfficeTimelineRecorder` writes every 15 s (`Office:TimelineFlushMs`) to `IOfficeTimelineGrain`.
+- Endpoints: `GET /api/office/snapshot`, `GET /api/office/stream` (SSE: `snapshot`, `signal`, `ping`, `resnapshot`).

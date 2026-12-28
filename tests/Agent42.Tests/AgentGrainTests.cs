@@ -4302,11 +4302,14 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         await agent.EnqueuePromptAsync("hi", null);
         await agent.GetHistoryAsync();
         Assert.Empty(recorder.Sends);
+        // Nor a logbook entry (ADR 0185): the turn drained, but no work was done.
+        Assert.Empty((await cluster.GrainFactory.GetGrain<ILogbookGrain>("push-nomodel-user").GetAsync()).Months);
 
         provider.HasModel = true;
         await agent.EnqueuePromptAsync("hello", null);
         await TestWait.WaitUntilAsync(() => recorder.Sends.Count >= 1);
         Assert.Single(recorder.Sends);
+        Assert.Single((await cluster.GrainFactory.GetGrain<ILogbookGrain>("push-nomodel-user").GetAsync()).Months);
     }
 
     // ---- Retention (ADR 0016's 24-hour window) ----------------------------------------------------

@@ -74,6 +74,9 @@ public static partial class AgentApi
             // Revoke any read-only share link too, so a deleted conversation can't be resurrected through a
             // still-live public link (ADR 0035). No-op when the conversation was never shared.
             await grains.GetGrain<IUserShareLinksGrain>(userId).RemoveAsync(conversationId);
+            // After the purge, which waits for a run in flight that would still write its entry (ADR 0185). Not in PurgeAsync: the retention sweep keeps
+            // them. Last, so a failing logbook leaves nothing else behind; repeating the delete tries it again.
+            await LogbookReader.RemoveBySourceAsync(grains, userId, conversationId, null);
             return Results.NoContent();
         });
 

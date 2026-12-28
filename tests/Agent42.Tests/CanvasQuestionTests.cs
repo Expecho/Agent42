@@ -691,11 +691,14 @@ public sealed class CanvasPageHeadersTests
     [InlineData("/canvas/", true)]
     [InlineData("/canvas", true)]
     [InlineData("/Canvas/canvas.js", true)]
+    [InlineData("/office/", true)]
+    [InlineData("/office", true)]
+    [InlineData("/api/office/snapshot", false)]
     [InlineData("/canvasx/", false)]
     [InlineData("/shared/canvas.html", false)]
     [InlineData("/fleet/", false)]
     [InlineData("/api/canvases", false)]
-    public async Task TheHeader_IsSetForTheCanvasPageOnly(string path, bool expected)
+    public async Task TheHeader_IsSetForTheOwnersPagesOnly(string path, bool expected)
     {
         var app = new Microsoft.AspNetCore.Builder.ApplicationBuilder(new ServiceCollection().BuildServiceProvider());
         app.UseCanvasPageHeaders();

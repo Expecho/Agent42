@@ -18,7 +18,6 @@ public sealed class OfficePresenceHub : IOfficeActivity
     private const string BroadcastKind = "office";
     private readonly ReplicaBroadcast? _broadcast;
 
-    private readonly OfficeTimelineRecorder? _timeline;
     private readonly OfficeHubOptions _options;
     private readonly TimeProvider _time;
     private readonly Lock _gate = new();
@@ -26,11 +25,8 @@ public sealed class OfficePresenceHub : IOfficeActivity
     private int _globalSubscribers;
 
     /// <summary>With a <paramref name="broadcast"/>, a signal reported here is also reported to the other replicas' hubs (ADR 0178), so an avatar shows wherever its work runs.</summary>
-    /// <remarks>With a <paramref name="timeline"/>, the changes reported here are kept; a change from another replica is kept there.</remarks>
-    public OfficePresenceHub(
-        OfficeHubOptions? options = null, TimeProvider? time = null, ReplicaBroadcast? broadcast = null, OfficeTimelineRecorder? timeline = null)
+    public OfficePresenceHub(OfficeHubOptions? options = null, TimeProvider? time = null, ReplicaBroadcast? broadcast = null)
     {
-        _timeline = timeline;
         _options = options ?? new OfficeHubOptions();
         _time = time ?? TimeProvider.System;
         _broadcast = broadcast;
@@ -54,17 +50,12 @@ public sealed class OfficePresenceHub : IOfficeActivity
             return;
         }
 
-        if (ReportLocal(userId, signal) is { } change)
-        {
-            _timeline?.Observe(userId, change.Before, change.After);
-        }
-
+        ReportLocal(userId, signal);
         _broadcast?.Send(BroadcastKind, userId, System.Text.Json.JsonSerializer.Serialize(signal));
     }
 
     /// <summary>Applies to this replica's state only (a signal that arrived from another replica must not go round again).</summary>
-    /// <returns>What the avatar showed before and shows now, or null when the signal changed nothing.</returns>
-    internal (OfficeSignal? Before, OfficeSignal After)? ReportLocal(string userId, OfficeSignal signal)
+    internal void ReportLocal(string userId, OfficeSignal signal)
     {
         lock (_gate)
         {
@@ -76,7 +67,7 @@ public sealed class OfficePresenceHub : IOfficeActivity
             {
                 if (user.Avatars.Count >= _options.MaxAvatarsPerUser || ActorRefused(user, signal) || SessionRefused(user, signal))
                 {
-                    return null;
+                    return;
                 }
 
                 entry = new Entry(signal);
@@ -87,7 +78,7 @@ public sealed class OfficePresenceHub : IOfficeActivity
             var shown = signal.AvatarKind == OfficeAvatarKinds.Session ? entry!.Session.Apply(before, stamped) : Apply(entry!, stamped);
             if (shown is null)
             {
-                return null; // A late event: it changes nothing and takes no seq.
+                return; // A late event: it changes nothing and takes no seq.
             }
 
             user.Seq++;
@@ -102,8 +93,6 @@ public sealed class OfficePresenceHub : IOfficeActivity
                     user.Avatars.Remove(id);
                 }
             }
-
-            return (before, entry.Shown);
         }
     }
 

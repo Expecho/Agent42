@@ -95,7 +95,7 @@ public sealed class ProjectLayoutTests
             "Agent42.Agents",
             [
                 "Apps", "Artifacts", "Attachments", "BackgroundRuns", "Canvas", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
-                "Location", "MailWatch", "Mcp", "Memory", "Models", "Office", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
+                "Location", "Logbook", "MailWatch", "Mcp", "Memory", "Models", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
                 "Sharing", "Skills", "Speech", "StoredAgents", "Telemetry", "Tools", "UserSkills", "Users", "Web", "Webhooks",
             ]
         },
@@ -103,7 +103,7 @@ public sealed class ProjectLayoutTests
             "Agent42.Backend",
             [
                 "Access", "Api", "Apps", "Artifacts", "Attachments", "Auth", "BackgroundRuns", "Canvas", "ChatGateway", "ClientTools", "Configuration", "Conversations", "Copilot",
-                "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Mcp", "Memory", "Models", "Office", "Orleans", "Properties", "Push",
+                "Documents", "Email", "Export", "Fleet", "ImageGeneration", "Location", "Logbook", "Mcp", "Memory", "Models", "Office", "Orleans", "Properties", "Push",
                 "Search", "SharedState", "Sharing", "Speech", "Storage", "StoredAgents", "Telemetry", "Tools", "UserSkills",
                 "Users", "Web", "Webhooks", "wwwroot",
             ]
@@ -148,6 +148,7 @@ public sealed class ProjectLayoutTests
         "Apps/AgentGrain.Apps.cs",
         "ClientTools/AgentGrain.ClientTools.cs",
         "SharedState/AgentGrain.SharedState.cs",
+        "Logbook/AgentGrain.Logbook.cs",
     ];
 
     // Each part exists where planned and really is a part of the one AgentGrain class.
@@ -175,6 +176,7 @@ public sealed class ProjectLayoutTests
         { "Sharing/AgentApi.Sharing.cs", "MapSharingEndpoints" },
         { "Models/AgentApi.Models.cs", "MapModelEndpoints" },
         { "Office/AgentApi.Office.cs", "MapOfficeEndpoints" },
+        { "Logbook/AgentApi.Logbook.cs", "MapLogbookEndpoints" },
         { "Tools/AgentApi.Tools.cs", "MapToolEndpoints" },
         { "StoredAgents/AgentApi.StoredAgents.cs", "MapStoredAgentEndpoints" },
         { "StoredAgents/AgentApi.AgentEvals.cs", "MapAgentEvalEndpoints" },

@@ -424,6 +424,8 @@ public sealed partial class FleetTaskService
         try
         {
             await store.SaveTaskAsync(final);
+            // Before the marker goes, so a crash in between is repaired by the janitor. A failed write never keeps the marker: it counts as a running task.
+            await LogTaskAsync(final);
         }
         catch (Exception ex)
         {

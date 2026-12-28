@@ -35,7 +35,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     // A service over the shared cluster and a runner of its own. Pushes go to a recorder of its own, so a test sees exactly what the service sent.
     private sealed class Harness : IDisposable
     {
-        public Harness(TestCluster cluster, BackgroundRunOptions? options = null, IUserModelCatalogProvider? catalogs = null, IOfficeActivity? office = null)
+        public Harness(TestCluster cluster, BackgroundRunOptions? options = null, IUserModelCatalogProvider? catalogs = null, IOfficeActivity? office = null, ILogbookWriter? logbook = null)
         {
             var chatTurns = ChatTurnTestOptions.Fast();
             var stores = new ChatTurnStores(new InMemoryChatTurnBlobs(), chatTurns, TimeProvider.System);
@@ -44,6 +44,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
                 stores, registry, new ChatTurnTail(registry, stores, chatTurns, TimeProvider.System), chatTurns,
                 new EnvironmentReplicaIdentity(), TimeProvider.System, Lifetime, NullLoggerFactory.Instance, office, cluster.GrainFactory);
             Office = office;
+            Logbook = logbook;
             Grains = cluster.GrainFactory;
             Service = Create(options, catalogs);
         }
@@ -51,6 +52,8 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         public FakeLifetime Lifetime { get; } = new();
 
         public IOfficeActivity? Office { get; }
+
+        public ILogbookWriter? Logbook { get; }
 
         public ChatTurnRunner Runner { get; }
 
@@ -65,7 +68,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         {
             Service = new BackgroundRunService(
                 Runner, Grains, catalogs ?? DefaultCatalogs(), Push, options ?? new BackgroundRunOptions(), TimeProvider.System,
-                NullLogger<BackgroundRunService>.Instance, Office);
+                NullLogger<BackgroundRunService>.Instance, Office, logbook: Logbook);
             return Service;
         }
 
@@ -193,7 +196,8 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     [Fact]
     public async Task DeliversFramedResultOnce()
     {
-        using var harness = new Harness(Cluster);
+        var logbook = new RecordingLogbook();
+        using var harness = new Harness(Cluster, logbook: logbook);
         var origin = await SeedOriginAsync(Alice, "origin-once");
 
         var runId = (await harness.Service.StartAsync(Alice, "origin-once", "Do a thing", null)).RunId!;
@@ -207,6 +211,8 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         var result = Assert.Single(history, t => t.Role == "user" && t.Text.Contains("<background-result>", StringComparison.Ordinal));
         Assert.StartsWith($"[Agent42 background run] The background run {runId}", result.Text, StringComparison.Ordinal);
         Assert.Equal(1, ResultTurns(marker));
+        var (user, entry) = Assert.Single(logbook.Writes);
+        Assert.Equal((Alice, "Do a thing", LogbookOutcomes.Done, runId), (user, entry.Title, entry.Outcome, entry.SourceConversationId));
         Assert.Equal(BackgroundRunStatus.Completed, (await Chat(Alice, runId).GetBackgroundRunAsync())!.Status);
     }
 
@@ -309,7 +315,8 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     [Fact]
     public async Task UserStop_NotifiesOrigin()
     {
-        using var harness = new Harness(Cluster);
+        var logbook = new RecordingLogbook();
+        using var harness = new Harness(Cluster, logbook: logbook);
         var origin = await SeedOriginAsync("bgstop-user", "origin-stop");
 
         // The reply parks after its first chunk, so the stop always lands on a turn that is running and cannot finish first.
@@ -325,6 +332,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         Assert.Equal(BackgroundRunStatus.Stopped, run.Status);
         Assert.Equal("it was stopped", run.Reason);
         var history = await WaitResultAsync(origin);
+        Assert.Equal(LogbookOutcomes.Stopped, Assert.Single(logbook.Writes).Work.Outcome);
         Assert.Contains("did not finish: it was stopped", history.Single(t => t.Text.Contains("<background-result>", StringComparison.Ordinal)).Text, StringComparison.Ordinal);
         Assert.Equal(BackgroundRunService.NotFinishedPushText, Assert.Single(harness.Push.Sends).Message.Body);
     }
@@ -332,7 +340,8 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
     [Fact]
     public async Task HostStop_MarksInterrupted()
     {
-        using var harness = new Harness(Cluster);
+        var logbook = new RecordingLogbook();
+        using var harness = new Harness(Cluster, logbook: logbook);
         var origin = await SeedOriginAsync("bghost-user", "origin-host");
         var runId = (await harness.Service.StartAsync("bghost-user", "origin-host", SlowTask, null)).RunId!;
 
@@ -343,18 +352,22 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
         var run = await WaitTerminalAsync("bghost-user", runId);
         Assert.Equal(BackgroundRunStatus.Interrupted, run.Status);
         var history = await WaitResultAsync(origin);
+        Assert.Equal(LogbookOutcomes.Interrupted, Assert.Single(logbook.Writes).Work.Outcome);
         Assert.Contains("did not finish: the server restarted", history.Single(t => t.Text.Contains("<background-result>", StringComparison.Ordinal)).Text, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ModelFailure_EndsFailed()
     {
-        using var harness = new Harness(Cluster);
+        var logbook = new RecordingLogbook();
+        using var harness = new Harness(Cluster, logbook: logbook);
         var runId = (await harness.Service.StartAsync("bgfail-user", "", FakeChatClient.FaultingStreamMarker + " go", null)).RunId!;
 
         var run = await WaitTerminalAsync("bgfail-user", runId);
 
         Assert.Equal(BackgroundRunStatus.Failed, run.Status);
+        await TestWait.WaitUntilAsync(() => logbook.Writes.Count > 0, "the logbook entry");
+        Assert.Equal(LogbookOutcomes.Failed, Assert.Single(logbook.Writes).Work.Outcome);
     }
 
     [Fact]

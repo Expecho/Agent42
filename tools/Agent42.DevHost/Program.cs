@@ -202,6 +202,7 @@ builder.Services.AddOffice();
 if (builder.Configuration.GetValue<bool>("Office:DemoFeed"))
 {
     builder.Services.AddHostedService<OfficeDemoSource>();
+    builder.Services.AddHostedService<LogbookDemoSource>();
 }
 
 // Map widgets offline (ADR 0167): the production renderer and client registration, but the outgoing call is answered by a stub with a

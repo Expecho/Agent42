@@ -248,6 +248,9 @@ public sealed class ClockTimeReminderTests(SharedClusterFixture fixture) : Share
         // Still registered and still due, so the next heartbeat tries again (inside the grace window)...
         Assert.Single(await agent.GetScheduledPromptsAsync());
         Assert.NotNull(await RowAsync(agent, "r"));
+        // The failed run is in the logbook (ADR 0185).
+        var logged = await Agent42.Backend.LogbookReader.ReadAsync(Cluster.GrainFactory, user, new LogbookQuery(null, null, null, null, null, null, 0), null, 10);
+        Assert.Equal((LogbookKinds.Reminder, LogbookOutcomes.Failed), (Assert.Single(logged.Entries).Kind, logged.Entries[0].Outcome));
         await Assert.ThrowsAnyAsync<Exception>(() => TickAsync(agent));
 
         // ...and once the grace window has passed the occurrence is dropped without another attempt.
