@@ -79,6 +79,7 @@ jobs:
           /d:sonar.host.url="https://sonarcloud.io"
           /d:sonar.cs.opencover.reportsPaths="**/coverage.opencover.xml"
           /d:sonar.qualitygate.wait="${{ vars.SONAR_ENFORCE == 'true' }}"
+          /d:sonar.exclusions="src/Agent42.Backend/wwwroot/office/vendor/**"
           /d:sonar.issue.ignore.multicriteria="e1"
           /d:sonar.issue.ignore.multicriteria.e1.ruleKey="javascript:S6861"
           /d:sonar.issue.ignore.multicriteria.e1.resourceKey="src/Agent42.Backend/wwwroot/js/**"

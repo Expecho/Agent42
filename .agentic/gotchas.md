@@ -5498,9 +5498,21 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 ### `wwwroot/office/` is invisible to `GetAppScriptAsync` and every module-graph guard (ADR 0173)
 
-- **Claim:** the office page is classic scripts under `wwwroot/office/`, outside the service worker SHELL, so `ServiceWorkerShell_ListsExactlyTheModuleDirectory`, the orphan check and `GetAppScriptAsync` cannot see it. `OfficePageAssetsTests` reads the files from the web root directly and pins what matters (no colour literals in `office.css` and `office-scene.js`, the reduced-motion rule, same-origin links, no `innerHTML`). The roster also drops a stored or canvas avatar the registry no longer has, so a demo or test that reports one must seed the registry (`OfficeDemoSource` does).
+- **Claim:** the office page lives under `wwwroot/office/` (classic scripts, plus the 3D scene as ES modules from `office-scene.js`, ADR 0183), outside the service worker SHELL, so `ServiceWorkerShell_ListsExactlyTheModuleDirectory`, the orphan check and `GetAppScriptAsync` cannot see it. `OfficePageAssetsTests` reads the files from the web root directly and pins what matters (no colour literals in any office file except `office.js` and `vendor/`, the reduced-motion rule, same-origin links, no `innerHTML`). The roster also drops a stored or canvas avatar the registry no longer has, so a demo or test that reports one must seed the registry (`OfficeDemoSource` does).
 - **Evidence:** `tests/Agent42.Tests/OfficePageAssetsTests.cs`, `src/Agent42.Backend/Office/OfficeRoster.cs`, `tools/Agent42.DevHost/OfficeDemoSource.cs`
 - **Verified:** 2026-12-17
+
+### The office scripts may not name a colour, not even in a comment (ADR 0183)
+
+- **Claim:** `OfficePageAssetsTests.Source_HasNoColourLiterals_AndInjectsNoHtml` scans every `.js`/`.css` under `wwwroot/office/` (not `vendor/`, and only the HTML rule for `office.js`) for `#abc`, `rgb(` and the bare words white, black, red, green, blue, yellow, orange, purple, gray, grey. A comment or a variable trips it (`const green = ...`, "the red button"). Put colours in `office.css` as `--office-*` `hsl()` or theme mixes; the renderer resolves them by name (`createKit`) and only when it is created.
+- **Evidence:** `tests/Agent42.Tests/OfficePageAssetsTests.cs`, `src/Agent42.Backend/wwwroot/office/scene/furniture.js`
+- **Verified:** 2026-12-28
+
+### The vendored three.js has its version in the file name, and every import names it (ADR 0183)
+
+- **Claim:** `wwwroot/office/vendor/three-<version>.bundle.min.js` is built output of `tools/office-vendor` and committed byte for byte (`-text` in `.gitattributes`, excluded in `.sonarcloud.properties`). It only exports what `entry.js` lists, so a new three class means editing `entry.js` and rebuilding. An upgrade renames the file: change the imports in `scene/*.js` too (`VendorBundle_MatchesThePinnedVersion_AndShipsTheLicence` catches a stale one). Never edit the bundle.
+- **Evidence:** `tools/office-vendor/build.mjs`, `src/Agent42.Backend/wwwroot/office/scene/renderer.js`, `tests/Agent42.Tests/OfficePageAssetsTests.cs`
+- **Verified:** 2026-12-28
 
 ### A canvas sub-actor is a label: it is stamped at creation, never read by an access check, and the hub purge sends no signal (ADR 0166/0173 amendments)
 

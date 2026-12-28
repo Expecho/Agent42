@@ -62,7 +62,8 @@ public sealed class OfficePresenceHub : IOfficeActivity
             var user = UserFor(userId);
             var now = _time.GetUtcNow();
             Purge(user, now);
-            if (!user.Avatars.TryGetValue(signal.AvatarId, out var entry))
+            var known = user.Avatars.TryGetValue(signal.AvatarId, out var entry);
+            if (!known)
             {
                 if (user.Avatars.Count >= _options.MaxAvatarsPerUser || ActorRefused(user, signal))
                 {
@@ -73,8 +74,10 @@ public sealed class OfficePresenceHub : IOfficeActivity
                 user.Avatars[signal.AvatarId] = entry;
             }
 
+            var before = known ? entry!.Shown : null;
             var stamped = signal with { Seq = ++user.Seq };
-            entry.Shown = Apply(entry, stamped);
+            var shown = Apply(entry!, stamped);
+            entry!.Shown = shown with { Since = before?.State == shown.State ? before.Since : now };
             entry.At = now;
             Fan(user, entry.Shown);
             if (signal is { EndsGroup: true, Group: { } group })
@@ -193,7 +196,8 @@ public sealed class OfficePresenceHub : IOfficeActivity
             }
             else if (entry.Shown.State == OfficeStates.Alert && age > _options.AlertFor && entry.Turns.Count == 0)
             {
-                entry.Shown = entry.Shown with { State = OfficeStates.Idle, Station = OfficeStations.Desk, Label = null };
+                // Since the alert ran out, not since this (lazy) purge noticed it.
+                entry.Shown = entry.Shown with { State = OfficeStates.Idle, Station = OfficeStations.Desk, Label = null, Since = entry.At + _options.AlertFor };
             }
         }
     }

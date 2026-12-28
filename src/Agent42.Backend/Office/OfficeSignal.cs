@@ -77,6 +77,7 @@ public static class OfficeStations
 /// <param name="EndsGroup">With <see cref="Group"/>: the task finished, evict every avatar of the group after this signal.</param>
 /// <param name="ParentRoom">For a <see cref="OfficeAvatarKinds.Room"/>: the parent team's room id; for a fleet avatar: its room id.</param>
 /// <param name="Parent">For a <see cref="OfficeAvatarKinds.CanvasActor"/>: the avatar id of the canvas agent whose key it writes under.</param>
+/// <param name="Since">Stamped by the hub: when the avatar entered the state it shows. In-process only; a producer's value is overwritten.</param>
 public sealed record OfficeSignal(
     string AvatarId,
     string AvatarKind,
@@ -91,7 +92,8 @@ public sealed record OfficeSignal(
     string? Group = null,
     bool EndsGroup = false,
     string? ParentRoom = null,
-    string? Parent = null);
+    string? Parent = null,
+    DateTimeOffset? Since = null);
 
 /// <summary>The hub's and the roster's caps and retention. The defaults are the production values; a test passes smaller ones.</summary>
 public sealed record OfficeHubOptions(

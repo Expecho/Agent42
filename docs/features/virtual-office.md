@@ -1,6 +1,6 @@
 # Virtual office
 
-`/office/` is a **read-only live view of your agents at work**, drawn as an isometric office. Open it from the sidebar footer (the isometric-box button, next to Canvas); the back arrow returns to the chat.
+`/office/` is a **read-only live view of your agents at work**, drawn as a 3D office you can turn, pan and zoom. Open it from the sidebar footer (the isometric-box button, next to Canvas); the back arrow returns to the chat.
 
 ## What you see
 
@@ -11,11 +11,15 @@
 - **A background run** is its own avatar that walks out the door and comes back (with an alert if it failed).
 - A failed turn shows an alert bubble ("!") for ten minutes or until the next turn. Nothing for a while: the avatar settles, and now and then wanders to the coffee machine (not with reduced motion).
 - **Speech balloons** (client-side flavour only): a working avatar now and then says what it is up to, picked from fixed phrases per station (library, whiteboard, ...); an idle one muses (coffee, a joke), and two idle avatars in the lounge answer each other. The phrases live in `office.js`; no agent content ever reaches a balloon.
-- **Life in the office** (all client-side except one station): clicking an avatar opens a card (state, doing, last heard, busy turns since the page opened, an Open link); a busy agent's desk glows (1, 3, 6 turns); an agent holds a prop at its station; a fleet agent finishing throws confetti, a finished turn sparkles, a failure shakes; the light follows the viewer's clock (`?tod=day|dusk|night` forces it); an office cat wanders and naps on the sofa; the coffee machine now and then breaks; December gets a tree and October pumpkins (`?season=` forces one). `ask_agent` now sends the caller to a **meeting table** (the one server change: `OfficeStations.Meeting`, mapped from the tool name only).
+- **Life in the office** (all client-side except one station): clicking an avatar opens a card (state, doing, last heard, busy turns since the page opened, an Open link); a busy agent's desk glows (1, 3, 6 turns); an agent holds a prop at its station; a fleet agent finishing throws confetti, a finished turn sparkles, a failure shakes; the light follows the viewer's clock (`?tod=day|dusk|night` forces it); an office cat wanders and naps in the lounge; the coffee machine now and then breaks; December gets a tree and October pumpkins (`?season=` forces one). `ask_agent` now sends the caller to a **meeting table** (the one server change: `OfficeStations.Meeting`, mapped from the tool name only).
 
 Click an avatar to open what it is doing: the chat for chat and background avatars (there is no conversation deep link yet), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
 
-**List** switches to a table of the same data (agent, kind, state, doing, link), the default on a small screen and what a screen reader gets; a live region announces only "waiting" and "failed" changes. With `prefers-reduced-motion` avatars jump instead of walking.
+**The sidebar lists who is in** (in the drawer on a phone): the ones waiting for you first, then failures, working, away, done and idle, with how long they have been so (not for idle ones) and an Open link. Sub-actors sit under their key's agent. A click opens the agent's card, and in the 3D view turns the camera to it.
+
+The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser drops the graphics context, the page shows the List view and says why.
+
+**List** switches to a table of the same data (agent, kind, state, doing, link), the default on a small screen and what a screen reader gets; a live region announces only "waiting" and "failed" changes. With `prefers-reduced-motion` avatars jump instead of walking, nothing moves on its own, and a frame is drawn only when something changes. Nothing is drawn while the tab is hidden or the List view is shown.
 
 ## What it never shows
 
@@ -29,7 +33,8 @@ Only names, tool names, event types and fixed words travel to the page. Never a 
 
 ## For developers
 
-- Decision and rationale: ADR 0173. Backend in `src/Agent42.Backend/Office/` (`OfficePresenceHub`, `OfficeRoster`, `OfficeFleetMapper`, `OfficeChatMapper`, `OfficeStationMap`, `AgentApi.Office.cs`); frontend in `src/Agent42.Backend/wwwroot/office/` (classic scripts, `office-scene.js` is the only renderer).
+- Decision and rationale: ADR 0173, and ADR 0183 for the three.js renderer. Backend in `src/Agent42.Backend/Office/` (`OfficePresenceHub`, `OfficeRoster`, `OfficeFleetMapper`, `OfficeChatMapper`, `OfficeStationMap`, `AgentApi.Office.cs`); frontend in `src/Agent42.Backend/wwwroot/office/`: `office.js` (stream and state), `roster.js` and `scene-proxy.js` are classic scripts; `office-scene.js` is a module that loads `scene/` (`layout.js` floor plan and pathfinding, `renderer.js`, `furniture.js`, `characters.js`, `labels.js`).
+- three.js is vendored (`wwwroot/office/vendor/`). To upgrade or export another class: edit `tools/office-vendor/` (`package.json` pin, `entry.js`), run `npm ci && npm run build` there, point the imports in `scene/` at the new file name and commit the output.
 - Producers report through an optional `IOfficeActivity`; hosts call `AddOffice()` after `AddCanvasService()`.
 - Offline demo: `Office__DemoFeed=true dotnet run --project tools/Agent42.DevHost` plays a scripted loop for `local-dev` (`Office__DemoStepMs` sets the pace); the Playwright `office.spec.mjs` runs against it.
 - Endpoints: `GET /api/office/snapshot`, `GET /api/office/stream` (SSE: `snapshot`, `signal`, `ping`, `resnapshot`).
