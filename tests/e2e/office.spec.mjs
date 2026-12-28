@@ -54,6 +54,9 @@ test("the office shows the demo agents, a waiting bubble, the card, and the same
     await page.mouse.click(at.x, at.y);
   });
   await opens(async () => { await plotter.focus(); await page.keyboard.press("Enter"); });
+  // The values are readable: the labels do not squeeze their column to one letter a line.
+  const widths = await card.locator("dd").evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width));
+  expect(Math.min(...widths)).toBeGreaterThan(60);
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
 
