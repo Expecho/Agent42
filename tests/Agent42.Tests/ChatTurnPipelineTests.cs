@@ -130,6 +130,21 @@ public sealed class ChatTurnPipelineTests(SharedClusterFixture fixture) : Shared
         Assert.Equal(4, (await Agent(h, route.ConversationId!).GetHistoryAsync()).Count);
     }
 
+    // ADR 0184: a chat-app turn shows in the office while it runs.
+    [Fact]
+    public async Task Pipeline_ATurn_ShowsAsAChatAppRun()
+    {
+        var presence = new RecordingRunPresence();
+        var h = await PairedAsync(presence: presence);
+
+        await h.Session.InjectAsync(Dm("hello"));
+
+        await TestWait.WaitUntilAsync(() => presence.RunsFor(h.UserId).Any(r => r.Failed is not null));
+        var run = Assert.Single(presence.RunsFor(h.UserId));
+        Assert.Equal(("Telegram", false), (run.Source, run.Failed));
+        Assert.Equal((await Route(h).GetAsync()).ConversationId, run.ConversationId);
+    }
+
     // AC5: different chats do not wait for each other.
     [Fact]
     public async Task Pipeline_TwoRoutes_Parallel()
@@ -703,7 +718,8 @@ public sealed class ChatTurnPipelineTests(SharedClusterFixture fixture) : Shared
 
     private async Task<Harness> CreateAsync(
         string? targetAgentId = null, bool groups = false, TimeSpan? callTimeout = null, string? userId = null, TimeSpan? maxTurnWait = null,
-        bool voice = false, ISpeechTranscriptionService? transcriber = null, IUserModelRouterProvider? routers = null, bool bare = false)
+        bool voice = false, ISpeechTranscriptionService? transcriber = null, IUserModelRouterProvider? routers = null, bool bare = false,
+        IRunPresence? presence = null)
     {
         userId ??= "pipe-user-" + Guid.NewGuid().ToString("N");
         var store = Cluster.GrainFactory.GetGrain<IUserChatConnectionsGrain>(userId);
@@ -717,7 +733,7 @@ public sealed class ChatTurnPipelineTests(SharedClusterFixture fixture) : Shared
         var streamer = new ChatReplyStreamer(TimeProvider.System, NullLogger<ChatReplyStreamer>.Instance, callTimeout);
         // `bare` is a host that registers none of the optional ports (ADR 0105's per-host ports): DevHost-shaped.
         var pipeline = bare
-            ? Pipeline(sessions, streamer, adapter, maxTurnWait)
+            ? Pipeline(sessions, streamer, adapter, maxTurnWait, presence: presence)
             : Pipeline(
                 sessions, streamer, adapter, maxTurnWait,
                 new SingleUserModelCatalogProvider(new StaticModelCatalog(TestSiloConfigurator.DefaultModel,
@@ -727,7 +743,7 @@ public sealed class ChatTurnPipelineTests(SharedClusterFixture fixture) : Shared
                 ])),
                 SiloServices.GetRequiredService<IAttachmentStore>(), SiloServices.GetRequiredService<DocumentIngestionService>(),
                 new SingleUserChatClientFactoryProvider(new SingleChatClientFactory(new FakeChatClient(), transcriber: transcriber)),
-                routers);
+                routers, presence);
         var runtime = new ChatConnectionRuntime(userId, connection, new ChatCredentials("token"), _ => Task.CompletedTask);
         var session = new FakeChatSession(runtime, pipeline);
         sessions.Set(connection.Id, session);
@@ -737,20 +753,21 @@ public sealed class ChatTurnPipelineTests(SharedClusterFixture fixture) : Shared
     private ChatTurnPipeline Pipeline(
         ChatSessionRegistry sessions, ChatReplyStreamer streamer, FakeChatPlatformAdapter adapter, TimeSpan? maxTurnWait,
         IUserModelCatalogProvider? modelCatalogs = null, IAttachmentStore? attachments = null, DocumentIngestionService? ingestion = null,
-        IUserChatClientFactoryProvider? chatClients = null, IUserModelRouterProvider? routers = null)
+        IUserChatClientFactoryProvider? chatClients = null, IUserModelRouterProvider? routers = null, IRunPresence? presence = null)
         => new(
             Cluster.GrainFactory, new InboundDeduper(TimeProvider.System), sessions, streamer,
             [adapter], TimeProvider.System, NullLogger<ChatTurnPipeline>.Instance,
             new ChatModelCommands(Cluster.GrainFactory, NullLogger<ChatModelCommands>.Instance, modelCatalogs, routers),
             new ChatInboundFiles(sessions, TimeProvider.System, NullLogger<ChatInboundFiles>.Instance, attachments, ingestion),
             new ChatVoiceTranscription(sessions, TimeProvider.System, NullLogger<ChatVoiceTranscription>.Instance, chatClients),
-            maxTurnWait);
+            new ChatPipelineOptions(maxTurnWait, presence));
 
     private async Task<Harness> PairedAsync(
         string? targetAgentId = null, bool groups = false, TimeSpan? callTimeout = null, string? userId = null, TimeSpan? maxTurnWait = null,
-        bool voice = false, ISpeechTranscriptionService? transcriber = null, IUserModelRouterProvider? routers = null, bool bare = false)
+        bool voice = false, ISpeechTranscriptionService? transcriber = null, IUserModelRouterProvider? routers = null, bool bare = false,
+        IRunPresence? presence = null)
     {
-        var h = await CreateAsync(targetAgentId, groups, callTimeout, userId, maxTurnWait, voice, transcriber, routers, bare);
+        var h = await CreateAsync(targetAgentId, groups, callTimeout, userId, maxTurnWait, voice, transcriber, routers, bare, presence);
         var code = (await Store(h).GetAsync(h.ConnectionId))!.PairingCode!;
         Assert.Equal(ChatPairingOutcome.Paired, await Store(h).TryPairAsync(h.ConnectionId, Owner, null, code, Now));
         return h;

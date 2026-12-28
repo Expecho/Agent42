@@ -23,6 +23,9 @@ namespace Agent42.Backend;
 ///
 /// <para>The queue, the guards and the dedupe are in-process: correct only on the lease holder (CLAUDE.md rule 12, ADR 0179).</para>
 /// </summary>
+/// <summary>The pipeline's optional settings: how long a chat waits for a turn, and where its turns show as presence (ADR 0184).</summary>
+public sealed record ChatPipelineOptions(TimeSpan? MaxTurnWait = null, IRunPresence? Presence = null);
+
 public sealed partial class ChatTurnPipeline : IChatInboundSink
 {
     /// <summary>Turns running at once across every connection.</summary>
@@ -53,6 +56,7 @@ public sealed partial class ChatTurnPipeline : IChatInboundSink
     private readonly TimeSpan _maxTurnWait;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChatTurnPipeline> _logger;
+    private readonly IRunPresence? _presence;
     private readonly SemaphoreSlim _concurrency = new(MaxConcurrentTurns, MaxConcurrentTurns);
     private readonly Dictionary<string, Queue<ChatTurnWork>> _queues = new(StringComparer.Ordinal);
     private readonly Lock _queueGate = new();
@@ -73,9 +77,10 @@ public sealed partial class ChatTurnPipeline : IChatInboundSink
         ChatModelCommands modelCommands,
         ChatInboundFiles files,
         ChatVoiceTranscription voice,
-        TimeSpan? maxTurnWait = null)
+        ChatPipelineOptions? options = null)
     {
-        _maxTurnWait = maxTurnWait ?? DefaultMaxTurnWait;
+        _maxTurnWait = options?.MaxTurnWait ?? DefaultMaxTurnWait;
+        _presence = options?.Presence;
         _grains = grains;
         _deduper = deduper;
         _sessions = sessions;

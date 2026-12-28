@@ -34,7 +34,7 @@ public sealed partial class ChatTurnRunner
                 return null;
             }
 
-            var mapper = new OfficeChatMapper(officeActivity, userId, turnId, agentId, info.AgentName ?? "Agent");
+            var mapper = new OfficeChatMapper(officeActivity, userId, turnId, agentId, info.AgentName ?? "Agent", OfficeIds.Chat(conversationId));
             mapper.Begin();
             return mapper;
         }

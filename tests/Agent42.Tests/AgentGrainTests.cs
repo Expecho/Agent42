@@ -752,6 +752,48 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         Assert.Equal("push-enqueue-conv", send.Message.ConversationId);
     }
 
+    // ADR 0184: the runs no chat pump carries show in the office; a fleet result does not (its task was already shown).
+    private IReadOnlyList<RecordingRunPresence.Run> PresenceFor(string userId)
+        => Cluster.Silos.SelectMany(s => Cluster.GetSiloServiceProvider(s.SiloAddress).GetRequiredService<RecordingRunPresence>().RunsFor(userId)).ToList();
+
+    [Fact]
+    public async Task EnqueuePrompt_ShowsAnApiRun_ThatEnds()
+    {
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>("presence-api-user/conv");
+
+        await agent.EnqueuePromptAsync("hi", null);
+
+        await TestWait.WaitUntilAsync(() => PresenceFor("presence-api-user").Any(r => r.Failed is not null));
+        var run = Assert.Single(PresenceFor("presence-api-user"));
+        Assert.Equal(("api", "conv", false), (run.Source, run.ConversationId, run.Failed));
+        Assert.True(run.Events > 0);
+    }
+
+    [Fact]
+    public async Task ReceiveReminder_ShowsARemindersRun_OnTheBoundAgent()
+    {
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>("presence-reminder-user/conv");
+        await agent.BindAgentAsync(new AgentBinding("agent-1", "Marvin", "You are Marvin.", TestSiloConfigurator.DefaultModel));
+        await CollectAsync(agent.ChatAsync("please remind me to drink water", null));
+
+        await agent.AsReference<IRemindable>().ReceiveReminder("drink-water", default);
+
+        var run = Assert.Single(PresenceFor("presence-reminder-user"));
+        Assert.Equal(("reminders", "agent-1", false), (run.Source, run.AgentId, run.Failed));
+    }
+
+    [Fact]
+    public async Task ReceiveFleetResult_ShowsNothing()
+    {
+        var agent = Cluster.GrainFactory.GetGrain<IAgentGrain>("presence-fleet-user/conv");
+        await CollectAsync(agent.ChatAsync("hi", null));
+
+        await agent.ReceiveFleetResultAsync("task-1", "done");
+
+        await TestWait.WaitUntilAsync(() => Task.Run(async () => (await agent.GetHistoryAsync()).Count >= 4).GetAwaiter().GetResult());
+        Assert.Empty(PresenceFor("presence-fleet-user"));
+    }
+
     // AC3: an interactive ChatAsync turn (the user is watching) sends NO AWAY-REPLY push.
     //
     // The name is precise since ADR 0075, and the old one (ChatAsync_DoesNotSendPush) became a lie: the

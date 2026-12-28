@@ -302,6 +302,8 @@ public sealed class MailWatchGrainTests(SharedClusterFixture fixture) : SharedCl
 
         Assert.Null((await StoredAsync(agent)).PendingMailTurn);
         Assert.True(await agent.RedriveMailWatchAsync()); // nothing to settle
+        var presence = Cluster.Silos.SelectMany(s => Cluster.GetSiloServiceProvider(s.SiloAddress).GetRequiredService<RecordingRunPresence>().RunsFor("mw-pending-ok"));
+        Assert.Contains(presence, r => r.Source == "mail" && r.Failed == false);
     }
 
     [Fact]

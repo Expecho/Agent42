@@ -30,6 +30,12 @@ public static class OfficeAvatarKinds
     /// </summary>
     public const string Session = "session";
 
+    /// <summary>
+    /// Work that came through a channel and has no stored agent (ADR 0184): a chat app, reminders, mail or agent-run. Hub-only, and
+    /// gone a while after it settles.
+    /// </summary>
+    public const string Channel = "channel";
+
     /// <summary>A fleet team room (not an avatar: a place that agents sit in).</summary>
     public const string Room = "room";
 }

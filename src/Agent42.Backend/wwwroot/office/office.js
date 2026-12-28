@@ -15,8 +15,9 @@
   var SESSION_WORKING_MS = 30 * 60000;
   var SESSION_IDLE_MS = 30 * 60000;   // an idle session leaves this long after it went idle
   var SESSION_WAIT_MS = 2 * 3600000;  // and one nobody answered after this long
-  var STAFF = { stored: true, canvas: true, "canvas-actor": true, session: true }; // avatars that idle at a desk, wander and make small talk
-  var KINDS = { stored: "Agent", fleet: "Fleet agent", canvas: "Canvas agent", "canvas-actor": "Canvas helper", session: "Client session", background: "Background run" };
+  var CHANNEL_IDLE_MS = 10 * 60000;   // a channel leaves this long after it settled
+  var STAFF = { stored: true, canvas: true, "canvas-actor": true, session: true, channel: true }; // avatars that idle at a desk, wander and make small talk
+  var KINDS = { stored: "Agent", fleet: "Fleet agent", canvas: "Canvas agent", "canvas-actor": "Canvas helper", session: "Client session", channel: "Channel", background: "Background run" };
   var CLIENTS = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", copilot: "Copilot", gemini: "Gemini", other: "Other client" };
   function kindName(s) {
     var kind = KINDS[s.avatarKind] || s.avatarKind;
@@ -288,6 +289,7 @@
   }
   function gone(s, age) {
     if (s.avatarKind === "canvas-actor" && s.state !== "waiting" && age > ACTOR_IDLE_MS) return true;
+    if (s.avatarKind === "channel") return (s.state === "idle" || s.state === "alert") && age > CHANNEL_IDLE_MS;
     if (s.avatarKind !== "session") return false;
     return (s.state === "idle" && age > SESSION_IDLE_MS) || (s.state === "waiting" && age > SESSION_WAIT_MS);
   }

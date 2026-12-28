@@ -88,7 +88,8 @@ public sealed partial class ChatTurnPipeline
         var model = binding is null ? turn.ModelOverride ?? await _modelCommands.AutoDefaultAsync(work.UserId) : null;
         var buffer = new ChatReplyBuffer();
         // Detached and never awaited past the cap: the turn runs to its persist whatever the chat does.
-        _ = Task.Run(() => DrainAsync(agentGrain, prompt, model, prepared.Images, buffer));
+        var presence = _presence?.Begin(work.UserId, work.Connection.Platform, binding?.AgentId, binding?.Name, turn.ConversationId);
+        _ = Task.Run(() => DrainAsync(agentGrain, prompt, model, prepared.Images, (buffer, presence)));
         using var cap = new CancellationTokenSource();
         _ = Task.Delay(_maxTurnWait, _timeProvider, cap.Token)
             .ContinueWith(t => buffer.Fail(LongTurnText), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
@@ -159,17 +160,20 @@ public sealed partial class ChatTurnPipeline
     // browser that is not there. ephemeral: false — a chat conversation is listed and delivers, never incognito.
     // userDriven: true — a person types into the chat app, so the turn honours their any-public-URL switch (ADR 0164).
     private async Task DrainAsync(
-        IAgentGrain agentGrain, string prompt, string? model, List<AttachmentRef> images, ChatReplyBuffer buffer)
+        IAgentGrain agentGrain, string prompt, string? model, List<AttachmentRef> images, (ChatReplyBuffer Reply, IRunPresenceTurn? Presence) sinks)
     {
+        var (buffer, presence) = sinks;
         try
         {
             await foreach (var evt in agentGrain.ChatAsync(
                 prompt, model, attachments: images.Count > 0 ? images : null, ephemeral: false, interactive: false, userDriven: true))
             {
                 buffer.Apply(evt);
+                presence?.OnEvent(evt);
             }
 
             buffer.Complete();
+            presence?.End(failed: false);
         }
         catch (Exception ex)
         {
@@ -177,6 +181,7 @@ public sealed partial class ChatTurnPipeline
             // reach a third-party chat.
             _logger.LogError(ex, "A chat turn failed in the model call.");
             buffer.Fail(FailureText);
+            presence?.End(failed: true);
         }
     }
 

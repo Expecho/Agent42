@@ -15,5 +15,7 @@ public static class OfficeRegistration
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<OfficePresenceHub>();
         services.TryAddSingleton<IOfficeActivity>(sp => sp.GetRequiredService<OfficePresenceHub>());
+        // The grain's and the chat gateway's port for runs no chat pump carries (ADR 0184).
+        services.TryAddSingleton<Agent42.Agents.IRunPresence, RunPresence>();
     }
 }

@@ -142,6 +142,8 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
         Assert.Contains("SESSION_WORKING_MS = 30 * 60000", js, StringComparison.Ordinal);
         Assert.Contains("SESSION_IDLE_MS = 30 * 60000", js, StringComparison.Ordinal);
         Assert.Contains("SESSION_WAIT_MS = 2 * 3600000", js, StringComparison.Ordinal);
+        Assert.Contains("CHANNEL_IDLE_MS = 10 * 60000", js, StringComparison.Ordinal);
+        Assert.Contains("return (s.state === \"idle\" || s.state === \"alert\") && age > CHANNEL_IDLE_MS", js, StringComparison.Ordinal);
         Assert.Contains("(s.state === \"idle\" && age > SESSION_IDLE_MS) || (s.state === \"waiting\" && age > SESSION_WAIT_MS)", js, StringComparison.Ordinal);
         Assert.Contains("sig.avatarKind === \"session\" || sig.avatarKind === \"canvas-actor\") && sig.state === \"done\") fadeOut", js, StringComparison.Ordinal);
     }

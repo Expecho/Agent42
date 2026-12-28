@@ -206,9 +206,10 @@ public sealed class OfficePresenceHub : IOfficeActivity
             {
                 user.Avatars.Remove(id);
             }
-            else if (entry.Shown is { AvatarKind: OfficeAvatarKinds.Background, State: OfficeStates.Idle or OfficeStates.Alert } && age > _options.AlertFor)
+            else if (IsSettledVisitor(entry) && age > _options.AlertFor)
             {
-                // A finished background run is a visitor, not staff: it goes when its outcome has been on show as long as an alert is.
+                // A finished background run or a quiet channel is a visitor, not staff: it goes when its outcome has been on show as
+                // long as an alert is.
                 user.Avatars.Remove(id);
             }
             else if (entry.Shown.AvatarKind == OfficeAvatarKinds.CanvasActor && ActorExpired(entry.Shown, age))
@@ -264,6 +265,10 @@ public sealed class OfficePresenceHub : IOfficeActivity
         return signal.Parent is null
             || user.Avatars.Values.Count(e => e.Shown.AvatarKind == OfficeAvatarKinds.Session && e.Shown.Parent == signal.Parent) >= _options.MaxSessionsPerAgent;
     }
+
+    private static bool IsSettledVisitor(Entry entry)
+        => entry.Shown is { AvatarKind: OfficeAvatarKinds.Background or OfficeAvatarKinds.Channel, State: OfficeStates.Idle or OfficeStates.Alert }
+            && (entry.Shown.AvatarKind == OfficeAvatarKinds.Background || entry.Turns.Count == 0);
 
     private bool ActorExpired(OfficeSignal shown, TimeSpan age)
         => shown.State == OfficeStates.Done ? age > _options.DoneFor : shown.State != OfficeStates.Waiting && age > _options.ActorIdleFor;

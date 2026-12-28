@@ -562,7 +562,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // An agent-run conversation is always listed and persisted (it is opened later by its owner), and no live
     // client watches the stream, so its run is never ephemeral and never interactive (ADR 0106).
     public Task EnqueuePromptAsync(string message, IReadOnlyList<AttachmentRef>? attachments)
-        => RunBackgroundTurnAsync(message, attachments, TurnContext.ForBackground());
+        => RunBackgroundTurnAsync(message, attachments, TurnContext.ForBackground(), presenceSource: "api");
 
     public async Task ReceiveFleetResultAsync(string taskId, string message)
     {
@@ -583,9 +583,12 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     // The background turn shared by agent-run (EnqueuePromptAsync) and a fleet result (ReceiveFleetResultAsync): the
     // drained chat core, then the away push, then the chat-app delivery. One body, so the two can't drift apart.
     // True when the turn drained without throwing (ADR 0175 reads it: a mail-watch turn that threw stays pending, so it is re-run once).
-    private async Task<bool> RunBackgroundTurnAsync(string message, IReadOnlyList<AttachmentRef>? attachments, TurnContext turn)
+    // A presenceSource shows the run in the office (ADR 0184). A fleet or background result turn passes none: its task or run was shown.
+    private async Task<bool> RunBackgroundTurnAsync(
+        string message, IReadOnlyList<AttachmentRef>? attachments, TurnContext turn, string? presenceSource = null)
     {
         await ApplyWebPageReaderAvailabilityAsync(turn);
+        var presence = BeginPresence(presenceSource);
         try
         {
             // Reuse the full chat turn core by DRAINING it. ChatCoreAsync already does the no-model guard,
@@ -598,7 +601,12 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             await foreach (var evt in ChatCoreAsync(message, model: null, attachments, turn)) // NOSONAR S9426: _turnCts is a stop handle published by identity, not this run's token (ADR 0078)
             {
                 reply.Observe(evt);
+                presence?.OnEvent(evt);
             }
+
+            // Ended here: a push or a chat delivery that fails below is not a failed run.
+            presence?.End(failed: false);
+            presence = null;
 
             // Away-reply push (ADR 0028): an agent-run turn completed with a real reply and no live client
             // was watching. INSIDE the try, after the drain — so a faulted turn (caught below) never
@@ -632,6 +640,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             // rather than faulting a OneWay grain call into the void.
             _logger.LogError(
                 ex, "Agent grain {GrainKey} failed a background (agent-run or fleet result) turn", this.GetPrimaryKeyString());
+            presence?.End(failed: true);
             return false;
         }
     }
@@ -1869,7 +1878,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             return;
         }
 
-        var response = await RunReminderPromptAsync(info.Prompt, turn);
+        var response = await RunPresentReminderAsync(info.Prompt, turn);
 
         // Retention (ADR 0016), same as the chat path. This site does not delegate to PersistTurnUnlessEphemeralAsync
         // (a fired reminder is never ephemeral, so it needs no guard and always indexes), but it shares the persist tail.
@@ -1960,6 +1969,23 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         }
 
         return true;
+    }
+
+    // The reminder's model call, shown in the office while it runs.
+    private async Task<AgentResponse> RunPresentReminderAsync(string promptText, TurnContext turn)
+    {
+        var presence = BeginPresence("reminders");
+        var failed = true;
+        try
+        {
+            var response = await RunReminderPromptAsync(promptText, turn);
+            failed = false;
+            return response;
+        }
+        finally
+        {
+            presence?.End(failed);
+        }
     }
 
     // The model call of a fired reminder: prepare history, run the prompt in the run's context, close the run.

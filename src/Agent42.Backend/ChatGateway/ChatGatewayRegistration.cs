@@ -32,6 +32,7 @@ public static class ChatGatewayRegistration
         services.AddSingleton<ChatModelCommands>();
         services.AddSingleton<ChatInboundFiles>();
         services.AddSingleton<ChatVoiceTranscription>();
+        services.AddSingleton(sp => new ChatPipelineOptions(Presence: sp.GetService<IRunPresence>()));
         services.AddSingleton<ChatTurnPipeline>();
         // The per-host IChatDeliverySender port (ADR 0105, C9), registered here because only a host that runs the
         // gateway has sessions to deliver into, and ProjectLayoutTests pins that such a host calls this BEFORE
