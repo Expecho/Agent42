@@ -43,7 +43,7 @@ public sealed record OfficeSnapshot(long Seq, IReadOnlyList<OfficeSignal> Avatar
 
 /// <summary>
 /// Builds the snapshot: the durable roster (stored agents, canvas agents) as idle avatars, with the hub's live state laid over
-/// it, plus the hub-only avatars (fleet, background). Read-only: it reads <see cref="IAgentRegistryGrain.GetAllAsync"/> directly
+/// it, plus the hub-only avatars (fleet, background, channel, session). Read-only: it reads <see cref="IAgentRegistryGrain.GetAllAsync"/> directly
 /// and never goes through <c>GET /api/agents</c>, whose handler seeds the research agent (a write a view must not have), and it
 /// projects to id, name and kind, never the prompt, key hash or email token.
 /// </summary>

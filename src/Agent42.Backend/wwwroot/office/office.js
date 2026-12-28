@@ -16,6 +16,7 @@
   var SESSION_IDLE_MS = 30 * 60000;   // an idle session leaves this long after it went idle
   var SESSION_WAIT_MS = 2 * 3600000;  // and one nobody answered after this long
   var CHANNEL_IDLE_MS = 10 * 60000;   // a channel leaves this long after it settled
+  var CHANNEL_WORK_MS = 60 * 60000;   // a reminder or agent-run sends nothing while it works, so it is not settled early
   var STAFF = { stored: true, canvas: true, "canvas-actor": true, session: true, channel: true }; // avatars that idle at a desk, wander and make small talk
   var KINDS = { stored: "Agent", fleet: "Fleet agent", canvas: "Canvas agent", "canvas-actor": "Canvas helper", session: "Client session", channel: "Channel", background: "Background run" };
   var CLIENTS = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", copilot: "Copilot", gemini: "Gemini", other: "Other client" };
@@ -284,6 +285,7 @@
   /* ---- no signal for a while: back to idle (client-side only; the server keeps the last state it was told) ---- */
   function staleAfter(s) {
     if (s.state === "alert") return STALE_ALERT_MS;
+    if (s.avatarKind === "channel") return s.state === "working" || s.state === "thinking" ? CHANNEL_WORK_MS : Infinity;
     if (s.avatarKind === "session") return s.state === "thinking" ? SESSION_THINKING_MS : s.state === "working" ? SESSION_WORKING_MS : Infinity;
     return s.state === "working" || s.state === "thinking" ? STALE_WORK_MS : Infinity;
   }
@@ -302,8 +304,8 @@
       if (gone(s, age)) { drop(id); return; }
       if (age <= staleAfter(s)) return;
       model[id] = Object.assign({}, s, { state: "idle", station: "desk", label: "", children: 0 });
-      // A session's idle clock starts when it settles, so it leaves a while after that and not at once.
-      if (s.avatarKind === "session") heard[id] = now;
+      // A session's or channel's idle clock starts when it settles, so it leaves a while after that and not at once.
+      if (s.avatarKind === "session" || s.avatarKind === "channel") heard[id] = now;
       scene.badge(id, "");
       scene.setState(id, "idle", "");
       scene.moveTo(id, "desk");

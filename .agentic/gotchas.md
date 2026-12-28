@@ -5566,3 +5566,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `OfficeSessionState` drops a state change older than the last applied one, counts subagents regardless of order, keeps a waiting state until the asking origin (or a stopped subagent, a prompt or the session end) clears it, and expires silent sessions. A refused permission prompt sends no `PostToolUse`, only `SubagentStop`/`Stop`. The hub's purge sends no signal, so `office.js` carries the same per-kind timeouts, and `scene/renderer.js` exports its methods by name (`methods`), so a new scene call that is missing there fails only in the browser.
 - **Evidence:** `src/Agent42.Backend/Office/OfficeSessionState.cs`, `tests/Agent42.Tests/OfficePresenceHubSessionTests.cs`, `src/Agent42.Backend/wwwroot/office/office.js`, `tests/e2e/office.spec.mjs`
 - **Verified:** 2026-12-28
+
+### A run no chat pump carries is invisible in the office unless it begins a run presence (ADR 0184)
+
+- **Claim:** only turns through `ChatTurnRunner` are observed for free. A new run path (another reserved reminder, a new background turn) must pass a `presenceSource` to `RunBackgroundTurnAsync`, call `BeginPresence`, or take `IRunPresence` in the Backend, and `End` it on success and failure. Fleet and background **result** turns pass none on purpose. A silent run sends nothing for its whole length, so page timeouts must not settle a `channel` avatar early.
+- **Evidence:** `src/Agent42.Agents/Conversations/AgentGrain.Presence.cs`, `src/Agent42.Backend/Office/RunPresence.cs`, `src/Agent42.Backend/ChatGateway/ChatTurnPipeline.Turn.cs`
+- **Verified:** 2026-12-28

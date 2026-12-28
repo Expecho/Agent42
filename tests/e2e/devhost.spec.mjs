@@ -167,9 +167,15 @@ test("?c= opens that conversation, an unknown id opens nothing", async ({ page }
   await expect(page.locator(".msg").first()).toContainText(tag);
   await expect(page).not.toHaveURL(/c=/);
 
+  const asked = [];
+  page.on("request", (r) => { if (r.url().includes("/api/conversations/not-a-conversation")) asked.push(r.url()); });
+  const listed = page.waitForResponse((r) => r.url().endsWith("/api/conversations"));
   await page.goto("/?c=not-a-conversation");
+  await listed;
+  await page.waitForLoadState("networkidle"); // the link is looked at only after the boot fetches
   await expect(page).not.toHaveURL(/c=/);
   await expect(page.locator(".msg")).toHaveCount(0);
+  expect(asked).toEqual([]);
 });
 
 // ADR 0169: Settings lives in the account menu (the avatar at the top left), not in the sidebar footer.

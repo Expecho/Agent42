@@ -2,6 +2,9 @@ using Agent42.Agents;
 
 namespace Agent42.Backend;
 
+/// <summary>The pipeline's optional settings: how long a chat waits for a turn, and where its turns show as presence (ADR 0184).</summary>
+public sealed record ChatPipelineOptions(TimeSpan? MaxTurnWait = null, IRunPresence? Presence = null);
+
 /// <summary>
 /// Everything between a parsed chat message and an Agent42 turn (ADR 0111): dedupe, who may talk, commands, which
 /// conversation, the per-conversation queue, the detached run, and the streamed reply. Adapters hand messages in
@@ -23,9 +26,6 @@ namespace Agent42.Backend;
 ///
 /// <para>The queue, the guards and the dedupe are in-process: correct only on the lease holder (CLAUDE.md rule 12, ADR 0179).</para>
 /// </summary>
-/// <summary>The pipeline's optional settings: how long a chat waits for a turn, and where its turns show as presence (ADR 0184).</summary>
-public sealed record ChatPipelineOptions(TimeSpan? MaxTurnWait = null, IRunPresence? Presence = null);
-
 public sealed partial class ChatTurnPipeline : IChatInboundSink
 {
     /// <summary>Turns running at once across every connection.</summary>

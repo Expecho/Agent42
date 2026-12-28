@@ -14,7 +14,7 @@
 - **Speech balloons** (client-side flavour only): a working avatar now and then says what it is up to, picked from fixed phrases per station (library, whiteboard, ...); an idle one muses (coffee, a joke), and two idle avatars in the lounge answer each other. The phrases live in `office.js`; no agent content ever reaches a balloon.
 - **Life in the office** (all client-side except one station): clicking an avatar opens a card (state, doing, last heard, busy turns since the page opened, an Open link); a busy agent's desk glows (1, 3, 6 turns); an agent holds a prop at its station; a fleet agent finishing throws confetti, a finished turn sparkles, a failure shakes; the light follows the viewer's clock (`?tod=day|dusk|night` forces it); an office cat wanders and naps in the lounge; the coffee machine now and then breaks; December gets a tree and October pumpkins (`?season=` forces one). `ask_agent` now sends the caller to a **meeting table** (the one server change: `OfficeStations.Meeting`, mapped from the tool name only).
 
-Click an avatar to open what it is doing: that conversation for chat and background avatars (an idle one opens the app), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
+Click an avatar to open what it is doing: that conversation for chat and background avatars (one that has not run yet opens the app), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
 
 **The sidebar lists who is in** (in the drawer on a phone): the ones waiting for you first, then failures, working, away, done and idle, with how long they have been so (not for idle ones) and an Open link. Sub-actors sit under their key's agent. A click opens the agent's card, and in the 3D view turns the camera to it.
 
