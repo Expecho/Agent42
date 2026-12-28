@@ -10,7 +10,19 @@
   var STALE_WORK_MS = 3 * 60000;   // a working avatar nobody has heard from for this long is shown idle again
   var STALE_ALERT_MS = 10 * 60000; // an alert clears on its own after this long (the server does the same on a snapshot)
   var ACTOR_IDLE_MS = 11 * 60000;  // a canvas sub-actor nobody has heard from leaves (a minute past the server's purge, which sends no signal)
-  var STAFF = { stored: true, canvas: true, "canvas-actor": true }; // avatars that idle at a desk, wander and make small talk
+  // A client session (ADR 0184) sends nothing while a long build runs, and the server's purge sends no signal: the same rules here.
+  var SESSION_THINKING_MS = 10 * 60000;
+  var SESSION_WORKING_MS = 30 * 60000;
+  var SESSION_IDLE_MS = 30 * 60000;   // an idle session leaves this long after it went idle
+  var SESSION_WAIT_MS = 2 * 3600000;  // and one nobody answered after this long
+  var STAFF = { stored: true, canvas: true, "canvas-actor": true, session: true }; // avatars that idle at a desk, wander and make small talk
+  var KINDS = { stored: "Agent", fleet: "Fleet agent", canvas: "Canvas agent", "canvas-actor": "Canvas helper", session: "Client session", background: "Background run" };
+  var CLIENTS = { "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", copilot: "Copilot", gemini: "Gemini", other: "Other client" };
+  function kindName(s) {
+    var kind = KINDS[s.avatarKind] || s.avatarKind;
+    return s.client ? kind + " (" + (CLIENTS[s.client] || CLIENTS.other) + ")" : kind;
+  }
+  function helpers(s) { return s.children ? "+" + s.children : ""; }
 
   var scene = window.OfficeSceneProxy(document.getElementById("scene"));
   window.officeScene = scene; // for the e2e tests: where a character stands on screen
@@ -58,11 +70,12 @@
     if (sig.avatarKind === "room") return applyRoom(sig);
     scene.place({ id: sig.avatarId, kind: sig.avatarKind, name: sig.name, room: sig.parentRoom });
     scene.rename(sig.avatarId, sig.name);
+    scene.badge(sig.avatarId, helpers(sig));
     scene.setState(sig.avatarId, sig.state, sig.label);
     scene.moveTo(sig.avatarId, sig.station);
     if (announce && (!before || before.state !== sig.state)) announceChange(sig);
     if (announce && before && before.state !== sig.state) react(sig, before);
-    if ((sig.avatarKind === "fleet" || sig.avatarKind === "canvas-actor") && sig.state === "done") fadeOut(sig.avatarId);
+    if ((sig.avatarKind === "fleet" || sig.avatarKind === "session" || sig.avatarKind === "canvas-actor") && sig.state === "done") fadeOut(sig.avatarId);
     markList();
   }
   var BUSY = { working: true, thinking: true, reviewing: true };
@@ -75,7 +88,7 @@
     }
     if (reduced.matches) return;
     if (sig.state === "alert") scene.react(id, "shake");
-    else if (sig.state === "done") { scene.react(id, "confetti"); scene.say(id, "Done! \uD83C\uDF89", 3500); }
+    else if (sig.state === "done" && sig.avatarKind !== "session") { scene.react(id, "confetti"); scene.say(id, "Done! \uD83C\uDF89", 3500); }
     else if (BUSY[before.state] && sig.state === "idle") { scene.react(id, "sparkle"); scene.say(id, pick(DONE_TALK), 3000); }
   }
   function applyRoom(sig) {
@@ -150,7 +163,12 @@
   function everyone() {
     return Object.keys(model).map(function (id) { return model[id]; }).filter(function (s) { return s.avatarKind !== "room"; });
   }
-  function updateRoster() { roster.update(everyone().map(function (s) { return { signal: s }; })); }
+  function updateRoster() {
+    roster.update(everyone().map(function (s) {
+      var note = [s.client && (CLIENTS[s.client] || CLIENTS.other), s.label || s.state, helpers(s) && helpers(s) + " subagents"];
+      return { signal: s, caption: note.filter(Boolean).join(" · ") };
+    }));
+  }
   function renderList() {
     listDirty = false;
     var rows = everyone();
@@ -164,11 +182,11 @@
       var name = document.createElement("td");
       name.textContent = s.name;
       var kind = document.createElement("td");
-      kind.textContent = s.avatarKind;
+      kind.textContent = kindName(s);
       var st = document.createElement("td");
       st.textContent = s.state;
       var label = document.createElement("td");
-      label.textContent = s.label || "";
+      label.textContent = [s.label, helpers(s) && helpers(s) + " subagents"].filter(Boolean).join(" · ");
       var link = document.createElement("td");
       // Same-origin links built from ids only (the server's Ref); anything else is not rendered as a link.
       if (s.ref && s.ref.charAt(0) === "/" && s.ref.charAt(1) !== "/") {
@@ -235,9 +253,10 @@
     var title = document.createElement("strong");
     title.textContent = sig.name;
     var dl = document.createElement("dl");
-    row(dl, "Kind", sig.avatarKind);
+    row(dl, "Kind", kindName(sig));
     row(dl, "State", sig.state);
     if (sig.label) row(dl, "Doing", sig.label);
+    if (sig.children) row(dl, "Subagents", String(sig.children));
     row(dl, "Last heard", ago(Date.now() - (heard[sig.avatarId] || Date.now())));
     row(dl, "Busy since you opened this page", (turns[sig.avatarId] || 0) + (turns[sig.avatarId] === 1 ? " turn" : " turns"));
     card.appendChild(title);
@@ -262,16 +281,28 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCard(); });
 
   /* ---- no signal for a while: back to idle (client-side only; the server keeps the last state it was told) ---- */
+  function staleAfter(s) {
+    if (s.state === "alert") return STALE_ALERT_MS;
+    if (s.avatarKind === "session") return s.state === "thinking" ? SESSION_THINKING_MS : s.state === "working" ? SESSION_WORKING_MS : Infinity;
+    return s.state === "working" || s.state === "thinking" ? STALE_WORK_MS : Infinity;
+  }
+  function gone(s, age) {
+    if (s.avatarKind === "canvas-actor" && s.state !== "waiting" && age > ACTOR_IDLE_MS) return true;
+    if (s.avatarKind !== "session") return false;
+    return (s.state === "idle" && age > SESSION_IDLE_MS) || (s.state === "waiting" && age > SESSION_WAIT_MS);
+  }
   setInterval(function () {
     var now = Date.now();
     Object.keys(model).forEach(function (id) {
       var s = model[id];
       if (!STAFF[s.avatarKind]) return;
       var age = now - (heard[id] || now);
-      if (s.avatarKind === "canvas-actor" && s.state !== "waiting" && age > ACTOR_IDLE_MS) { drop(id); return; }
-      var stale = ((s.state === "working" || s.state === "thinking") && age > STALE_WORK_MS) || (s.state === "alert" && age > STALE_ALERT_MS);
-      if (!stale) return;
-      model[id] = Object.assign({}, s, { state: "idle", station: "desk", label: "" });
+      if (gone(s, age)) { drop(id); return; }
+      if (age <= staleAfter(s)) return;
+      model[id] = Object.assign({}, s, { state: "idle", station: "desk", label: "", children: 0 });
+      // A session's idle clock starts when it settles, so it leaves a while after that and not at once.
+      if (s.avatarKind === "session") heard[id] = now;
+      scene.badge(id, "");
       scene.setState(id, "idle", "");
       scene.moveTo(id, "desk");
       markList();

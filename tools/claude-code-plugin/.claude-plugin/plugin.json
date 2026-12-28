@@ -1,0 +1,27 @@
+{
+  "name": "agent42-presence",
+  "version": "1.0.0",
+  "description": "Shows your Claude Code sessions in the Agent42 virtual office: who is working, where, and who is waiting for you. Sends no prompts, tool input or output, or paths.",
+  "author": { "name": "Agent42" },
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "Agent42 URL",
+      "description": "The address of your Agent42, for example https://chat.example.com",
+      "required": true
+    },
+    "api_key": {
+      "type": "string",
+      "title": "Canvas agent key",
+      "description": "The API key of a canvas agent (create one on /canvas/). Sessions show under that agent.",
+      "sensitive": true,
+      "required": true
+    },
+    "send_repo": {
+      "type": "boolean",
+      "title": "Send the repository folder name",
+      "description": "Names each session after its project folder. Turn off to show a short session id instead.",
+      "default": true
+    }
+  }
+}

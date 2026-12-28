@@ -29,6 +29,7 @@
         if (a.state) r.setState(id, a.state, a.label);
         if (a.station) r.moveTo(id, a.station, true);
         if (a.heat) r.setHeat(id, a.heat);
+        if (a.badge) r.badge(id, a.badge);
         if (a.saying) r.say(id, a.saying, a.until - Date.now());
       });
       r.setTimeOfDay(tod);
@@ -90,6 +91,7 @@
       fade: function (id) { call("fade", id); },
       focus: function (ids) { call("focus", ids); },
       screenPoint: function (id) { return renderer ? renderer.screenPoint(id) : null; },
+      badge: function (id, text) { if (avatars[id]) avatars[id].badge = text; call("badge", id, text); },
       setHeat: function (id, level) { if (avatars[id]) avatars[id].heat = level; call("setHeat", id, level); },
       setTimeOfDay: function (value) { tod = value; mount.dataset.tod = value; call("setTimeOfDay", value); },
       coffeeBroken: function (on) { broken = on; call("coffeeBroken", on); },

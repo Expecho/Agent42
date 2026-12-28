@@ -249,6 +249,16 @@ test("renderer: places agents and a team room on a test element", async ({ page 
   expect(errors.filter((e) => !/GPU stall|GL Driver Message/.test(e))).toEqual([]);
 });
 
+// ADR 0184: a client session sits under its canvas key, shows its subagents as a count, and can wait for the owner.
+test("client sessions: under their key, with a subagent badge and a waiting state", async ({ page }) => {
+  await open(page);
+  const session = (repo) => page.locator("#roster li").filter({ has: page.locator(".roster__name", { hasText: exact(repo) }) });
+  await expect(session("agent42")).toHaveClass(/roster__child/, { timeout: 40_000 });
+  await expect(session("agent42").locator(".roster__caption")).toContainText(/Claude Code .*\+2 subagents/, { timeout: 40_000 });
+  await expect(session("website")).toHaveAttribute("data-state", "waiting", { timeout: 40_000 });
+  await expect(label(page, "agent42").locator(".av-badge")).toHaveText("+2", { timeout: 40_000 });
+});
+
 // The roster puts the ones that need the owner first; a click turns the camera to that agent and its card stays open.
 test("roster: ordered by urgency, and a row focuses its agent and keeps the card open", async ({ page }) => {
   await open(page);

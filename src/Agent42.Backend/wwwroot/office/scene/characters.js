@@ -31,13 +31,13 @@ function props(kit, hand) {
   ]);
 }
 
-/* kind: "stored", "fleet", "background", "canvas" or "canvas-actor". */
+/* kind: "stored", "fleet", "background", "canvas", "canvas-actor" or "session". */
 export function buildCharacter(kit, id, kind) {
   const root = new Group(), body = new Group();
   root.userData.id = id;
   root.add(body);
   const shirt = "agent-" + hue(id);
-  const boxy = kind === "canvas" || kind === "canvas-actor";
+  const boxy = kind === "canvas" || kind === "canvas-actor" || kind === "session";
   const torso = boxy ? kit.box(body, shirt, 0, 0.45, 0, 0.44, 0.55, 0.3) : capsule(kit, body, shirt, 0, 0.72, 0, 0.21, 0.22);
   const head = new Group();
   head.position.y = 1.19;
@@ -46,7 +46,11 @@ export function buildCharacter(kit, id, kind) {
   const eyes = [-1, 1].map((s) => kit.ball(head, "dark", s * 0.07, 0.03, boxy ? 0.165 : 0.175, 0.025, { flat: true }));
   const mouth = kit.box(head, "dark", 0, -0.09, boxy ? 0.165 : 0.17, 0.08, 0.018, 0.012, { flat: true });
   // Hair, or the mark of the kind: an antenna for an outside (canvas) agent, a hood for a background run.
-  if (boxy) {
+  if (kind === "session") {
+    // A client session wears a headset: it is somebody working from their own terminal.
+    kit.box(head, "metal", 0, 0.03, 0, 0.4, 0.035, 0.05);
+    [-1, 1].forEach((s) => kit.ball(head, "accent", s * 0.2, -0.03, 0, 0.055));
+  } else if (boxy) {
     kit.cyl(head, "metal", 0, 0.16, 0, 0.012, 0.012, 0.16);
     kit.ball(head, "accent", 0, 0.34, 0, 0.045, { glow: 0.5 });
   } else if (kind === "background") {
@@ -73,7 +77,7 @@ export function buildCharacter(kit, id, kind) {
   cup.visible = false;
   kit.cyl(cup, "paper", 0, -0.06, 0.05, 0.06, 0.05, 0.12);
   cupHand.add(cup);
-  if (kind === "canvas-actor") root.scale.setScalar(0.8);
+  if (kind === "canvas-actor" || kind === "session") root.scale.setScalar(kind === "session" ? 0.9 : 0.8);
   if (kind === "background") root.traverse((o) => { if (o.material) { o.material.transparent = true; o.material.opacity = 0.7; } });
   return { root, body, torso, head, eyes, mouth, arms, legs, held: props(kit, hand), cup, phase: hue(id) * 0.8, sit: 0, stride: 0, at: 0 };
 }

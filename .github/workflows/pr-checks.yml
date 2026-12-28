@@ -29,6 +29,8 @@ jobs:
       - run: dotnet restore Agent42.slnx
       - run: dotnet build Agent42.slnx --no-restore
       - run: dotnet test Agent42.slnx --no-build
+      # The Claude Code presence plugin (ADR 0184): what it sends is a privacy boundary, so it is tested like the rest.
+      - run: node --test tools/claude-code-plugin/scripts/*.test.mjs
       - run: dotnet format Agent42.slnx --verify-no-changes --no-restore
 
   vulnerable-packages:

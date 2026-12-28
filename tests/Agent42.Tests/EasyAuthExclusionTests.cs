@@ -206,6 +206,7 @@ public sealed class EasyAuthExclusionTests
     // plan-canvas S6: the Canvas MCP surface is the same shape and needs both entries for the same reason.
     [InlineData("/api/canvas-mcp")]
     [InlineData("/api/canvas-mcp/")]
+    [InlineData("/api/canvas-mcp/presence")]
     public void Exclusions_CoverTheAgentMcpSurface(string path)
         => Assert.True(IsExcluded(ExcludedPaths(), path), Because(path, ExcludedPaths()));
 

@@ -20,12 +20,12 @@
       var rank = (RANK[a.signal.state] === undefined ? 5 : RANK[a.signal.state]) - (RANK[b.signal.state] === undefined ? 5 : RANK[b.signal.state]);
       return rank || a.signal.name.localeCompare(b.signal.name);
     };
-    var isChild = function (e) { return e.signal.avatarKind === "canvas-actor" && !!byId[e.signal.parent]; };
+    var isChild = function (e) { return (e.signal.avatarKind === "canvas-actor" || e.signal.avatarKind === "session") && !!byId[e.signal.parent]; };
     var out = [];
     entries.filter(function (e) { return !isChild(e); }).sort(compare).forEach(function (top) {
-      out.push({ signal: top.signal, child: false });
+      out.push({ signal: top.signal, caption: top.caption, child: false });
       entries.filter(function (e) { return isChild(e) && e.signal.parent === top.signal.avatarId; }).sort(compare)
-        .forEach(function (e) { out.push({ signal: e.signal, child: true }); });
+        .forEach(function (e) { out.push({ signal: e.signal, caption: e.caption, child: true }); });
     });
     return out;
   }
@@ -55,11 +55,11 @@
       row.li.appendChild(row.button);
       return row;
     }
-    function fill(row, s, child) {
+    function fill(row, s, child, caption) {
       row.li.setAttribute("data-state", s.state);
       row.li.classList.toggle("roster__child", child);
       write(row.name, s.name);
-      write(row.caption, s.label || s.state);
+      write(row.caption, caption || s.label || s.state);
       write(row.time, s.state !== "idle" && s.since ? since(s.since) : "");
       var safe = !!s.ref && s.ref.charAt(0) === "/" && s.ref.charAt(1) !== "/";
       if (safe) {
@@ -72,14 +72,14 @@
     }
 
     return {
-      /* entries: [{ signal }], every avatar (never a room). */
+      /* entries: [{ signal, caption }], every avatar (never a room). */
       update: function (entries) {
         var seen = {}, focused = document.activeElement;
         ordered(entries).forEach(function (item, i) {
           var id = item.signal.avatarId;
           var row = rows[id] || (rows[id] = create(id));
           seen[id] = true;
-          fill(row, item.signal, item.child);
+          fill(row, item.signal, item.child, item.caption);
           if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] || null);
         });
         Object.keys(rows).forEach(function (id) {

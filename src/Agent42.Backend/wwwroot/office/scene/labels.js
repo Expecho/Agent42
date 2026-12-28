@@ -64,7 +64,7 @@ export function createLabels(mount) {
     el.setAttribute("data-state", "idle");
     el.setAttribute("role", "button");
     el.tabIndex = 0;
-    const l = { el, speech: span(el, "av-speech"), bubble: span(el, "av-bubble"), name: span(el, "av-name"), cap: span(el, "av-label"), size: null };
+    const l = { el, speech: span(el, "av-speech"), bubble: span(el, "av-bubble"), name: span(el, "av-name"), note: span(el, "av-badge"), cap: span(el, "av-label"), size: null };
     l.bubble.setAttribute("aria-hidden", "true");
     el.addEventListener("click", (e) => { e.stopPropagation(); onPick(id, e.clientX, e.clientY); });
     el.addEventListener("keydown", (e) => {
@@ -92,6 +92,7 @@ export function createLabels(mount) {
     add,
     element: (id) => avatars.get(id)?.el || null,
     name(id, value) { const l = avatars.get(id); if (l) write(l.name, value); },
+    badge(id, value) { const l = avatars.get(id); if (l) write(l.note, value || ""); },
     state(id, state, caption) {
       const l = avatars.get(id);
       if (!l) return;

@@ -17,6 +17,7 @@ public sealed class PublicPathsTests
     [InlineData("/api/agent-mcp/")]
     [InlineData("/api/canvas-mcp")]
     [InlineData("/api/canvas-mcp/")]
+    [InlineData("/api/canvas-mcp/presence")]
     [InlineData("/api/local-bridge")]
     [InlineData("/api/email-in")]
     [InlineData("/legal/privacy.html")]
