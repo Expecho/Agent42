@@ -31,7 +31,7 @@ function props(kit, hand) {
   ]);
 }
 
-/* kind: "stored", "fleet", "background", "canvas", "canvas-actor" or "session". */
+/* kind: "stored", "fleet", "background", "canvas", "canvas-actor", "session" or "channel". */
 export function buildCharacter(kit, id, kind) {
   const root = new Group(), body = new Group();
   root.userData.id = id;
@@ -50,6 +50,10 @@ export function buildCharacter(kit, id, kind) {
     // A client session wears a headset: it is somebody working from their own terminal.
     kit.box(head, "metal", 0, 0.03, 0, 0.4, 0.035, 0.05);
     [-1, 1].forEach((s) => kit.ball(head, "accent", s * 0.2, -0.03, 0, 0.055));
+  } else if (kind === "channel") {
+    // A channel is a courier: a flat cap.
+    kit.cyl(head, "accent", 0, 0.15, 0, 0.2, 0.2, 0.08);
+    kit.box(head, "accent", 0, 0.13, 0.19, 0.2, 0.025, 0.12);
   } else if (boxy) {
     kit.cyl(head, "metal", 0, 0.16, 0, 0.012, 0.012, 0.16);
     kit.ball(head, "accent", 0, 0.34, 0, 0.045, { glow: 0.5 });

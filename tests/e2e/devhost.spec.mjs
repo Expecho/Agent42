@@ -152,6 +152,32 @@ test("opening a conversation whose turn already finished shows one bubble pair",
   await expect(second.locator(".msg").last()).toContainText("42");
 });
 
+// ADR 0184: the office links to one conversation. Only a listed id opens; anything else leaves the new chat.
+test("?c= opens that conversation, an unknown id opens nothing", async ({ page }) => {
+  const tag = `linked-${Date.now()}`;
+  await page.goto("/");
+  await send(page, `what is the answer ${tag}`);
+  await expect(page.locator(".msg").last()).toContainText("42", { timeout: 30_000 });
+  await expect(page.locator("#stopBtn")).toBeHidden();
+  const conversations = await (await page.request.get("/api/conversations")).json();
+  const id = conversations.find((c) => c.title?.includes(tag)).id;
+
+  await page.goto(`/?c=${encodeURIComponent(id)}`);
+  await expect(page.locator(".msg")).toHaveCount(2);
+  await expect(page.locator(".msg").first()).toContainText(tag);
+  await expect(page).not.toHaveURL(/c=/);
+
+  const asked = [];
+  page.on("request", (r) => { if (r.url().includes("/api/conversations/not-a-conversation")) asked.push(r.url()); });
+  const listed = page.waitForResponse((r) => r.url().endsWith("/api/conversations"));
+  await page.goto("/?c=not-a-conversation");
+  await listed;
+  await page.waitForLoadState("networkidle"); // the link is looked at only after the boot fetches
+  await expect(page).not.toHaveURL(/c=/);
+  await expect(page.locator(".msg")).toHaveCount(0);
+  expect(asked).toEqual([]);
+});
+
 // ADR 0169: Settings lives in the account menu (the avatar at the top left), not in the sidebar footer.
 async function openSettings(page) {
   await page.locator("#userMenuBtn").click();

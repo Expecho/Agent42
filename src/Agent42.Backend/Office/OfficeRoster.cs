@@ -15,14 +15,20 @@ public static class OfficeIds
     /// <summary>One session of an outside client, under the canvas key that reports it (ADR 0184).</summary>
     public static string Session(string agentId, string session) => $"session:{agentId}:{session}";
 
+    /// <summary>The avatar of work that came through a channel and has no stored agent (ADR 0184).</summary>
+    public static string Channel(string source) => $"channel:{source}";
+
     public static string Background(string runId) => $"bg:{runId}";
 
     public static string FleetAgent(string taskId, string agentId) => $"fleet:{taskId}:{agentId}";
 
     public static string Room(string taskId, string teamId) => $"room:{taskId}:{teamId}";
 
-    /// <summary>The chat app. No conversation deep link exists in v1 (ADR 0173).</summary>
+    /// <summary>The chat app, for an avatar with no conversation to open (an idle one).</summary>
     public const string ChatRef = "/";
+
+    /// <summary>One conversation (ADR 0184). The app opens it only when the id is in the user's own list.</summary>
+    public static string Chat(string conversationId) => $"/?c={Uri.EscapeDataString(conversationId)}";
 
     public static string FleetRef(string taskId) => $"/fleet/?task={Uri.EscapeDataString(taskId)}";
 
@@ -37,7 +43,7 @@ public sealed record OfficeSnapshot(long Seq, IReadOnlyList<OfficeSignal> Avatar
 
 /// <summary>
 /// Builds the snapshot: the durable roster (stored agents, canvas agents) as idle avatars, with the hub's live state laid over
-/// it, plus the hub-only avatars (fleet, background). Read-only: it reads <see cref="IAgentRegistryGrain.GetAllAsync"/> directly
+/// it, plus the hub-only avatars (fleet, background, channel, session). Read-only: it reads <see cref="IAgentRegistryGrain.GetAllAsync"/> directly
 /// and never goes through <c>GET /api/agents</c>, whose handler seeds the research agent (a write a view must not have), and it
 /// projects to id, name and kind, never the prompt, key hash or email token.
 /// </summary>

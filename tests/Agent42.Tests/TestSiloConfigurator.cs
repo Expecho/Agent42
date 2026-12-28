@@ -155,6 +155,9 @@ public sealed class TestSiloConfigurator : ISiloConfigurator
             services.AddSingleton<ICanvasWriter>(sp => sp.GetRequiredService<FakeCanvasWriter>());
             // The canvas idle-sweep port (ADR 0166 amendment, retention): records what a reminder tick asked for. The index grain resolves it
             // optionally; the real implementation lives in the Backend over CanvasService and is tested there.
+            // The office's run presence (ADR 0184): optional to the grain; recorded so a test can see which runs it showed.
+            services.AddSingleton<RecordingRunPresence>();
+            services.AddSingleton<IRunPresence>(sp => sp.GetRequiredService<RecordingRunPresence>());
             services.AddSingleton<RecordingCanvasSweeper>();
             services.AddSingleton<ICanvasSweeper>(sp => sp.GetRequiredService<RecordingCanvasSweeper>());
             // Long-term memory (ADR 0056): the recording stand-in, registered as its concrete type too so a

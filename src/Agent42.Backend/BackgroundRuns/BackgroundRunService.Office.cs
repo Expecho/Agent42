@@ -19,7 +19,7 @@ public sealed partial class BackgroundRunService
         try
         {
             office.Report(userId, new OfficeSignal(
-                OfficeIds.Background(runId), OfficeAvatarKinds.Background, "Background run", state, station, label, OfficeIds.ChatRef));
+                OfficeIds.Background(runId), OfficeAvatarKinds.Background, "Background run", state, station, label, OfficeIds.Chat(runId)));
         }
         catch (Exception ex)
         {

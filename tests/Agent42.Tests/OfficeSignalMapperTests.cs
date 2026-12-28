@@ -175,10 +175,14 @@ public sealed class OfficeSignalMapperTests
     private static AgentStreamEvent Ev(AgentStreamEventType type, string? tool = null)
         => new(type, Text: Canary, ToolName: tool, ToolInput: Canary, ToolResult: Canary);
 
+    [Fact]
+    public void AConversationLink_IsEscaped()
+        => Assert.Equal("/?c=a%20b%26c", OfficeIds.Chat("a b&c"));
+
     private static (RecordingOffice Office, OfficeChatMapper Mapper) Chat()
     {
         var office = new RecordingOffice();
-        return (office, new OfficeChatMapper(office, "u1", "turn1", "a1", "Scribe"));
+        return (office, new OfficeChatMapper(office, "u1", "turn1", "a1", "Scribe", OfficeIds.Chat("c 1")));
     }
 
     [Fact]
@@ -205,7 +209,7 @@ public sealed class OfficeSignalMapperTests
         {
             Assert.Equal("agent:a1", s.AvatarId);
             Assert.Equal("turn1", s.TurnId);
-            Assert.Equal("/", s.Ref);
+            Assert.Equal("/?c=c%201", s.Ref);
         });
         Assert.True(office.Signals[^1].TurnEnd);
         Assert.DoesNotContain(office.Signals, s => System.Text.Json.JsonSerializer.Serialize(s).Contains(Canary, StringComparison.Ordinal));

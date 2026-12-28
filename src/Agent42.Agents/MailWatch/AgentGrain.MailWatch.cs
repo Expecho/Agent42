@@ -283,7 +283,7 @@ public sealed partial class AgentGrain
     {
         var marker = MailWatchMarker();
         await TryMarkerAsync(m => m.PutAsync(marker, CancellationToken.None));
-        if (await RunBackgroundTurnAsync(prompt, attachments: null, TurnContext.ForMailWatch()))
+        if (await RunBackgroundTurnAsync(prompt, attachments: null, TurnContext.ForMailWatch(), presenceSource: "mail"))
         {
             _state.State.PendingMailTurn = null;
             await _state.WriteStateAsync(CancellationToken.None);
