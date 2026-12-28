@@ -95,7 +95,7 @@ public sealed class ProjectLayoutTests
             "Agent42.Agents",
             [
                 "Apps", "Artifacts", "Attachments", "BackgroundRuns", "Canvas", "ChatGateway", "ChatTurns", "ClientTools", "Conversations", "Copilot", "Documents", "Email", "Fleet", "ImageGeneration",
-                "Location", "MailWatch", "Mcp", "Memory", "Models", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
+                "Location", "MailWatch", "Mcp", "Memory", "Models", "Office", "PromptCaching", "Push", "Research", "Scheduling", "Search", "SharedState",
                 "Sharing", "Skills", "Speech", "StoredAgents", "Telemetry", "Tools", "UserSkills", "Users", "Web", "Webhooks",
             ]
         },

@@ -267,3 +267,14 @@ rejected. The revised text has not been reviewed again.
 - The gateway takes it through a new `ChatPipelineOptions` (the pipeline constructor was at the S107 limit of 11).
 - A run's source is normalised to lower case (chat connections name their platform `Telegram`).
 - The conversation ref of an idle roster avatar stays `/`.
+
+## Divergence from the plan (MR3)
+
+- Waiting -> busy records nothing: an answered question is not a new `started`.
+- The entry's time is the server's (when the change was seen), not the client's.
+- `OfficeTimelineGrain` sits in a new `Agents/Office/` folder (ADR 0039 list updated).
+- The recorder flushes in `IHostedLifecycleService.StoppingAsync`, before the silo stops, because both hosts register the office before Orleans.
+- A full buffer (2000 entries across users) drops new ones.
+- The timeline is a separate `office/timeline.js`, refreshed every 15 s.
+- Review fixes: a fleet's closing room records the task outcome (the plan excluded rooms); a fleet question closing records nothing.
+- Known limit: endings reported after the recorder's shutdown flush (during the silo's own stop) can be lost.

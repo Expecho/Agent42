@@ -1,8 +1,9 @@
 using System.Text.Json;
+using Agent42.Agents;
 
 namespace Agent42.Backend;
 
-/// <summary>The virtual office's two read-only endpoints (ADR 0173): a snapshot, and a stream of snapshot-then-signals.</summary>
+/// <summary>The virtual office's endpoints (ADR 0173): a snapshot, a stream of snapshot-then-signals, and the stored timeline (ADR 0184).</summary>
 public static partial class AgentApi
 {
     private static readonly JsonSerializerOptions OfficeJson = new(JsonSerializerDefaults.Web);
@@ -11,12 +12,26 @@ public static partial class AgentApi
     {
         app.MapGet("/api/office/snapshot", GetOfficeSnapshot);
         app.MapGet("/api/office/stream", StreamOffice);
+        app.MapGet("/api/office/timeline", GetOfficeTimeline);
+        app.MapDelete("/api/office/timeline", ClearOfficeTimeline);
     }
 
     private static async Task<IResult> GetOfficeSnapshot(IServiceProvider services, IGrainFactory grains, HttpContext http)
         => services.GetService<OfficePresenceHub>() is { } hub
             ? Results.Json(await OfficeRoster.BuildAsync(grains, hub, http.GetUserId()), OfficeJson)
             : Results.Json(new { error = "The office is unavailable." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private static async Task<IResult> GetOfficeTimeline(IGrainFactory grains, HttpContext http)
+        => Results.Json(await grains.GetGrain<IOfficeTimelineGrain>(http.GetUserId()).ListAsync(), OfficeJson);
+
+    private static async Task<IResult> ClearOfficeTimeline(IServiceProvider services, IGrainFactory grains, HttpContext http)
+    {
+        var userId = http.GetUserId();
+        services.GetService<OfficeTimelineRecorder>()?.Discard(userId);
+        var now = services.GetService<TimeProvider>() ?? TimeProvider.System;
+        await grains.GetGrain<IOfficeTimelineGrain>(userId).ClearAsync(now.GetUtcNow());
+        return Results.NoContent();
+    }
 
     /// <summary>
     /// Server-sent events, owner-scoped. Named events: <c>snapshot</c> first (the roster with the hub's state over it, and its

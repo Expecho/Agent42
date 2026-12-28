@@ -13,6 +13,12 @@ public static class OfficeRegistration
     public static void AddOffice(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        // The stored timeline (ADR 0184): the hub hands it each local change, and it writes them in batches.
+        services.TryAddSingleton(sp => new OfficeTimelineRecorder(
+            sp.GetRequiredService<IGrainFactory>(), sp.GetRequiredService<ILogger<OfficeTimelineRecorder>>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetService<IConfiguration>()?.GetValue<int?>("Office:TimelineFlushMs") is > 0 and var ms ? TimeSpan.FromMilliseconds(ms) : null));
+        services.AddHostedService(sp => sp.GetRequiredService<OfficeTimelineRecorder>());
         services.TryAddSingleton<OfficePresenceHub>();
         services.TryAddSingleton<IOfficeActivity>(sp => sp.GetRequiredService<OfficePresenceHub>());
         // The grain's and the chat gateway's port for runs no chat pump carries (ADR 0184).

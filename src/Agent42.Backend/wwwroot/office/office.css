@@ -123,3 +123,21 @@
 .roster__time { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--faint); font: 400 11px var(--mono); }
 .roster li[data-state="idle"] .roster__name { font-weight: 400; }
 .roster__link { padding-right: 8px; color: var(--accent); font-size: 11.5px; }
+
+
+/* the stored timeline under the roster */
+.timeline { padding: 8px; border-top: 1px solid var(--border); font-size: 11.5px; }
+.timeline__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.timeline__title { margin: 0; font: 600 12px var(--mono); }
+.timeline__actions { display: flex; align-items: center; gap: 6px; }
+.timeline__ask, .timeline__none { color: var(--muted); }
+.timeline summary { padding: 6px 0; cursor: pointer; color: var(--muted); font-family: var(--mono); }
+.timeline ul { list-style: none; margin: 0; padding: 0; }
+.timeline li { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
+.timeline li[data-event="waiting"] .timeline__detail { color: var(--accent); }
+.timeline li[data-event="failed"] .timeline__detail { color: var(--bad); }
+.timeline__time { color: var(--faint); font-family: var(--mono); }
+.timeline__what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.timeline__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline__detail { overflow-wrap: anywhere; }
+.timeline__detail { color: var(--muted); }
