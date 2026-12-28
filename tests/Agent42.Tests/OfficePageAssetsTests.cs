@@ -133,6 +133,19 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
         Assert.Contains("k-canvas-actor", Read("office/office.css"), StringComparison.Ordinal);
     }
 
+    // ADR 0184: the hub's session purge sends no signal either, so the page applies the same per-kind limits and lets a silent session go.
+    [Fact]
+    public void Page_AppliesTheSessionTimeouts_AndRemovesSilentSessions()
+    {
+        var js = Read("office/office.js");
+        Assert.Contains("SESSION_THINKING_MS = 10 * 60000", js, StringComparison.Ordinal);
+        Assert.Contains("SESSION_WORKING_MS = 30 * 60000", js, StringComparison.Ordinal);
+        Assert.Contains("SESSION_IDLE_MS = 30 * 60000", js, StringComparison.Ordinal);
+        Assert.Contains("SESSION_WAIT_MS = 2 * 3600000", js, StringComparison.Ordinal);
+        Assert.Contains("(s.state === \"idle\" && age > SESSION_IDLE_MS) || (s.state === \"waiting\" && age > SESSION_WAIT_MS)", js, StringComparison.Ordinal);
+        Assert.Contains("sig.avatarKind === \"session\" || sig.avatarKind === \"canvas-actor\") && sig.state === \"done\") fadeOut", js, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Page_ClosesTheStreamOnlyThroughReconnect_AndWatchesForStalls()
     {

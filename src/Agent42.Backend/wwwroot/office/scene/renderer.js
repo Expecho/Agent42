@@ -1,7 +1,7 @@
 /* The 3D office (ADR 0183): camera, light, the render loop and where everybody is. It implements the seam office.js talks to
    through scene-proxy.js and knows nothing about the stream:
      place(av)  moveTo(id, station, instant)  setState(id, state, label)  rename  say(id, text, ms)  saying  station  react(id, kind)
-     setHeat  setTimeOfDay  coffeeBroken  setRoom / removeRoom  remove  ids  fade(id)  onPick(cb(id, x, y))  focus(id or ids)
+     badge  setHeat  setTimeOfDay  coffeeBroken  setRoom / removeRoom  remove  ids  fade(id)  onPick(cb(id, x, y))  focus(id or ids)
      face(a, b)  screenPoint(id)  setVisible  onLost(cb)  destroy
    createRenderer returns null when the browser has no WebGL; the page then shows the List view. */
 import {
@@ -393,6 +393,12 @@ class Office {
     this.send(a, instant);
   }
 
+  /* A short note beside the name: how many subagents a client session is running (ADR 0184). */
+  badge(id, text) {
+    this.labels.badge(id, text);
+    this.invalidate();
+  }
+
   setState(id, state, label) {
     const a = this.avatars.get(id);
     if (!a) return;
@@ -695,7 +701,7 @@ class Office {
 
   api() {
     const bind = (name) => this[name].bind(this);
-    const methods = ["place", "moveTo", "setState", "rename", "say", "react", "setHeat", "face", "fade", "focus", "screenPoint", "remove", "setRoom",
+    const methods = ["place", "moveTo", "setState", "rename", "badge", "say", "react", "setHeat", "face", "fade", "focus", "screenPoint", "remove", "setRoom",
       "removeRoom", "setVisible", "destroy"];
     return {
       ...Object.fromEntries(methods.map((name) => [name, bind(name)])),

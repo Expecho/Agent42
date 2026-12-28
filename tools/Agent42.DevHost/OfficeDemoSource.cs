@@ -60,6 +60,12 @@ public sealed class OfficeDemoSource(IOfficeActivity office, IGrainFactory grain
         => new(OfficeIds.CanvasActor(plotter["canvas:".Length..], name), OfficeAvatarKinds.CanvasActor, "Plotter / " + name, state, station, label,
             OfficeIds.CanvasRef("demo"), Parent: plotter);
 
+    /// <summary>One report of a demo client session under the plotter's key (ADR 0184), shaped like the presence route's.</summary>
+    private static OfficeSignal Session(string plotter, string session, string repo, string presenceEvent, string state, string station,
+        string? label = null, string? child = null)
+        => new(OfficeIds.Session(plotter["canvas:".Length..], session), OfficeAvatarKinds.Session, repo, state, station, label, "/canvas/",
+            Parent: plotter, Client: "claude-code", Child: child, ClientAt: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Event: presenceEvent);
+
     private static OfficeSignal TurnEnds(OfficeSignal signal) => signal with { TurnEnd = true };
 
     private static OfficeSignal GroupEnds(OfficeSignal signal) => signal with { EndsGroup = true };
@@ -79,6 +85,14 @@ public sealed class OfficeDemoSource(IOfficeActivity office, IGrainFactory grain
 
         // The canvas question is open from the first frame, so a viewer (and the e2e) always finds a waiting avatar quickly.
         yield return [S(plotter, OfficeAvatarKinds.Canvas, "Plotter", OfficeStates.Waiting, OfficeStations.UserDesk, "Waiting for you", OfficeIds.CanvasRef("demo", "q1"))];
+        // Two client sessions under the plotter's key: one busy with two subagents, one asking for permission.
+        yield return
+        [
+            Session(plotter, "demo-one", "agent42", OfficePresenceEvents.Prompt, OfficeStates.Thinking, OfficeStations.Desk),
+            Session(plotter, "demo-one", "agent42", OfficePresenceEvents.SubagentStart, OfficeStates.Thinking, OfficeStations.Desk, child: "a1"),
+            Session(plotter, "demo-one", "agent42", OfficePresenceEvents.SubagentStart, OfficeStates.Thinking, OfficeStations.Desk, child: "a2"),
+            Session(plotter, "demo-two", "website", OfficePresenceEvents.Waiting, OfficeStates.Waiting, OfficeStations.UserDesk, "Needs permission"),
+        ];
         yield return [S(scribe, Stored, "Scribe", OfficeStates.Working, OfficeStations.Library, "Web search", OfficeIds.ChatRef, "t1")];
         yield return [S(scribe, Stored, "Scribe", OfficeStates.Thinking, OfficeStations.Desk, "Writing", OfficeIds.ChatRef, "t1")];
         yield return [S(researcher, Stored, "Researcher", OfficeStates.Working, OfficeStations.Cabinets, "Search documents", OfficeIds.ChatRef, "t2")];
@@ -109,6 +123,8 @@ public sealed class OfficeDemoSource(IOfficeActivity office, IGrainFactory grain
         yield return [Actor(plotter, "tests", OfficeStates.Idle, OfficeStations.Desk)];
         yield return [Actor(plotter, "reviewer", OfficeStates.Done, OfficeStations.Desk)];
         yield return [S(plotter, OfficeAvatarKinds.Canvas, "Plotter", OfficeStates.Waiting, OfficeStations.UserDesk, "Waiting for you", OfficeIds.CanvasRef("demo", "q2"))];
+        yield return [Session(plotter, "demo-one", "agent42", OfficePresenceEvents.ToolStart, OfficeStates.Working, OfficeStations.Cabinets, "Read")];
+        yield return [Session(plotter, "demo-two", "website", OfficePresenceEvents.ToolEnd, OfficeStates.Thinking, OfficeStations.Desk)];
         for (var i = 0; i < 4; i++)
         {
             yield return [];
