@@ -1,0 +1,12 @@
+{
+  "name": "agent42-plugins",
+  "owner": { "name": "Agent42" },
+  "description": "Claude Code plugins for Agent42.",
+  "plugins": [
+    {
+      "name": "agent42-presence",
+      "source": "./tools/claude-code-plugin",
+      "description": "Shows your Claude Code sessions in the Agent42 virtual office."
+    }
+  ]
+}
