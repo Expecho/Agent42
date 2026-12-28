@@ -14,7 +14,7 @@ import { wireClientTools } from "./clienttools.js";
 import { cacheGet } from "./cache.js";
 import { wireComposer } from "./composer.js";
 import { wireConfigHealth } from "./confighealth.js";
-import { activeAgentId, activeId, wireConversations } from "./conversations.js";
+import { activeAgentId, activeId, openLinkedConversation, wireConversations } from "./conversations.js";
 import { incognitoBtn, input, toolsBtn } from "./dom.js";
 import { wireDrawer } from "./drawer.js";
 import { wireEditFork } from "./editfork.js";
@@ -111,12 +111,12 @@ wirePwa();
 
 /* ————— init ————— */
 
-void loadModels();
+const modelsReady = loadModels();
 void loadProviders(); // also sets userDefaultEmbeddingModel at startup, so the composer's document-attach gate works
 void hydrateFromCache(); // paint cached agents + conversations first, so offline (or slow) loads aren't empty (ADR 0032)
-void refreshConversations();
+const conversationsReady = refreshConversations();
 void refreshGroups(); // the user's custom sidebar groups (ADR 0073)
-void loadAgents();
+const agentsReady = loadAgents();
 const profileReady = initTheme(); // loads the profile and reconciles the theme (server wins over the pre-paint cache)
 const toolsReady = loadTools();
 // The initial state is a fresh regular chat, so the per-chat tools button is available (ADR 0021),
@@ -139,6 +139,7 @@ void Promise.all([profileReady, toolsReady]).then(() => {
     setChatTools(profile.enabledTools ?? allToolKeys());
   }
 });
+void openLinkedConversation(Promise.allSettled([conversationsReady, modelsReady, agentsReady, profileReady, toolsReady]));
 void initLocation();
 void initPush(); // wires the push toggle + the SW open-conversation message handler (ADR 0028)
 void initShare(); // opens the destination picker when this load is an Android share hand-off

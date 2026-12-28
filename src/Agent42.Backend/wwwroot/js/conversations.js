@@ -152,6 +152,21 @@ export function renderTurns(id, turns) {
   scrollToBottom();
 }
 
+// `/?c={id}` (the office's "Open" link, ADR 0184). Waits for what a freshly loaded page fills in late (the list, the models, the
+// default tools), so none of it overwrites the opened chat. Only an id in the user's own list opens: a link can never create a chat.
+export async function openLinkedConversation(ready) {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("c");
+  if (!id) return;
+  const bootId = activeId;
+  params.delete("c");
+  const rest = params.toString();
+  history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  await ready;
+  // Somebody who already moved on (opened another chat) wins over the link.
+  if (activeId === bootId && conversations.some((c) => c.id === id)) await selectConversation(id);
+}
+
 export function startNewConversation() {
   closeDrawer();
   if (streaming) return;

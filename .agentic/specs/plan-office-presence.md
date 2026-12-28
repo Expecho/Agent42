@@ -260,3 +260,10 @@ rejected. The revised text has not been reviewed again.
 - The per-session rules live in `OfficeSessionState`; the limiter is `OfficePresenceLimiter`, registered by `AddCanvasService()`.
 - Live check (2026-12-28): a real `claude -p` session with `--plugin-dir` against DevHost showed start, prompt, tools, subagent count,
   waiting from the subagent, and session end. Not checked: an interactive prompt answered by a person, and the `/plugin install` path.
+
+## Divergence from the plan (MR2)
+
+- `IRunPresence` sits in `Agents/Conversations/` (a new folder would break the ADR 0040 layout guard).
+- The gateway takes it through a new `ChatPipelineOptions` (the pipeline constructor was at the S107 limit of 11).
+- A run's source is normalised to lower case (chat connections name their platform `Telegram`).
+- The conversation ref of an idle roster avatar stays `/`.

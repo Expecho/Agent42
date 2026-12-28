@@ -14,7 +14,7 @@
 - **Speech balloons** (client-side flavour only): a working avatar now and then says what it is up to, picked from fixed phrases per station (library, whiteboard, ...); an idle one muses (coffee, a joke), and two idle avatars in the lounge answer each other. The phrases live in `office.js`; no agent content ever reaches a balloon.
 - **Life in the office** (all client-side except one station): clicking an avatar opens a card (state, doing, last heard, busy turns since the page opened, an Open link); a busy agent's desk glows (1, 3, 6 turns); an agent holds a prop at its station; a fleet agent finishing throws confetti, a finished turn sparkles, a failure shakes; the light follows the viewer's clock (`?tod=day|dusk|night` forces it); an office cat wanders and naps in the lounge; the coffee machine now and then breaks; December gets a tree and October pumpkins (`?season=` forces one). `ask_agent` now sends the caller to a **meeting table** (the one server change: `OfficeStations.Meeting`, mapped from the tool name only).
 
-Click an avatar to open what it is doing: the chat for chat and background avatars (there is no conversation deep link yet), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
+Click an avatar to open what it is doing: that conversation for chat and background avatars (an idle one opens the app), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
 
 **The sidebar lists who is in** (in the drawer on a phone): the ones waiting for you first, then failures, working, away, done and idle, with how long they have been so (not for idle ones) and an Open link. Sub-actors sit under their key's agent. A click opens the agent's card, and in the 3D view turns the camera to it.
 
@@ -24,12 +24,12 @@ The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser 
 
 ## What it never shows
 
-Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. Plain chats (no stored agent) have no avatar.
+Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. A plain chat in the app has no avatar.
 
 ## Limits (v1)
 
 - The view is **live state in the server's memory**, not history: after a restart it starts empty and fills as things happen. An open canvas question only reappears when its agent next writes.
-- Only chats opened in the app and background runs appear; chat-app (Telegram, Slack...) replies, scheduled reminders and `/api/agent-run` calls have no avatar of their own.
+- Work with no stored agent shows on the avatar of the channel it came through (Telegram, Slack, Discord, Signal, Reminders, Mail, API), which leaves ten minutes after it settles. A stored agent's work shows on its own avatar. A plain chat in the app, and the turn that reports a fleet task or background run back into its chat, show nothing. Inbound email counts as API.
 - One viewer cap: four open office tabs per user.
 
 ## For developers
