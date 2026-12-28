@@ -41,3 +41,5 @@ The tool name was already the office's label rule (ADR 0173).
   than one replica.
 - A session that goes silent leaves no `finished` entry. A parallel tool of the same origin finishing can clear a waiting state early.
 - Only Claude Code has a mapping; other clients need their own.
+- Claude Code sends nothing when a permission prompt is approved, and runs no `Stop` hook on an interrupt, so a session can show
+  `waiting` for the length of the approved tool, or until the next prompt or the expiry.

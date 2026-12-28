@@ -1,6 +1,7 @@
 // What leaves this machine (ADR 0184). A closed set, built field by field from a Claude Code hook payload: never the prompt, a tool's
 // input or output, a path, the transcript or a message. Nothing here may copy the payload.
-import { basename } from "node:path";
+import { basename, resolve } from "node:path";
+import { homedir } from "node:os";
 
 const EVENTS = {
   SessionStart: "session_start",
@@ -19,10 +20,14 @@ const EVENTS = {
 };
 const ASKING = new Set(["elicitation_dialog", "agent_needs_input"]);
 
-/** The project folder's name, reduced to the characters and length the office accepts, or undefined. */
-export function repoName(projectDir) {
+/**
+ * The project folder's name, reduced to the characters and length the office accepts, or undefined. The home folder is named after the
+ * account, so it has none. Characters outside the basic plane are dropped: the server refuses them, and a cut could split one.
+ */
+export function repoName(projectDir, home = homedir()) {
+  if (!projectDir || resolve(projectDir) === resolve(home)) return undefined;
   const name = basename((projectDir || "").replaceAll("\\", "/"));
-  const clean = name.replace(/[^\p{L}\p{N} _.-]/gu, "").replace(/ +/g, " ").trim().slice(0, 24).trim();
+  const clean = name.replace(/[\u{10000}-\u{10FFFF}]|[^\p{L}\p{N} _.-]/gu, "").replace(/ +/g, " ").trim().slice(0, 24).trim();
   return clean || undefined;
 }
 
@@ -34,6 +39,8 @@ export function buildReport(hook, env, now = Date.now()) {
   // A compaction restarts the session mid-turn: it is not a new, idle one.
   if (name === "SessionStart" && hook.source === "compact") return null;
   if (name === "Notification" && !ASKING.has(hook.notification_type)) return null;
+  // A /compact typed at an idle prompt is followed by nothing, so it would read as "thinking" until the server gave up.
+  if (name === "PreCompact" && hook.trigger === "manual") return null;
 
   const report = { event, session: hook.session_id, client: "claude-code", at: now };
   if (typeof hook.tool_name === "string") report.tool = hook.tool_name;

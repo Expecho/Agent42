@@ -67,6 +67,7 @@ public sealed class OfficePresenceApiTests(CanvasMcpFixture fixture) : SharedClu
     [Theory]
     [InlineData("""{"event":"nope","session":"abcdef12"}""")]
     [InlineData("not json")]
+    [InlineData("""{"event":"prompt","session":"abcdef12","repo":"\ud800"}""")]
     public async Task ABadReport_Is400(string body)
     {
         var seeded = await SeedAsync();

@@ -22,8 +22,13 @@ One small request per hook, to `<your url>/api/canvas-mcp/presence`: the event (
 **name**, a subagent's id, what it is waiting for (permission or input), the time, and the project **folder name** (up to 24
 characters; turn it off with the `send_repo` setting).
 
-Never sent: prompts, tool input or output, file paths, the transcript, or any message. Agent42 keeps a 7-day timeline of state
-changes, which includes the folder name.
+Never sent: prompts, tool input or output, file paths, the transcript, or any message. A session started in your home folder sends no
+folder name (it would be your account name).
+
+Claude Code has no hook for some things, so the avatar can lag:
+
+- After you approve a permission prompt it keeps showing "waiting" until that tool finishes.
+- After you interrupt with Esc, or refuse a prompt, it can stay "waiting" or "working" until your next message.
 
 The hooks run in the background, print nothing, and do nothing if Agent42 is unreachable.
 

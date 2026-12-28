@@ -116,6 +116,40 @@ public sealed class OfficePresenceHubSessionTests
         Assert.Equal(OfficeStates.Idle, Shown()!.State);
     }
 
+    [Fact]
+    public void AWaitThatArrivesAfterAnotherOriginsLaterEvent_StillShows_AndItsLateAnswerEndsIt()
+    {
+        Send(OfficePresenceEvents.Prompt, OfficeStates.Thinking, at: 1000);
+        Send(OfficePresenceEvents.ToolStart, OfficeStates.Working, "b", at: 1101);
+        Send(OfficePresenceEvents.Waiting, OfficeStates.Waiting, "a", at: 1100);
+        Assert.Equal(OfficeStates.Waiting, Shown()!.State);
+
+        Send(OfficePresenceEvents.ToolStart, OfficeStates.Working, "b", at: 1300);
+        Send(OfficePresenceEvents.ToolEnd, OfficeStates.Thinking, "a", at: 1200);
+        Assert.Equal(OfficeStates.Thinking, Shown()!.State);
+    }
+
+    [Fact]
+    public void AWaitOlderThanTheEndOfTheTurn_IsDropped()
+    {
+        Send(OfficePresenceEvents.TurnEnd, OfficeStates.Idle, at: 2000);
+        Send(OfficePresenceEvents.Waiting, OfficeStates.Waiting, "a", at: 1999);
+
+        Assert.Equal(OfficeStates.Idle, Shown()!.State);
+    }
+
+    [Fact]
+    public void Subagents_AreBounded()
+    {
+        Send(OfficePresenceEvents.Prompt, OfficeStates.Thinking);
+        for (var i = 0; i < 100; i++)
+        {
+            Send(OfficePresenceEvents.SubagentStart, OfficeStates.Thinking, $"c{i}");
+        }
+
+        Assert.Equal(64, Shown()!.Children);
+    }
+
     [Theory]
     [InlineData(OfficeStates.Thinking, 10)]
     [InlineData(OfficeStates.Working, 30)]

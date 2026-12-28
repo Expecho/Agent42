@@ -2,7 +2,7 @@ namespace Agent42.Backend;
 
 /// <summary>
 /// The rules of one client session's avatar (ADR 0184). Its hooks run asynchronously, so events arrive late, out of order, or not at
-/// all: a state change older than the last applied one is dropped, subagents are counted however late they report, a waiting state
+/// all: a state change older than the last one from the same origin is dropped, subagents are counted however late they report, a waiting state
 /// belongs to whoever asked (a subagent or the main loop), and a silent session settles and then leaves.
 /// Not thread-safe: the hub calls it under its lock.
 /// </summary>
@@ -19,12 +19,16 @@ internal sealed class OfficeSessionState
     private static readonly TimeSpan IdleFor = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan WaitingFor = TimeSpan.FromHours(2);
 
+    /// <summary>The most subagents tracked per session: far more than a client runs at once, so a loop cannot grow them without end.</summary>
+    private const int MaxOrigins = 64;
+
+    private readonly Dictionary<string, long> _originAt = new(StringComparer.Ordinal);
     private readonly HashSet<string> _children = new(StringComparer.Ordinal);
     private readonly HashSet<string> _stopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _waiting = new(StringComparer.Ordinal);
     private long _resetAt;
 
-    /// <summary>The client time of the last applied state change.</summary>
+    /// <summary>The newest client time of any applied state change.</summary>
     public long LastAt { get; private set; }
 
     /// <summary>Applies one event to what is shown, or returns null when it came too late to mean anything.</summary>
@@ -41,13 +45,21 @@ internal sealed class OfficeSessionState
             return keep with { Seq = next.Seq, Children = _children.Count };
         }
 
-        if (at < LastAt)
+        // Order is per origin: subagents run side by side, so one's later event says nothing about another's. A prompt or an end
+        // of turn closes everything before it.
+        if (at < _resetAt || at < _originAt.GetValueOrDefault(origin))
         {
             return null;
         }
 
-        LastAt = at;
-        if (next.Event is OfficePresenceEvents.Prompt or OfficePresenceEvents.TurnEnd or OfficePresenceEvents.TurnFailed)
+        if (_originAt.Count < MaxOrigins || _originAt.ContainsKey(origin))
+        {
+            _originAt[origin] = at;
+        }
+
+        var late = at < LastAt;
+        LastAt = Math.Max(at, LastAt);
+        if (next.Event is OfficePresenceEvents.Prompt or OfficePresenceEvents.TurnEnd or OfficePresenceEvents.TurnFailed or OfficePresenceEvents.SessionEnd)
         {
             // A lost subagent_stop must not leave a "+N" behind for ever.
             _children.Clear();
@@ -55,11 +67,31 @@ internal sealed class OfficeSessionState
             _resetAt = at;
         }
 
+        var wasWaiting = _waiting.Count > 0;
         Waiting(next.Event, origin);
-        var stillWaiting = _waiting.Count > 0 && next.Event != OfficePresenceEvents.Waiting;
-        return stillWaiting && shown is not null
-            ? shown with { Seq = next.Seq, Children = _children.Count }
-            : next with { Children = _children.Count };
+        return Shown(shown, next with { Children = _children.Count }, late, wasWaiting);
+    }
+
+    /// <summary>What an applied event leaves on screen: somebody still waiting wins, and a late event changes nothing it did not end.</summary>
+    private OfficeSignal? Shown(OfficeSignal? shown, OfficeSignal next, bool late, bool wasWaiting)
+    {
+        if (next.Event == OfficePresenceEvents.Waiting || shown is null)
+        {
+            return next;
+        }
+
+        if (_waiting.Count > 0)
+        {
+            return shown with { Seq = next.Seq, Children = next.Children };
+        }
+
+        if (!late)
+        {
+            return next;
+        }
+
+        // An overtaken event that was the answer somebody waited for: they are busy again.
+        return wasWaiting ? next with { State = OfficeStates.Thinking, Station = OfficeStations.Desk, Label = null } : null;
     }
 
     /// <summary>What the avatar shows at <paramref name="now"/> after silence since <paramref name="at"/>, or null when it has gone.</summary>
@@ -100,10 +132,13 @@ internal sealed class OfficeSessionState
     {
         if (!start)
         {
-            _stopped.Add(child);
             _children.Remove(child);
+            if (_stopped.Count < MaxOrigins)
+            {
+                _stopped.Add(child);
+            }
         }
-        else if (at >= _resetAt && !_stopped.Contains(child))
+        else if (at >= _resetAt && !_stopped.Contains(child) && _children.Count < MaxOrigins)
         {
             _children.Add(child);
         }
@@ -114,7 +149,11 @@ internal sealed class OfficeSessionState
         switch (presenceEvent)
         {
             case OfficePresenceEvents.Waiting:
-                _waiting.Add(origin);
+                if (_waiting.Count < MaxOrigins)
+                {
+                    _waiting.Add(origin);
+                }
+
                 break;
             case OfficePresenceEvents.Prompt or OfficePresenceEvents.SessionStart or OfficePresenceEvents.SessionEnd:
                 _waiting.Clear();

@@ -10,7 +10,8 @@ async function main() {
 
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
-  const report = buildReport(JSON.parse(input), env);
+  // The time the hook was started, not the time this line runs: hooks are async, and a slow start must not reorder two of them.
+  const report = buildReport(JSON.parse(input), env, Math.round(performance.timeOrigin));
   if (!report) return;
 
   await fetch(url, {

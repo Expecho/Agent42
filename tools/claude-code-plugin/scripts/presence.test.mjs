@@ -37,6 +37,8 @@ test("each hook maps to its event, and the ones with nothing to say send nothing
   assert.equal(event("SessionStart", { source: "startup" }), "session_start");
   assert.equal(event("SessionStart", { source: "compact" }), undefined);
   assert.equal(event("PostToolUseFailure"), "tool_end");
+  assert.equal(event("PreCompact", { trigger: "auto" }), "compact");
+  assert.equal(event("PreCompact", { trigger: "manual" }), undefined);
   assert.equal(event("Notification", { notification_type: "agent_needs_input" }), "waiting");
   assert.equal(event("Notification", { notification_type: "idle_prompt" }), undefined);
   assert.equal(event("StopFailure"), "turn_failed");
@@ -48,6 +50,8 @@ test("the repo name is cleaned, cut, and can be turned off", () => {
   assert.equal(repoName("/x/My (cool) repo"), "My cool repo");
   assert.equal(repoName(`/x/${"a".repeat(40)}`), "a".repeat(24));
   assert.equal(repoName(""), undefined);
+  assert.equal(repoName("/home/peter", "/home/peter"), undefined);
+  assert.equal(repoName("/x/app\u{1D400}name"), "appname");
   const off = buildReport(payload("Stop"), { CLAUDE_PROJECT_DIR: "/x/secret", CLAUDE_PLUGIN_OPTION_SEND_REPO: "false" });
   assert.equal(off.repo, undefined);
 });

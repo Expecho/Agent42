@@ -70,8 +70,9 @@ public static class OfficePresenceEndpoint
             using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
             return ExternalPresenceMapper.Map(document.RootElement, agentId);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            // InvalidOperationException: a string holding half a surrogate pair parses, and throws when read.
             return null;
         }
     }
