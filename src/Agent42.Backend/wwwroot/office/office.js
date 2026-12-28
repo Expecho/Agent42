@@ -1,6 +1,6 @@
 /* Agent 42 virtual office (ADR 0173): the stream and the state. A read-only live view: it opens /api/office/stream, keeps one model
-   per avatar and tells office-scene.js what to draw. The server maps every event to a state and a station (and never puts content in a
-   label), so this file only places things. Classic script, like /canvas/ and /fleet/. */
+   per avatar and tells the scene (through scene-proxy.js, ADR 0183) what to show. The server maps every event to a state and a
+   station (and never puts content in a label), so this file only places things. Classic script, like /canvas/ and /fleet/. */
 (function () {
   "use strict";
   var WATCHDOG_MS = 45000;      // the server pings every 15 s; three missed pings means the socket is dead
@@ -12,7 +12,8 @@
   var ACTOR_IDLE_MS = 11 * 60000;  // a canvas sub-actor nobody has heard from leaves (a minute past the server's purge, which sends no signal)
   var STAFF = { stored: true, canvas: true, "canvas-actor": true }; // avatars that idle at a desk, wander and make small talk
 
-  var scene = window.OfficeScene(document.getElementById("scene"));
+  var scene = window.OfficeSceneProxy(document.getElementById("scene"));
+  window.officeScene = scene; // for the e2e tests: where a character stands on screen
   var conn = document.getElementById("conn");
   var banner = document.getElementById("signInBanner");
   var live = document.getElementById("live");
@@ -83,8 +84,7 @@
     markList();
   }
   function fadeOut(id) {
-    var node = document.querySelector('.av[data-id="' + id.replace(/"/g, "") + '"]');
-    if (node) node.classList.add("fading");
+    scene.fade(id);
     setTimeout(function () { if (model[id] && model[id].state === "done") drop(id); }, FLEET_FADE_MS);
   }
   function drop(id) { delete model[id]; scene.remove(id); markList(); }
@@ -147,9 +147,14 @@
     listDirty = true;
     requestAnimationFrame(renderList);
   }
+  function everyone() {
+    return Object.keys(model).map(function (id) { return model[id]; }).filter(function (s) { return s.avatarKind !== "room"; });
+  }
+  function updateRoster() { roster.update(everyone().map(function (s) { return { signal: s }; })); }
   function renderList() {
     listDirty = false;
-    var rows = Object.keys(model).map(function (id) { return model[id]; }).filter(function (s) { return s.avatarKind !== "room"; });
+    var rows = everyone();
+    updateRoster();
     rows.sort(function (a, b) { return a.name.localeCompare(b.name); });
     listBody.textContent = "";
     rows.forEach(function (s) {
@@ -177,13 +182,38 @@
       listBody.appendChild(tr);
     });
   }
+  /* ---- the roster: a click turns the camera to the agent and opens its card ---- */
+  var roster = window.OfficeRoster(document.querySelector("#sidebar .sb-scroll"), function (id) {
+    if (!model[id]) return;
+    setNav(false);
+    scene.focus(id);
+    var box = stage.getBoundingClientRect(); // the camera centres the agent, so the card goes beside the middle
+    showCard(model[id], box.left + box.width / 2, box.top + box.height / 2);
+  });
+  // The "how long" column ticks. Only the roster: rebuilding the List table would take the focus off its links.
+  setInterval(function () { if (!document.hidden) updateRoster(); }, 15000);
+
   function showList(on) {
     listView.hidden = !on;
     document.getElementById("scene").parentNode.hidden = on;
     viewList.setAttribute("aria-pressed", String(on));
     viewScene.setAttribute("aria-pressed", String(!on));
     if (on) renderList();
+    // A renderer created only now (a phone starts on the list) frames whoever is busy.
+    if (scene.setVisible(!on) && window.matchMedia("(max-width: 640px)").matches) {
+      scene.focus(Object.keys(model).filter(function (id) { return model[id].state !== "idle" && model[id].avatarKind !== "room"; }));
+    }
   }
+  // No WebGL, a module that did not load, or a lost context: the List view is the office then. The stream carries on.
+  var WHY = { webgl: "this browser can't run WebGL", load: "it did not load", lost: "the graphics context was lost" };
+  scene.onFallback(function (reason) {
+    viewScene.disabled = true;
+    viewScene.title = "The 3D office is unavailable";
+    var note = document.getElementById("sceneNote");
+    note.textContent = "The 3D office is unavailable: " + WHY[reason] + ". Showing the list instead.";
+    note.hidden = false;
+    showList(true);
+  });
   viewList.addEventListener("click", function () { showList(true); });
   viewScene.addEventListener("click", function () { showList(false); });
   showList(window.matchMedia("(max-width: 640px)").matches);
@@ -223,14 +253,12 @@
     card.style.left = Math.max(4, Math.min(x - box.left + stage.scrollLeft + 12, stage.scrollLeft + box.width - card.offsetWidth - 8)) + "px";
     card.style.top = Math.max(4, Math.min(y - box.top + stage.scrollTop + 12, stage.scrollTop + box.height - card.offsetHeight - 8)) + "px";
   }
-  document.getElementById("scene").addEventListener("click", function (e) {
-    var node = e.target.closest ? e.target.closest(".av") : null;
-    var id = node && node.getAttribute("data-id");
+  scene.onPick(function (id, x, y) {
     if (id === "pet:cat") { scene.say(id, "Purr\u2026", 2500); hideCard(); return; }
-    var sig = id && model[id];
-    if (sig) { e.stopPropagation(); showCard(sig, e.clientX, e.clientY); } else hideCard();
+    if (model[id]) showCard(model[id], x, y); else hideCard();
   });
-  document.addEventListener("click", function (e) { if (!card.hidden && !card.contains(e.target) && !(e.target.closest && e.target.closest(".av"))) hideCard(); });
+  // A click that picked a character stops at the scene, so everything that gets here and is outside the card closes it.
+  document.addEventListener("click", function (e) { if (!card.hidden && !card.contains(e.target)) hideCard(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideCard(); });
 
   /* ---- no signal for a while: back to idle (client-side only; the server keeps the last state it was told) ---- */
@@ -310,6 +338,7 @@
     if (lounge.length >= 2 && Math.random() < 0.3) {
       var i = Math.floor(Math.random() * lounge.length), j = (i + 1 + Math.floor(Math.random() * (lounge.length - 1))) % lounge.length;
       var chat = pick(SMALL_TALK), a = lounge[i], b = lounge[j];
+      scene.face(a, b);
       scene.say(a, chat[0], 3600);
       setTimeout(function () { if (model[b] && model[b].state === "idle") scene.say(b, chat[1], 3600); }, 3800);
     } else if (idleHere.length && Math.random() < 0.3) {

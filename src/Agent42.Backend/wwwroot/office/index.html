@@ -73,8 +73,9 @@
       </header>
   <div id="stage">
     <div id="sceneWrap">
-      <svg id="scene" role="img" aria-label="An isometric office. The same state is in the List view."></svg>
+      <div id="scene" role="group" aria-label="A 3D office with your agents. The same state is in the List view."></div>
     </div>
+    <p id="sceneNote" class="scene-note" role="status" hidden></p>
     <div id="listView" hidden>
       <table class="office-list">
         <caption class="visually-hidden">Your agents and what they are doing</caption>
@@ -89,7 +90,9 @@
     </div>
   </main>
   <script src="/shared/account.js"></script>
-  <script src="office-scene.js"></script>
-  <script src="office.js"></script>
+  <script type="module" src="office-scene.js"></script>
+  <script defer src="scene-proxy.js"></script>
+  <script defer src="roster.js"></script>
+  <script defer src="office.js"></script>
 </body>
 </html>

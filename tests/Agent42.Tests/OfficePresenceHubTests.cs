@@ -263,6 +263,61 @@ public sealed class OfficePresenceHubTests
         Assert.Empty(hub.Snapshot("").Avatars);
     }
 
+    [Fact]
+    public void Since_IsStampedWhenTheStateChanges_AndKeptWhileItDoesNot()
+    {
+        var time = new ManualTime();
+        var hub = new OfficePresenceHub(time: time);
+        var first = time.GetUtcNow();
+        hub.Report(User, Sig("a") with { Since = DateTimeOffset.UnixEpoch });
+        Assert.Equal(first, hub.Snapshot(User).Avatars.Single().Since);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        hub.Report(User, Sig("a", label: "another tool"));
+        Assert.Equal(first, hub.Snapshot(User).Avatars.Single().Since);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        using var subscription = hub.Subscribe(User)!;
+        hub.Report(User, Sig("a", OfficeStates.Waiting));
+        Assert.Equal(time.GetUtcNow(), hub.Snapshot(User).Avatars.Single().Since);
+        Assert.True(subscription.Reader.TryRead(out var sent));
+        Assert.Equal(time.GetUtcNow(), sent.Since);
+    }
+
+    [Fact]
+    public void Since_FollowsTheShownState_AcrossTurns()
+    {
+        var time = new ManualTime();
+        var hub = new OfficePresenceHub(time: time);
+        var first = time.GetUtcNow();
+        hub.Report(User, Sig("a", turn: "t1"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        hub.Report(User, Sig("a", turn: "t2"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        hub.Report(User, Sig("a", OfficeStates.Idle, turn: "t2", end: true));
+
+        // Turn t1 is still working, as before: the avatar never stopped.
+        Assert.Equal(first, hub.Snapshot(User).Avatars.Single().Since);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        hub.Report(User, Sig("a", OfficeStates.Idle, turn: "t1", end: true));
+        Assert.Equal(time.GetUtcNow(), hub.Snapshot(User).Avatars.Single().Since);
+    }
+
+    [Fact]
+    public void Since_OfAnExpiredAlert_IsWhenItExpired()
+    {
+        var time = new ManualTime();
+        var hub = new OfficePresenceHub(new OfficeHubOptions(AlertRetention: TimeSpan.FromMinutes(10)), time);
+        var first = time.GetUtcNow();
+        hub.Report(User, Sig("a", OfficeStates.Alert));
+        time.Advance(TimeSpan.FromMinutes(25));
+
+        var shown = hub.Snapshot(User).Avatars.Single();
+        Assert.Equal(OfficeStates.Idle, shown.State);
+        Assert.Equal(first + TimeSpan.FromMinutes(10), shown.Since);
+    }
+
     private sealed class ManualTime : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

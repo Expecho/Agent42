@@ -1,1 +1,4 @@
 *.sh text eol=lf
+
+# Built by tools/office-vendor and committed byte for byte, so a rebuild leaves no diff (ADR 0183).
+src/Agent42.Backend/wwwroot/office/vendor/** -text

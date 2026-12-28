@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Agent42.Tests;
@@ -16,6 +17,13 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
     [InlineData("/office/", "text/html")]
     [InlineData("/office/office.js", "javascript")]
     [InlineData("/office/office-scene.js", "javascript")]
+    [InlineData("/office/scene-proxy.js", "javascript")]
+    [InlineData("/office/roster.js", "javascript")]
+    [InlineData("/office/scene/renderer.js", "javascript")]
+    [InlineData("/office/scene/layout.js", "javascript")]
+    [InlineData("/office/scene/furniture.js", "javascript")]
+    [InlineData("/office/scene/characters.js", "javascript")]
+    [InlineData("/office/scene/labels.js", "javascript")]
     [InlineData("/office/office.css", "text/css")]
     public async Task Assets_AreServed(string path, string type)
     {
@@ -36,12 +44,49 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
         Assert.Contains("id=\"chatLink\"", html, StringComparison.Ordinal);
     }
 
+    // ADR 0183: the vendored three.js is built by tools/office-vendor and committed. The version is in the file name (cache busting) and in
+    // the banner, both must equal the pin, and the licence ships with it.
+    [Fact]
+    public void VendorBundle_MatchesThePinnedVersion_AndShipsTheLicence()
+    {
+        var repo = Path.GetFullPath(Path.Combine(StaticAssetsServerFixture.ResolveBackendDir(), "..", ".."));
+        using var package = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo, "tools", "office-vendor", "package.json")));
+        var version = package.RootElement.GetProperty("dependencies").GetProperty("three").GetString()!;
+
+        var bundles = Directory.GetFiles(Path.Combine(Wwwroot, "office", "vendor"), "three-*.bundle.min.js");
+
+        var bundle = Assert.Single(bundles);
+        Assert.Equal($"three-{version}.bundle.min.js", Path.GetFileName(bundle));
+        Assert.StartsWith($"/*! three {version} ", File.ReadAllText(bundle), StringComparison.Ordinal);
+        Assert.Contains("MIT", Read("office/vendor/LICENSE"), StringComparison.Ordinal);
+        // Every script imports exactly this file: an upgrade that leaves a reference behind would load nothing.
+        var imports = Directory.GetFiles(Path.Combine(Wwwroot, "office", "scene"), "*.js")
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"\.\./vendor/(three-[^""]+)").Select(m => m.Groups[1].Value))
+            .ToList();
+        Assert.NotEmpty(imports);
+        Assert.All(imports, name => Assert.Equal(Path.GetFileName(bundle), name));
+    }
+
+    // Every file of the page except the vendored bundle, so a new script cannot slip past the guards below.
+    public static TheoryData<string> Sources() =>
+        [.. Directory.EnumerateFiles(Path.Combine(Wwwroot, "office"), "*", SearchOption.AllDirectories)
+            .Where(f => (f.EndsWith(".js", StringComparison.Ordinal) || f.EndsWith(".css", StringComparison.Ordinal))
+                && !f.Contains("vendor", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(Path.Combine(Wwwroot, "office"), f).Replace('\\', '/'))];
+
     [Theory]
-    [InlineData("office.css")]
-    [InlineData("office-scene.js")]
-    public void Source_HasNoColourLiterals(string file)
+    [MemberData(nameof(Sources))]
+    public void Source_HasNoColourLiterals_AndInjectsNoHtml(string file)
     {
         var source = Read("office/" + file);
+        Assert.DoesNotContain("innerHTML", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("outerHTML", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("insertAdjacentHTML", source, StringComparison.Ordinal);
+        if (file == "office.js")
+        {
+            return; // Its balloon phrases are English ("Needs more blue"), and it draws nothing.
+        }
+
         Assert.DoesNotMatch(new Regex(@"#[0-9a-fA-F]{3,8}\b"), source);
         Assert.DoesNotMatch(new Regex(@"\brgba?\("), source);
         Assert.DoesNotMatch(new Regex(@"(?<![-\w])(white|black|red|green|blue|yellow|orange|purple|gray|grey)(?![-\w])", RegexOptions.IgnoreCase), source);
@@ -69,12 +114,11 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
     }
 
     [Fact]
-    public void Links_AreSameOriginOnly_AndNothingIsInjectedAsHtml()
+    public void Links_AreSameOriginOnly()
     {
         var js = Read("office/office.js");
         Assert.Contains("charAt(0) === \"/\" && s.ref.charAt(1) !== \"/\"", js, StringComparison.Ordinal);
-        Assert.DoesNotContain("innerHTML", js, StringComparison.Ordinal);
-        Assert.DoesNotContain("innerHTML", Read("office/office-scene.js"), StringComparison.Ordinal);
+        Assert.Contains("charAt(0) === \"/\" && s.ref.charAt(1) !== \"/\"", Read("office/roster.js"), StringComparison.Ordinal);
     }
 
     // ADR 0173 amendment (sub-actors): the hub's idle purge sends no signal, so the page must drop a silent canvas-actor avatar itself, and a

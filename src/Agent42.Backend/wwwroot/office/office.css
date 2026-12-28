@@ -1,5 +1,6 @@
 /* Agent 42 virtual office (ADR 0173). Every colour comes from the palette variables of /shared/themes.css, so a palette or theme
-   switch is free. No colour literals in this file or in office-scene.js: the scene sets classes, this file maps them. */
+   switch is free (the scene reads the --office-* values when it is created). No hex or named colours in this file or in any office
+   script: the scripts set classes and read variables. */
 .office-title { margin: 0; font: 500 16px/1.3 var(--serif); }
 .office-title { margin-right: auto; white-space: nowrap; }
 .view-toggle { display: inline-flex; gap: 4px; }
@@ -10,136 +11,7 @@
 #sceneWrap { height: 100%; display: grid; place-items: center; padding: 8px; }
 #scene { width: 100%; height: 100%; max-width: 1400px; }
 .empty { position: absolute; inset: auto 0 24px 0; text-align: center; color: var(--muted); }
-
-/* the floor and the furniture */
-.floor { fill: var(--bg-inset); stroke: var(--line); stroke-width: 1.5; }
-.grid { fill: none; stroke: var(--line-soft); stroke-width: 1; }
-.prop .top { fill: var(--bg-raised); stroke: var(--line); }
-.prop .left { fill: var(--bg-inset); stroke: var(--line); }
-.prop .right { fill: var(--line-soft); stroke: var(--line); }
-.prop.st-whiteboard .top, .prop.st-library .top { fill: var(--amber-glow); }
-.prop.st-user .top { fill: var(--amber-glow); stroke: var(--amber-deep); }
-.prop-label, .room-title, .room-badge { fill: var(--faint); font: 500 10px var(--mono); letter-spacing: .06em; }
-.room-badge { fill: var(--accent); font-weight: 600; }
-.room-floor { fill: var(--amber-glow); stroke: var(--amber-deep); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.room[data-state="done"] { opacity: .45; transition: opacity 1.5s ease; }
-.review-table .top { fill: var(--bg-raised); }
-
-/* the back wall */
-.wall { fill: var(--bg-raised); stroke: var(--line); }
-.wall-trim { fill: var(--line-soft); stroke: var(--line); }
-.win-frame { fill: var(--line); }
-.win-glass { fill: color-mix(in srgb, var(--accent) 14%, var(--bg-inset)); }
-.win-bar { fill: var(--line); }
-.pic-frame { fill: var(--amber-deep); }
-.pic-art { fill: var(--amber-glow); stroke: var(--line); }
-.pic-art.b { fill: color-mix(in srgb, var(--green) 30%, var(--bg-inset)); }
-.clock { fill: var(--bg-inset); stroke: var(--amber-deep); stroke-width: 2; }
-.clock-hand { fill: none; stroke: var(--ink); stroke-width: 1.2; stroke-linecap: round; }
-
-/* the lounge */
-.rug { fill: color-mix(in srgb, var(--accent) 22%, var(--bg-inset)); stroke: var(--amber-deep); stroke-width: 1.5; }
-.rug-inner { fill: none; stroke: var(--amber-deep); stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
-.prop.sofa .top, .prop.armchair .top, .prop.sofa-back .top, .prop.sofa-arm .top { fill: color-mix(in srgb, var(--accent) 38%, var(--bg-raised)); }
-.prop.sofa .left, .prop.armchair .left, .prop.sofa-back .left, .prop.sofa-arm .left { fill: color-mix(in srgb, var(--accent) 24%, var(--bg-inset)); }
-.prop.sofa .right, .prop.armchair .right, .prop.sofa-back .right, .prop.sofa-arm .right { fill: color-mix(in srgb, var(--accent) 16%, var(--line-soft)); }
-.prop.table .top { fill: color-mix(in srgb, var(--amber-deep) 30%, var(--bg-raised)); }
-.prop.counter .top, .prop.shelf .top { fill: color-mix(in srgb, var(--amber-deep) 24%, var(--bg-raised)); }
-.prop.machine .top { fill: var(--ink); }
-.prop.machine .left, .prop.machine .right { fill: var(--muted); }
-.prop.plant-pot .top { fill: var(--amber-deep); }
-.prop.plant-pot .left { fill: color-mix(in srgb, var(--amber-deep) 70%, var(--bg-inset)); }
-.prop.plant-pot .right { fill: color-mix(in srgb, var(--amber-deep) 50%, var(--bg-inset)); }
-.leaf { stroke: var(--bg); stroke-width: .6; }
-.leaf.l0 { fill: var(--green); }
-.leaf.l1 { fill: color-mix(in srgb, var(--green) 78%, var(--bg-inset)); }
-.leaf.l2 { fill: color-mix(in srgb, var(--green) 58%, var(--bg-inset)); }
-.lamp-glow { fill: var(--amber-glow); }
-.lamp-base { fill: var(--muted); }
-.lamp-pole { stroke: var(--muted); stroke-width: 2; }
-.lamp-shade { fill: var(--amber); stroke: var(--amber-deep); }
-.mug-body { fill: var(--bg-raised); stroke: var(--amber-deep); stroke-width: 1; }
-.mug-handle { fill: none; stroke: var(--amber-deep); stroke-width: 1; }
-.steam { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-linecap: round; opacity: 0; animation: office-steam 2.6s ease-in-out infinite; }
-.steam.s2 { animation-delay: 1.2s; }
-.av .mug { opacity: 0; transition: opacity .4s ease; }
-.av.sipping .mug { opacity: 1; }
-@keyframes office-steam { 0% { opacity: 0; transform: translateY(2px); } 40% { opacity: .8; } 100% { opacity: 0; transform: translateY(-6px); } }
-
-/* avatars: position by a CSS transform (set by the scene), so the walk is a transition */
-.av { transition: transform .9s cubic-bezier(.45, 0, .25, 1), opacity .6s ease; cursor: pointer; }
-.av.gone { opacity: 0; pointer-events: none; }
-.av.fading { opacity: 0; transition: opacity 3s ease; }
-.av .shadow { fill: var(--shadow); opacity: .5; }
-.av .body, .av .head { fill: hsl(var(--h) var(--agent-s) var(--agent-l)); stroke: var(--bg); stroke-width: 1.5; }
-.av .head { filter: brightness(1.12); }
-.c0 { --h: 32; } .c1 { --h: 95; } .c2 { --h: 160; } .c3 { --h: 200; }
-.c4 { --h: 250; } .c5 { --h: 290; } .c6 { --h: 335; } .c7 { --h: 10; }
-.av.k-background .body { stroke: var(--amber-deep); stroke-dasharray: 3 2; }
-.av.k-canvas .body { rx: 3px; }
-.av.k-canvas-actor .body { rx: 3px; }
-.av-name { fill: var(--ink); font: 600 11px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
-.av-label { fill: var(--muted); font: 400 9.5px var(--mono); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
-/* speech balloons (client-side flavour: fixed phrases only) */
-.speech-box { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
-.speech-tail { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
-.speech-text { fill: var(--ink); font: 400 10px var(--mono); pointer-events: none; }
-.av.talking .speech { animation: office-pop .25s ease-out; }
-@keyframes office-pop { from { opacity: 0; } to { opacity: 1; } }
-
-/* what an agent holds at a station */
-.hold { opacity: 0; fill: var(--bg-raised); stroke: var(--ink); stroke-width: 1.3; stroke-linecap: round; transition: opacity .3s ease; }
-.av[data-station="library"] .hold-library, .av[data-station="cabinets"] .hold-cabinets, .av[data-station="studio"] .hold-studio,
-.av[data-station="whiteboard"] .hold-whiteboard, .av[data-station="phone"] .hold-phone, .av[data-station="meeting"] .hold-meeting { opacity: 1; }
-.hold-studio circle { fill: var(--accent); }
-.hold-whiteboard rect { fill: var(--accent); }
-
-/* reactions */
-.confetti { animation: office-confetti 1.5s ease-out forwards; }
-.confetti.c0 { fill: var(--accent); } .confetti.c1 { fill: var(--green); } .confetti.c2 { fill: var(--bad); }
-.confetti.c3 { fill: var(--amber-deep); } .confetti.c4 { fill: var(--ink); }
-@keyframes office-confetti { from { transform: translate(0, 0) rotate(0); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(260deg); opacity: 0; } }
-.av.shaking .av-in { animation: office-shake .12s linear 5; }
-@keyframes office-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
-
-/* a busy agent's desk glows (turns since the page opened: 1, 3, 6) */
-.prop.desk.heat-1 .top { fill: color-mix(in srgb, var(--accent) 22%, var(--bg-raised)); }
-.prop.desk.heat-2 .top { fill: color-mix(in srgb, var(--accent) 42%, var(--bg-raised)); }
-.prop.desk.heat-3 .top { fill: color-mix(in srgb, var(--accent) 65%, var(--bg-raised)); }
-
-/* time of day: the window light and a tint over the floor */
-.tint { fill: transparent; transition: fill 2s ease; }
-#scene[data-tod="dusk"] .tint { fill: hsl(25 100% 62% / .10); }
-#scene[data-tod="night"] .tint { fill: hsl(225 75% 15% / .30); }
-#scene[data-tod="dusk"] .win-glass { fill: hsl(28 70% 68%); }
-#scene[data-tod="night"] .win-glass { fill: hsl(222 45% 20%); }
-.lamp-glow { opacity: .15; }
-#scene[data-tod="dusk"] .lamp-glow { opacity: .45; }
-#scene[data-tod="night"] .lamp-glow { opacity: .9; }
-
-/* the coffee machine gag */
-.layer-props.broken .machine-steam { display: none; }
-.layer-props.broken .machine .top, .layer-props.broken .machine .left, .layer-props.broken .machine .right { fill: var(--bad); }
-
-/* the cat */
-.av.k-pet { cursor: pointer; }
-.cat-body { fill: hsl(35 25% 62%); stroke: var(--bg); stroke-width: 1; }
-.cat-tail { fill: none; stroke: hsl(35 25% 62%); stroke-width: 3; stroke-linecap: round; }
-.av.k-pet.flip .av-in { transform: scaleX(-1); }
-.zzz { fill: var(--muted); font: 600 9px var(--mono); opacity: 0; }
-.av.k-pet.sleeping .zzz { opacity: 1; animation: office-bob 2s ease-in-out infinite; }
-.av.k-pet.sleeping .cat-tail { stroke-dasharray: none; }
-
-/* seasons */
-.tree-a { fill: hsl(140 45% 32%); stroke: var(--bg); stroke-width: 1; }
-.tree-star { fill: hsl(45 100% 65%); }
-.tree-pot { }
-.tree-light { fill: hsl(0 100% 68%); animation: office-twinkle 1.6s ease-in-out infinite alternate; }
-.tree-light.l1 { fill: hsl(48 100% 65%); animation-delay: .5s; } .tree-light.l2 { fill: hsl(208 100% 71%); animation-delay: 1s; }
-@keyframes office-twinkle { from { opacity: .35; } to { opacity: 1; } }
-.pumpkin-body { fill: hsl(26 82% 50%); stroke: hsl(24 90% 35%); stroke-width: 1; }
-.pumpkin-stem { stroke: hsl(105 40% 28%); stroke-width: 2; fill: none; stroke-linecap: round; }
-.pumpkin-face { stroke: hsl(25 85% 18%); stroke-width: 1.3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.scene-note { margin: 0; padding: 10px 16px 0; color: var(--muted); font-size: 12.5px; }
 
 /* the click card */
 .card { position: absolute; z-index: 5; min-width: 180px; max-width: 260px; padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); font-size: 12px; }
@@ -148,19 +20,6 @@
 .card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 8px; }
 .card dt { color: var(--muted); } .card dd { margin: 0; overflow-wrap: anywhere; }
 .card a { color: var(--accent); font-weight: 600; }
-.bubble { opacity: 0; transition: opacity .2s ease; }
-.bubble circle { fill: var(--bg-raised); stroke: var(--amber-deep); }
-.bubble text { fill: var(--accent); font: 700 12px var(--mono); }
-.av[data-state="waiting"] .bubble, .av[data-state="alert"] .bubble, .av[data-state="thinking"] .bubble,
-.av[data-state="reviewing"] .bubble, .av[data-state="done"] .bubble { opacity: 1; }
-.av[data-state="alert"] .bubble circle { stroke: var(--bad); fill: color-mix(in srgb, var(--bad) 18%, var(--bg-raised)); }
-.av[data-state="alert"] .bubble text { fill: var(--bad); }
-.av[data-state="waiting"] .bubble { animation: office-bob 1.1s ease-in-out infinite; }
-.av[data-state="working"] .av-in, .av[data-state="thinking"] .av-in { animation: office-type .5s ease-in-out infinite alternate; }
-.av[data-state="idle"] .body, .av[data-state="done"] .body { opacity: .85; }
-@keyframes office-bob { 50% { transform: translate(0, -58px) translateY(-4px); } }
-@keyframes office-type { to { transform: translateY(-1.5px); } }
-
 /* the same state as a table, for screen readers and small screens */
 #listView { padding: 16px; }
 .office-list { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -171,9 +30,92 @@
 
 #stage.paused *, #stage.paused { animation-play-state: paused; }
 
-/* reduced motion: avatars move without transitions, nothing bobs or types, and the page does not wander (office.js checks the query too) */
-@media (prefers-reduced-motion: reduce) {
-  .av, .av.fading, .bubble, .room { transition: none; }
-  .av *, .bubble, .steam, .tree-light { animation: none !important; }
-  .steam { opacity: .5; }
+/* ---- the 3D office (ADR 0183). The renderer reads these --office-* values when it is created; nothing on this page switches theme. */
+:root {
+  /* Mixed towards the ink, so the room stands out from the page in the dark palettes too. */
+  --office-floor: color-mix(in srgb, var(--ink) 16%, var(--bg-inset));
+  --office-floor-line: color-mix(in srgb, var(--ink) 24%, var(--bg-inset));
+  --office-wall: color-mix(in srgb, var(--ink) 22%, var(--bg-raised));
+  --office-trim: color-mix(in srgb, var(--ink) 34%, var(--bg-raised));
+  --office-wood: color-mix(in srgb, var(--amber-deep) 45%, var(--bg-raised));
+  --office-wood-dark: color-mix(in srgb, var(--amber-deep) 70%, var(--bg-inset));
+  --office-metal: var(--muted);
+  --office-dark: var(--ink);
+  --office-paper: var(--bg-raised);
+  --office-board: color-mix(in srgb, var(--ink) 8%, var(--bg-raised));
+  --office-fabric: color-mix(in srgb, var(--accent) 42%, var(--bg-raised));
+  --office-rug: color-mix(in srgb, var(--accent) 22%, var(--bg-inset));
+  --office-accent: var(--accent);
+  --office-leaf: var(--green);
+  --office-bad: var(--bad);
+  --office-room: color-mix(in srgb, var(--accent) 18%, var(--bg-inset));
+  --office-skin: hsl(28, 46%, 70%);
+  --office-cat: hsl(35, 25%, 62%);
+  --office-pumpkin: hsl(26, 82%, 50%);
+  --office-fir: hsl(140, 45%, 32%);
+  --office-star: hsl(45, 100%, 65%);
+  --office-bulb: hsl(0, 100%, 68%);
+  --office-bulb-b: hsl(208, 100%, 71%);
+  --office-glass-day: hsl(204, 70%, 80%);
+  --office-glass-dusk: hsl(28, 70%, 68%);
+  --office-glass-night: hsl(222, 45%, 24%);
+  --office-sun-day: hsl(42, 60%, 96%);
+  --office-sun-dusk: hsl(25, 90%, 68%);
+  --office-sun-night: hsl(222, 60%, 74%);
+  --office-sky: hsl(210, 60%, 92%);
+  --office-ground: hsl(30, 20%, 45%);
+  --office-lamp: hsl(36, 100%, 66%);
+  --office-agent-0: hsl(32, var(--agent-s), var(--agent-l));
+  --office-agent-1: hsl(95, var(--agent-s), var(--agent-l));
+  --office-agent-2: hsl(160, var(--agent-s), var(--agent-l));
+  --office-agent-3: hsl(200, var(--agent-s), var(--agent-l));
+  --office-agent-4: hsl(250, var(--agent-s), var(--agent-l));
+  --office-agent-5: hsl(290, var(--agent-s), var(--agent-l));
+  --office-agent-6: hsl(335, var(--agent-s), var(--agent-l));
+  --office-agent-7: hsl(10, var(--agent-s), var(--agent-l));
 }
+.office3d { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
+.office3d canvas { display: block; width: 100%; height: 100%; }
+.office3d .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.office3d .av { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap; cursor: pointer; pointer-events: auto; transition: none; border-radius: 6px; }
+.office3d .av:focus-visible { outline: 2px solid var(--accent); }
+.office3d .av.gone, .office3d .av.over { display: none; }
+.office3d .av.fading { opacity: 0; transition: opacity 3s ease; }
+.office3d .av .av-name { color: var(--ink); font: 600 11px var(--mono); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.office3d .av .av-label { color: var(--muted); font: 400 9.5px var(--mono); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg), 0 0 3px var(--bg); }
+.office3d .av .av-label:empty, .office3d .av.compact .av-label { display: none; }
+.office3d .av.k-pet .av-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.office3d .av.k-pet { min-width: 26px; min-height: 16px; }
+.office3d .av.k-canvas .av-name, .office3d .av.k-canvas-actor .av-name, .office3d .av.k-background .av-name { border-bottom: 1px dashed var(--amber-deep); }
+.office3d .av-bubble { display: none; width: 18px; height: 18px; border: 1px solid var(--amber-deep); border-radius: 50%; background: var(--bg-raised); color: var(--accent); font: 700 12px/18px var(--mono); text-align: center; }
+.office3d .av-bubble:not(:empty) { display: block; }
+.office3d .av[data-state="alert"] .av-bubble { border-color: var(--bad); color: var(--bad); }
+.office3d .av[data-state="waiting"] .av-bubble { animation: office-hop 1.1s ease-in-out infinite; }
+.office3d .av-speech { padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--bg-raised); color: var(--ink); font: 400 10px var(--mono); animation: office-pop .25s ease-out; }
+.office3d .av-speech:empty { display: none; }
+.office3d .place, .office3d .room-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--faint); font: 500 10px var(--mono); letter-spacing: .06em; }
+.office3d .place { transition: opacity .3s ease; }
+.office3d .place.behind { opacity: .2; }
+.office3d .room-label { color: var(--ink); }
+.office3d .room-label b { margin-left: 6px; color: var(--accent); }
+.office3d .room-label.done { opacity: .5; }
+.office3d .room-label.behind { opacity: .2; }
+@keyframes office-hop { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .office3d .av, .office3d .av.fading, .office3d .place { transition: none; }
+  .office3d .av-bubble, .office3d .av-speech { animation: none !important; }
+}
+
+/* the roster in the sidebar (and in the drawer on a phone) */
+.roster { list-style: none; margin: 0; padding: 8px; }
+.roster li { display: flex; align-items: center; gap: 6px; border-radius: 8px; border-left: 3px solid transparent; }
+.roster li:hover { background: var(--bg-inset); }
+.roster li[data-state="waiting"] { border-left-color: var(--accent); }
+.roster li[data-state="alert"] { border-left-color: var(--bad); }
+.roster .roster__child { margin-left: 16px; }
+.roster button { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.roster__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px var(--mono); }
+.roster__caption { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+.roster__time { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--faint); font: 400 11px var(--mono); }
+.roster li[data-state="idle"] .roster__name { font-weight: 400; }
+.roster__link { padding-right: 8px; color: var(--accent); font-size: 11.5px; }
