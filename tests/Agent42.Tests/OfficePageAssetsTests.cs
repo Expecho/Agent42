@@ -121,6 +121,18 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
         Assert.Contains("charAt(0) === \"/\" && s.ref.charAt(1) !== \"/\"", Read("office/roster.js"), StringComparison.Ordinal);
     }
 
+    // ADR 0184: the timeline reads the stored history, clears it only after an in-page confirm, and links same-origin only.
+    [Fact]
+    public void Timeline_IsLoaded_ConfirmsAClear_AndLinksSameOrigin()
+    {
+        var js = Read("office/timeline.js");
+        Assert.Contains("src=\"timeline.js\"", Read("office/index.html"), StringComparison.Ordinal);
+        Assert.Contains("window.OfficeTimeline(", Read("office/office.js"), StringComparison.Ordinal);
+        Assert.Contains("fetch(\"/api/office/timeline\", { method: \"DELETE\" })", js, StringComparison.Ordinal);
+        Assert.Contains("charAt(0) === \"/\" && entry.ref.charAt(1) !== \"/\"", js, StringComparison.Ordinal);
+        Assert.DoesNotContain("confirm(", js, StringComparison.Ordinal);
+    }
+
     // ADR 0173 amendment (sub-actors): the hub's idle purge sends no signal, so the page must drop a silent canvas-actor avatar itself, and a
     // retired one (done) fades like a finished fleet avatar. A source-text guard: no C# test can run the page.
     [Fact]

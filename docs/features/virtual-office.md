@@ -16,6 +16,8 @@
 
 Click an avatar to open what it is doing: that conversation for chat and background avatars (one that has not run yet opens the app), `/fleet/?task=...` for fleet work, `/canvas/?c=...&w=...` for canvas.
 
+**Under it, the timeline** keeps the last **7 days** (at most 1000 entries), newest first and grouped by day: who **started**, is **waiting**, **finished** or **failed**, with an Open link. A canvas agent only appears when it asks a question, and an avatar that goes silent leaves no "finished". **Clear** removes it all, after a confirmation in the page. It is written in batches, so a new entry can take half a minute to show.
+
 **The sidebar lists who is in** (in the drawer on a phone): the ones waiting for you first, then failures, working, away, done and idle, with how long they have been so (not for idle ones) and an Open link. Sub-actors sit under their key's agent. A click opens the agent's card, and in the 3D view turns the camera to it.
 
 The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser drops the graphics context, the page shows the List view and says why.
@@ -24,11 +26,12 @@ The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser 
 
 ## What it never shows
 
-Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. A plain chat in the app has no avatar.
+Only names, tool names, event types and fixed words travel to the page. Never a prompt, a reply, a tool's arguments or result, a task's text, a fleet question, an error message or a canvas widget's content. Incognito chats and agent evals do not appear. A plain chat in the app has no avatar. The timeline stores the same names, fixed words, tool names and links (a Claude Code session's name is its project folder), for your eyes only.
 
 ## Limits (v1)
 
-- The view is **live state in the server's memory**, not history: after a restart it starts empty and fills as things happen. An open canvas question only reappears when its agent next writes.
+- The avatars are **live state in the server's memory**: after a restart the office starts empty and fills as things happen (the timeline is stored and stays). An open canvas question only reappears when its agent next writes.
+- The timeline is best effort: with more than one replica an entry can be missed or doubled, and a crash loses the last unwritten seconds.
 - Work with no stored agent shows on the avatar of the channel it came through (Telegram, Slack, Discord, Signal, Reminders, Mail, API), which leaves ten minutes after it settles. A stored agent's work shows on its own avatar. A plain chat in the app, and the turn that reports a fleet task or background run back into its chat, show nothing. Inbound email counts as API.
 - One viewer cap: four open office tabs per user.
 
@@ -39,4 +42,4 @@ Only names, tool names, event types and fixed words travel to the page. Never a 
 - three.js is vendored (`wwwroot/office/vendor/`). To upgrade or export another class: edit `tools/office-vendor/` (`package.json` pin, `entry.js`), run `npm ci && npm run build` there, point the imports in `scene/` at the new file name and commit the output.
 - Producers report through an optional `IOfficeActivity`; hosts call `AddOffice()` after `AddCanvasService()`.
 - Offline demo: `Office__DemoFeed=true dotnet run --project tools/Agent42.DevHost` plays a scripted loop for `local-dev` (`Office__DemoStepMs` sets the pace); the Playwright `office.spec.mjs` runs against it.
-- Endpoints: `GET /api/office/snapshot`, `GET /api/office/stream` (SSE: `snapshot`, `signal`, `ping`, `resnapshot`).
+- Endpoints: `GET /api/office/snapshot`, `GET /api/office/stream` (SSE: `snapshot`, `signal`, `ping`, `resnapshot`), `GET` and `DELETE /api/office/timeline`. `OfficeTimelineRecorder` writes every 15 s (`Office:TimelineFlushMs`) to `IOfficeTimelineGrain`.

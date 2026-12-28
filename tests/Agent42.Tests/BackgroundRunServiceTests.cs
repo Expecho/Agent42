@@ -132,7 +132,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
 
         var runId = (await harness.Service.StartAsync(Alice, "origin-office", "SECRET task text", null)).RunId!;
         await WaitTerminalAsync(Alice, runId);
-        await TestWait.WaitUntilAsync(() => office.Signals.Any(s => s.State == OfficeStates.Idle), "the finish signal");
+        await TestWait.WaitUntilAsync(() => office.Signals.Any(s => s.AvatarId == OfficeIds.Background(runId) && s.State == OfficeStates.Idle), "the finish signal");
 
         var signals = office.Signals.Where(s => s.AvatarId == OfficeIds.Background(runId)).ToList();
         Assert.Equal(OfficeStates.Away, signals[0].State);
@@ -153,7 +153,7 @@ public sealed class BackgroundRunServiceTests(SharedClusterFixture fixture) : Sh
 
         var runId = (await harness.Service.StartAsync(Alice, "origin-office2", "Do a thing", null)).RunId!;
         await WaitTerminalAsync(Alice, runId);
-        await TestWait.WaitUntilAsync(() => office.Signals.Any(s => s.State == OfficeStates.Idle), "the finish signal");
+        await TestWait.WaitUntilAsync(() => office.Signals.Any(s => s.AvatarId == OfficeIds.Background(runId) && s.State == OfficeStates.Idle), "the finish signal");
 
         // Everything the run did, its turn included, is on its own avatar; no stored agent is touched.
         Assert.All(office.Signals, s =>

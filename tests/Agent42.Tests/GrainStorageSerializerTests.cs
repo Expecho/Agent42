@@ -55,6 +55,7 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         "Agent42.Agents.UserWebSearchConfigState",
         "Agent42.Agents.UserMapsConfigState",
         "Agent42.Agents.UserPushState",
+        "Agent42.Agents.OfficeTimelineState",
         "Agent42.Agents.UserShareLinksState",
         "Agent42.Agents.UserSkillsState",
         // ADR 0120: the fleet share links.
@@ -702,6 +703,22 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
         var empty = Serializer().Deserialize<CanvasShareDirectoryState>(Serializer().Serialize(new CanvasShareDirectoryState { UserId = "u", CanvasId = "c" }));
         Assert.False(empty.IncludeHtmlAndImages);
         Assert.Null(Serializer().Deserialize<CanvasShareDirectoryState>(Serializer().Serialize(new CanvasShareDirectoryState())).UserId);
+    }
+
+    [Fact]
+    public void OfficeTimeline_RoundTrips_AndAnEmptyOneKeepsAList()
+    {
+        var at = new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero);
+        var entry = new OfficeTimelineEntry(at, "session:a:s1", "session", "agent42", OfficeTimelineEvents.Waiting, "claude-code", "Needs permission", "/?c=1");
+
+        var restored = Serializer().Deserialize<OfficeTimelineState>(
+            Serializer().Serialize(new OfficeTimelineState { Entries = [entry], ClearedAt = at }));
+        var empty = Serializer().Deserialize<OfficeTimelineState>(Serializer().Serialize(new OfficeTimelineState()));
+
+        Assert.Equal(entry, Assert.Single(restored.Entries));
+        Assert.Equal(at, restored.ClearedAt);
+        Assert.Empty(empty.Entries);
+        Assert.Null(empty.ClearedAt);
     }
 
     [Fact]

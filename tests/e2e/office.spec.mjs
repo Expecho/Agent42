@@ -284,3 +284,21 @@ test("roster: ordered by urgency, and a row focuses its agent and keeps the card
   }).toPass({ timeout: 10_000 });
   await expect(page.locator("#card")).toBeVisible();
 });
+
+
+// ADR 0184: the stored timeline, fed by the same demo, and cleared only after a confirm in the page.
+test("timeline: the demo's moments are listed under today, and a clear is confirmed first", async ({ page }) => {
+  await open(page);
+  const timeline = page.locator("#timeline");
+  await expect(timeline.locator("summary").first()).toHaveText("Today", { timeout: 60_000 });
+  await expect(timeline.locator("li").first()).toContainText(/Started|Waiting|Finished|Failed/);
+
+  await timeline.getByRole("button", { name: "Clear", exact: true }).click();
+  await timeline.getByRole("button", { name: "Keep" }).click();
+  await expect(timeline.locator("li").first()).toBeVisible();
+
+  await timeline.getByRole("button", { name: "Clear", exact: true }).click();
+  const cleared = page.waitForResponse((r) => r.url().endsWith("/api/office/timeline") && r.request().method() === "DELETE");
+  await timeline.getByRole("button", { name: "Yes, clear" }).click();
+  expect((await cleared).status()).toBe(204);
+});

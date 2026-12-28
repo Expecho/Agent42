@@ -210,6 +210,8 @@
     var box = stage.getBoundingClientRect(); // the camera centres the agent, so the card goes beside the middle
     showCard(model[id], box.left + box.width / 2, box.top + box.height / 2);
   });
+  window.OfficeTimeline(document.querySelector("#sidebar .sb-scroll")); // under the roster; it loads itself (ADR 0184)
+
   // The "how long" column ticks. Only the roster: rebuilding the List table would take the focus off its links.
   setInterval(function () { if (!document.hidden) updateRoster(); }, 15000);
 
