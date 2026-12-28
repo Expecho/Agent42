@@ -45,7 +45,11 @@ public static class CanvasMcpKeyGate
     {
         var grains = context.RequestServices.GetRequiredService<IGrainFactory>();
         var caller = await ResolveAsync(context.Request.Headers["X-Api-Key"].ToString(), grains);
-        McpClientLog.Log(context, "canvas", caller?.Agent.Id);
+        // A presence hook calls on every tool use, so only its refusals are worth a line.
+        if (caller is null || !context.Request.Path.StartsWithSegments(OfficePresenceEndpoint.Route))
+        {
+            McpClientLog.Log(context, "canvas", caller?.Agent.Id);
+        }
 
         if (caller is null)
         {

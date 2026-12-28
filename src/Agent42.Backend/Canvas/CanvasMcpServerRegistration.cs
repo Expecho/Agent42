@@ -28,5 +28,9 @@ public static class CanvasMcpServerRegistration
     /// <see cref="AgentMcpServerRegistration.MapAgentMcpServer"/>), so both need an <c>excludedPaths</c> entry.
     /// </summary>
     public static void MapCanvasMcpServer(this IEndpointRouteBuilder endpoints)
-        => endpoints.MapMcp(CanvasMcpLimits.RoutePrefix);
+    {
+        endpoints.MapMcp(CanvasMcpLimits.RoutePrefix);
+        // Same key, same gate, not an MCP tool: a client's hook reports presence whether or not its model calls anything (ADR 0184).
+        endpoints.MapPost(OfficePresenceEndpoint.Route, OfficePresenceEndpoint.HandleAsync);
+    }
 }

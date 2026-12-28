@@ -65,18 +65,24 @@ public sealed class OfficePresenceHub : IOfficeActivity
             var known = user.Avatars.TryGetValue(signal.AvatarId, out var entry);
             if (!known)
             {
-                if (user.Avatars.Count >= _options.MaxAvatarsPerUser || ActorRefused(user, signal))
+                if (user.Avatars.Count >= _options.MaxAvatarsPerUser || ActorRefused(user, signal) || SessionRefused(user, signal))
                 {
                     return;
                 }
 
                 entry = new Entry(signal);
-                user.Avatars[signal.AvatarId] = entry;
             }
 
             var before = known ? entry!.Shown : null;
-            var stamped = signal with { Seq = ++user.Seq };
-            var shown = Apply(entry!, stamped);
+            var stamped = signal with { Seq = user.Seq + 1 };
+            var shown = signal.AvatarKind == OfficeAvatarKinds.Session ? entry!.Session.Apply(before, stamped) : Apply(entry!, stamped);
+            if (shown is null)
+            {
+                return; // A late event: it changes nothing and takes no seq.
+            }
+
+            user.Seq++;
+            user.Avatars[signal.AvatarId] = entry!;
             entry!.Shown = shown with { Since = before?.State == shown.State ? before.Since : now };
             entry.At = now;
             Fan(user, entry.Shown);
@@ -176,9 +182,26 @@ public sealed class OfficePresenceHub : IOfficeActivity
 
     private void Purge(UserState user, DateTimeOffset now)
     {
+        foreach (var id in user.Gone.Where(g => now - g.Value.At > OfficeSessionState.TombstoneFor).Select(g => g.Key).ToList())
+        {
+            user.Gone.Remove(id);
+        }
+
         foreach (var (id, entry) in user.Avatars.ToList())
         {
             var age = now - entry.At;
+            if (entry.Shown.AvatarKind == OfficeAvatarKinds.Session)
+            {
+                PurgeSession(user, id, entry, now);
+                continue;
+            }
+
+            if (entry.Shown is { AvatarKind: OfficeAvatarKinds.Canvas, State: OfficeStates.Working } && age > OfficeSessionState.CanvasWorkingFor)
+            {
+                // The page settles a silent canvas agent itself; without the same rule here a reload would show it working again.
+                entry.Shown = entry.Shown with { State = OfficeStates.Idle, Station = OfficeStations.Desk, Label = null, Since = entry.At + OfficeSessionState.CanvasWorkingFor };
+            }
+
             if (entry.Shown is { State: OfficeStates.Done, AvatarKind: OfficeAvatarKinds.Fleet } && age > _options.DoneFor)
             {
                 user.Avatars.Remove(id);
@@ -200,6 +223,46 @@ public sealed class OfficePresenceHub : IOfficeActivity
                 entry.Shown = entry.Shown with { State = OfficeStates.Idle, Station = OfficeStations.Desk, Label = null, Since = entry.At + _options.AlertFor };
             }
         }
+    }
+
+    private void PurgeSession(UserState user, string id, Entry entry, DateTimeOffset now)
+    {
+        var expired = entry.Session.Expire(entry.Shown, entry.At, now, _options);
+        if (expired is not null)
+        {
+            entry.Shown = expired;
+            return;
+        }
+
+        user.Avatars.Remove(id);
+        user.Gone[id] = (now, entry.Session.LastAt);
+    }
+
+    /// <summary>
+    /// A new session is refused presence without a parent, over the per-key cap, when it arrives already ended, or when it is older than
+    /// the last event of the session that was removed under this id (a late async hook must not bring a finished session back).
+    /// </summary>
+    private bool SessionRefused(UserState user, OfficeSignal signal)
+    {
+        if (signal.AvatarKind != OfficeAvatarKinds.Session)
+        {
+            return false;
+        }
+
+        if (user.Gone.TryGetValue(signal.AvatarId, out var gone) && (signal.ClientAt ?? 0) <= gone.ClientAt)
+        {
+            return true;
+        }
+
+        if (signal.Event == OfficePresenceEvents.SessionEnd)
+        {
+            // Nothing to show, but remember it: an earlier event may still be on its way.
+            user.Gone[signal.AvatarId] = (_time.GetUtcNow(), signal.ClientAt ?? 0);
+            return true;
+        }
+
+        return signal.Parent is null
+            || user.Avatars.Values.Count(e => e.Shown.AvatarKind == OfficeAvatarKinds.Session && e.Shown.Parent == signal.Parent) >= _options.MaxSessionsPerAgent;
     }
 
     private bool ActorExpired(OfficeSignal shown, TimeSpan age)
@@ -233,6 +296,9 @@ public sealed class OfficePresenceHub : IOfficeActivity
         public Dictionary<string, Entry> Avatars { get; } = new(StringComparer.Ordinal);
 
         public List<OfficeSubscription> Subscribers { get; } = [];
+
+        /// <summary>Sessions removed or ended lately: when, and the client time of their last event.</summary>
+        public Dictionary<string, (DateTimeOffset At, long ClientAt)> Gone { get; } = new(StringComparer.Ordinal);
     }
 
     private sealed class Entry(OfficeSignal first)
@@ -242,6 +308,8 @@ public sealed class OfficePresenceHub : IOfficeActivity
         public DateTimeOffset At { get; set; }
 
         public Dictionary<string, OfficeSignal> Turns { get; } = new(StringComparer.Ordinal);
+
+        public OfficeSessionState Session { get; } = new();
     }
 }
 

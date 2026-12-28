@@ -6,7 +6,7 @@ tags: [ui, office, sse, presence, svg, privacy, single-replica, no-migration]
 supersedes: []
 extends: [0013, 0041, 0105, 0106, 0121, 0153, 0165, 0166, 0168]
 amends: []
-amended_by: [0183] # partial supersession: the renderer is three.js
+amended_by: [0183, 0184] # partial supersessions: the renderer is three.js; 0184 adds persistence, channel avatars and links
 ---
 
 # Virtual office: a read-only live view of the user's agents, server-mapped presence signals, no content in labels
