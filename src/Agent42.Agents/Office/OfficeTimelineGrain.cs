@@ -39,8 +39,16 @@ public sealed class OfficeTimelineGrain(
         await state.WriteStateAsync();
     }
 
-    public Task<IReadOnlyList<OfficeTimelineEntry>> ListAsync()
-        => Task.FromResult<IReadOnlyList<OfficeTimelineEntry>>(state.State.Entries.Where(Kept).ToList());
+    public async Task<IReadOnlyList<OfficeTimelineEntry>> ListAsync()
+    {
+        // Entries past the retention leave storage when they are next read or added to.
+        if (state.State.Entries.RemoveAll(e => !Kept(e)) > 0)
+        {
+            await state.WriteStateAsync();
+        }
+
+        return state.State.Entries.ToList();
+    }
 
     public async Task ClearAsync(DateTimeOffset at)
     {

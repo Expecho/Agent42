@@ -25,6 +25,8 @@ characters; turn it off with the `send_repo` setting).
 Never sent: prompts, tool input or output, file paths, the transcript, or any message. A session started in your home folder sends no
 folder name (it would be your account name).
 
+Your office's timeline keeps the session's folder name and what it did (started, waiting, finished, failed) and lists it for 7 days.
+
 Claude Code has no hook for some things, so the avatar can lag:
 
 - After you approve a permission prompt it keeps showing "waiting" until that tool finishes.

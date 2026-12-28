@@ -27,7 +27,8 @@ avatars linked to `/`, and nothing was kept, so "what happened while I was away"
 
 ## Egress and content (ADR 0013)
 Nothing leaves the user's machine beyond the closed set above: never a prompt, tool input or output, path, transcript or message. The repo
-folder name is new metadata, sent by default (a plugin setting turns it off), shown to the owner only and kept up to 7 days in the timeline.
+folder name is new metadata, sent by default (a plugin setting turns it off), shown to the owner only and listed in the timeline for 7 days (an older entry leaves storage when the timeline is next
+read or written, so an unused account keeps it).
 The tool name was already the office's label rule (ADR 0173).
 
 ## Alternatives considered

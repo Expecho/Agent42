@@ -31,7 +31,7 @@ Only names, tool names, event types and fixed words travel to the page. Never a 
 ## Limits (v1)
 
 - The avatars are **live state in the server's memory**: after a restart the office starts empty and fills as things happen (the timeline is stored and stays). An open canvas question only reappears when its agent next writes.
-- The timeline is best effort: with more than one replica an entry can be missed or doubled, and a crash loses the last unwritten seconds.
+- The timeline is best effort: with more than one replica an entry can be missed or doubled, a crash loses the last unwritten seconds, and what a run reports while the server is shutting down (such as "failed" for an interrupted turn) can be lost. A fleet task's own end is listed as "Fleet task".
 - Work with no stored agent shows on the avatar of the channel it came through (Telegram, Slack, Discord, Signal, Reminders, Mail, API), which leaves ten minutes after it settles. A stored agent's work shows on its own avatar. A plain chat in the app, and the turn that reports a fleet task or background run back into its chat, show nothing. Inbound email counts as API.
 - One viewer cap: four open office tabs per user.
 

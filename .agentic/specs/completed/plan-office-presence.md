@@ -276,4 +276,5 @@ rejected. The revised text has not been reviewed again.
 - The recorder flushes in `IHostedLifecycleService.StoppingAsync`, before the silo stops, because both hosts register the office before Orleans.
 - A full buffer (2000 entries across users) drops new ones.
 - The timeline is a separate `office/timeline.js`, refreshed every 15 s.
-
+- Review fixes: a fleet's closing room records the task outcome (the plan excluded rooms); a fleet question closing records nothing.
+- Known limit: endings reported after the recorder's shutdown flush (during the silo's own stop) can be lost.

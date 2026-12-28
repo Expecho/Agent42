@@ -61,6 +61,7 @@
 
     var shown = null;  // what is on screen, so an unchanged answer keeps focus and open days
     var opened = {};   // day -> open or closed by the reader
+    var cleared = 0;   // counts clears, so an answer asked for before one is ignored
 
     // A clear is confirmed here, in the page: no browser dialog.
     function offerClear(focus) {
@@ -74,7 +75,10 @@
     }
     function erase() {
       offerClear(true);
-      fetch("/api/office/timeline", { method: "DELETE" }).then(function (r) { if (r.ok) load(); }).catch(function () { });
+      var failed = function () { actions.appendChild(element("span", "timeline__ask", "Not cleared.")); };
+      fetch("/api/office/timeline", { method: "DELETE" })
+        .then(function (r) { if (!r.ok) return failed(); cleared++; load(); })
+        .catch(failed);
     }
     function render(entries) {
       var now = new Date();
@@ -88,19 +92,29 @@
           var group = element("details", "timeline__day");
           group.open = opened[key] === undefined ? key === now.toDateString() : opened[key];
           group.addEventListener("toggle", function () { opened[key] = group.open; });
-          group.appendChild(element("summary", null, dayName(at, now)));
+          var summary = element("summary", null, dayName(at, now));
+          summary.setAttribute("data-key", key);
+          group.appendChild(summary);
           group.appendChild(byDay[key] = element("ul"));
           groups.push(group);
         }
-        byDay[key].appendChild(row(entry, at));
+        var item = row(entry, at), link = item.querySelector("a");
+        if (link) link.setAttribute("data-key", entry.at + entry.avatarId + entry.event);
+        byDay[key].appendChild(item);
       });
       if (!groups.length) groups.push(element("p", "timeline__none", "Nothing in the last 7 days."));
+      var focused = days.contains(document.activeElement) ? document.activeElement.getAttribute("data-key") : null;
       days.replaceChildren.apply(days, groups);
+      // The rows are rebuilt, so put the reader's focus back where it was.
+      if (focused) Array.prototype.forEach.call(days.querySelectorAll("[data-key]"), function (node) {
+        if (node.getAttribute("data-key") === focused) node.focus();
+      });
     }
     function load() {
+      var asked = cleared;
       fetch("/api/office/timeline")
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (entries) { if (entries) render(entries); })
+        .then(function (entries) { if (entries && asked === cleared) render(entries); })
         .catch(function () { }); // the next round tries again; the stream already reports a lost session
     }
 

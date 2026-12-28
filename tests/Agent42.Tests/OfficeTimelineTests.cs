@@ -45,8 +45,23 @@ public sealed class OfficeTimelineTests(SharedClusterFixture fixture) : SharedCl
     [InlineData("working", "idle", "canvas-actor", null)]
     [InlineData("working", "waiting", "canvas", "waiting")]
     [InlineData(null, "working", "room", null)]
+    [InlineData("working", "alert", "room", null)]
+    [InlineData("waiting", "done", "fleet", null)]
     public void OnlyRealMoments_AreRecorded(string? before, string after, string kind, string? expected)
         => Assert.Equal(expected, OfficeTimelineRecorder.EventFor(before is null ? null : Signal(before, kind), Signal(after, kind)));
+
+    // A fleet task's outcome comes from its root room closing: a failed or stopped planner has no agent to say it.
+    [Theory]
+    [InlineData("completed", "finished")]
+    [InlineData("stopped", "finished")]
+    [InlineData("failed", "failed")]
+    [InlineData("interrupted", "failed")]
+    public void AFleetTasksOutcome_IsRecordedFromItsClosingRoom(string outcome, string expected)
+    {
+        var closing = Signal(OfficeStates.Done, OfficeAvatarKinds.Room, outcome) with { EndsGroup = true };
+
+        Assert.Equal(expected, OfficeTimelineRecorder.EventFor(Signal(OfficeStates.Working, OfficeAvatarKinds.Room), closing));
+    }
 
     [Fact]
     public async Task Entries_ComeBackNewestFirst_AndOldOnesAreDropped()

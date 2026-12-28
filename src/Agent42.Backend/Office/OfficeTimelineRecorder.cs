@@ -17,14 +17,21 @@ public sealed class OfficeTimelineRecorder(
 
     private readonly TimeSpan _flushEvery = flushEvery ?? TimeSpan.FromSeconds(15);
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _writing = new(1, 1);
     private Dictionary<string, List<OfficeTimelineEntry>> _pending = new(StringComparer.Ordinal);
     private int _count;
 
     /// <summary>The entry a change of what an avatar shows stands for, or null. A state that merely expires is not a change.</summary>
     public static string? EventFor(OfficeSignal? before, OfficeSignal after)
     {
+        if (after.AvatarKind == OfficeAvatarKinds.Room)
+        {
+            return TaskOutcome(after);
+        }
+
         var was = before?.State;
-        if (after.AvatarKind == OfficeAvatarKinds.Room || was == after.State)
+        // A fleet's question closing is not its end: the task goes on.
+        if (was == after.State || (after.AvatarKind == OfficeAvatarKinds.Fleet && was == OfficeStates.Waiting && after.State == OfficeStates.Done))
         {
             return null;
         }
@@ -76,8 +83,21 @@ public sealed class OfficeTimelineRecorder(
         }
     }
 
-    /// <summary>Writes everything waiting, one grain call per user.</summary>
+    /// <summary>Writes everything waiting, one grain call per user. A flush already running is waited for, so shutdown cannot overtake it.</summary>
     public async Task FlushAsync()
+    {
+        await _writing.WaitAsync();
+        try
+        {
+            await WriteAsync();
+        }
+        finally
+        {
+            _writing.Release();
+        }
+    }
+
+    private async Task WriteAsync()
     {
         Dictionary<string, List<OfficeTimelineEntry>> batch;
         lock (_gate)
@@ -121,6 +141,17 @@ public sealed class OfficeTimelineRecorder(
         {
             // Shutting down: StoppingAsync has already written the rest.
         }
+    }
+
+    // A room is a place, except when it closes with the task's outcome: the one signal that says how a fleet task ended.
+    private static string? TaskOutcome(OfficeSignal room)
+    {
+        if (!room.EndsGroup)
+        {
+            return null;
+        }
+
+        return room.Label is "failed" or "interrupted" ? OfficeTimelineEvents.Failed : OfficeTimelineEvents.Finished;
     }
 
     // Waiting counts as neither busy nor at rest: an answered question is not a new start.

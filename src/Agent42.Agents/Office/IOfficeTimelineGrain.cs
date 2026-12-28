@@ -22,7 +22,10 @@ public static class OfficeTimelineEvents
     public const string Failed = "failed";
 }
 
-/// <summary>A user's stored office timeline, keyed by user id: 7 days, at most <see cref="OfficeTimelineLimits.MaxEntries"/>.</summary>
+/// <summary>
+/// A user's stored office timeline, keyed by user id: shows 7 days, at most <see cref="OfficeTimelineLimits.MaxEntries"/>. Older entries
+/// leave storage at the next read or write.
+/// </summary>
 [Alias("Agent42.Agents.IOfficeTimelineGrain")]
 public interface IOfficeTimelineGrain : IGrainWithStringKey
 {
