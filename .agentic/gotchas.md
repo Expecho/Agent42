@@ -5560,3 +5560,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Claim:** `AddAzureCosmosClient("cosmos")` is given no credential, so Aspire builds its own, not `Program.cs`'s `DefaultAzureCredential`. With `AZURE_CLIENT_ID` set and `AZURE_TOKEN_CREDENTIALS` unset it used a managed identity (observed with Aspire 17.0.1), which plain Docker does not have. Blob still works, so the symptom points elsewhere: `No active nodes are compatible with grain ...` floods the log and the container restarts; the cause is the later `Membership failed to start` with `ManagedIdentityCredential authentication unavailable`. `compose.azure.yaml` therefore sets `EnvironmentCredential`.
 - **Evidence:** `compose.azure.yaml`, `src/Agent42.Backend/Storage/AzureStorageRegistration.cs`, `tests/Agent42.Tests/ComposeAzureFileTests.cs` (`ComposeAzure_PinsTheServicePrincipalCredential_SoCosmosDoesNotTryAManagedIdentity`)
 - **Verified:** 2026-12-24
+
+### A client session avatar is fed by async hooks: late, lost and out-of-order events are normal (ADR 0184)
+
+- **Claim:** `OfficeSessionState` drops a state change older than the last applied one, counts subagents regardless of order, keeps a waiting state until the asking origin (or a stopped subagent, a prompt or the session end) clears it, and expires silent sessions. A refused permission prompt sends no `PostToolUse`, only `SubagentStop`/`Stop`. The hub's purge sends no signal, so `office.js` carries the same per-kind timeouts, and `scene/renderer.js` exports its methods by name (`methods`), so a new scene call that is missing there fails only in the browser.
+- **Evidence:** `src/Agent42.Backend/Office/OfficeSessionState.cs`, `tests/Agent42.Tests/OfficePresenceHubSessionTests.cs`, `src/Agent42.Backend/wwwroot/office/office.js`, `tests/e2e/office.spec.mjs`
+- **Verified:** 2026-12-28

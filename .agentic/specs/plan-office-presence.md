@@ -248,3 +248,15 @@ Fresh-context critic, 2026-12-28: "not ready" with 11 findings (3-minute page ti
 waiting/ordering holes; recorder categories; clear race; missing renderer files; payload capture order; log volume and shared
 limit; wrong boot description; AC gaps; wrong reason for skipping result turns). **All accepted** and folded in above; none
 rejected. The revised text has not been reviewed again.
+
+## Divergence from the plan (MR1)
+
+- `OfficeSignal` carries `Event` (the closed presence event) instead of `ChildEnd`: the session rules switch on it.
+- Waiting is a set of origins, not one: two subagents asking keeps the session waiting until both are cleared.
+- A `subagent_stop` also clears that subagent's wait. Found in the live check: a refused prompt sends no other event, so the session stayed
+  waiting through the main turn's end.
+- `waiting`/`permission` comes from the `PermissionRequest` hook (see step 0); `PostToolUseFailure` maps to `tool_end`.
+- A subagent id is accepted as `[A-Za-z0-9_-]{1,64}`, looser than the session id.
+- The per-session rules live in `OfficeSessionState`; the limiter is `OfficePresenceLimiter`, registered by `AddCanvasService()`.
+- Live check (2026-12-28): a real `claude -p` session with `--plugin-dir` against DevHost showed start, prompt, tools, subagent count,
+  waiting from the subagent, and session end. Not checked: an interactive prompt answered by a person, and the `/plugin install` path.

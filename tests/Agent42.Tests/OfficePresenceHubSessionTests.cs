@@ -104,6 +104,18 @@ public sealed class OfficePresenceHubSessionTests
         Assert.Equal(OfficeStates.Thinking, Shown()!.State);
     }
 
+    [Fact]
+    public void Waiting_OfASubagentThatStops_IsOver()
+    {
+        Send(OfficePresenceEvents.Prompt, OfficeStates.Thinking);
+        Send(OfficePresenceEvents.Waiting, OfficeStates.Waiting, "a");
+        Send(OfficePresenceEvents.SubagentStop, OfficeStates.Thinking, "a");
+        Assert.Equal(OfficeStates.Thinking, Shown()!.State);
+
+        Send(OfficePresenceEvents.TurnEnd, OfficeStates.Idle);
+        Assert.Equal(OfficeStates.Idle, Shown()!.State);
+    }
+
     [Theory]
     [InlineData(OfficeStates.Thinking, 10)]
     [InlineData(OfficeStates.Working, 30)]

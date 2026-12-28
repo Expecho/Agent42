@@ -34,8 +34,11 @@ internal sealed class OfficeSessionState
         var origin = next.Child ?? "";
         if (next.Event is OfficePresenceEvents.SubagentStart or OfficePresenceEvents.SubagentStop)
         {
+            var asked = next.Event == OfficePresenceEvents.SubagentStop && _waiting.Remove(origin);
             Count(next.Event == OfficePresenceEvents.SubagentStart, origin, at);
-            return (shown ?? next) with { Seq = next.Seq, Children = _children.Count };
+            // A subagent that stopped is not waiting for anybody (a refused prompt sends no other event).
+            var keep = asked && _waiting.Count == 0 ? next : shown ?? next;
+            return keep with { Seq = next.Seq, Children = _children.Count };
         }
 
         if (at < LastAt)
