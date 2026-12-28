@@ -7,6 +7,8 @@ import { test, expect } from "@playwright/test";
 const exact = (name) => new RegExp("^" + name + "$");
 const label = (page, name) => page.locator("#scene .av", { has: page.locator(".av-name", { hasText: exact(name) }) });
 const listRow = (page, name) => page.locator("#listBody tr").filter({ has: page.getByRole("cell", { name, exact: true }) });
+// The CI runner has no GPU and draws WebGL in software, several times slower than a desktop: these tests get more than the default.
+test.describe.configure({ timeout: 90_000 });
 // A software or headless GPU chats about performance; that is not a page error.
 const DRIVER = /GPU stall|GL Driver Message/;
 
@@ -46,7 +48,7 @@ test("the office shows the demo agents, a waiting bubble, the card, and the same
     await how();
     await expect(card.locator("strong")).toHaveText("Plotter", { timeout: 500 });
   }).toPass({ timeout: 30_000 });
-  await opens(() => plotter.locator(".av-name").click({ timeout: 2000 }));
+  await opens(() => plotter.locator(".av-name").click({ timeout: 10_000 }));
   await opens(async () => {
     const at = await page.evaluate((avatar) => window.officeScene.screenPoint(avatar), id);
     await page.mouse.click(at.x, at.y);
