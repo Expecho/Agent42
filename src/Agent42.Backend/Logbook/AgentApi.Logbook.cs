@@ -12,6 +12,7 @@ public static partial class AgentApi
         app.MapGet("/api/logbook", ListLogbook);
         app.MapGet("/api/logbook/{id}", GetLogbookEntry);
         app.MapPost("/api/logbook/seen", MarkLogbookSeen);
+        app.MapPost("/api/logbook/{id}/pin", PinLogbookEntry);
         app.MapDelete("/api/logbook/{id}", DeleteLogbookEntry);
         app.MapDelete("/api/logbook", ClearLogbook);
     }

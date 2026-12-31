@@ -354,6 +354,64 @@ test("logbook: a delete is confirmed first, and a link opens one entry", async (
   await expect(page.locator("#logbookView")).toContainText("The linked entry no longer exists.");
 });
 
+test("logbook: the filing cabinets and their sign open it, and the sign counts what is new", async ({ page }) => {
+  const errors = watchErrors(page);
+  const at = new Date().toISOString();
+  const fake = (id) => ({ id, kind: "agent", author: "Plotter", title: "Entry " + id, summary: "", outcome: "done", links: [], startedAt: at, finishedAt: at, runs: 1 });
+  let seen = null;
+  await page.route("**/api/logbook", (route) => route.fulfill({ json: { entries: [fake("a"), fake("b")], next: null, lastSeenAt: seen, projects: [] } }));
+  await page.route("**/api/logbook?*", (route) => route.fulfill({ json: { entries: [fake("a"), fake("b")], next: null, lastSeenAt: seen, projects: [] } }));
+  await page.route("**/api/logbook/seen", (route) => { seen = at; return route.fulfill({ status: 204 }); });
+  await open(page);
+  const sign = page.locator("#scene .place[data-pick]");
+  await expect(sign).toHaveText("Logbook \u00b7 2 new", { timeout: 30_000 });
+
+  // The cabinets themselves, under a pointer that shows they can be clicked.
+  await expect(async () => {
+    const spot = await page.evaluate(() => window.officeScene.screenPoint("furniture:logbook"));
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator("#scene canvas")).toHaveCSS("cursor", "pointer", { timeout: 500 });
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page.locator("#logbookView")).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(entry(page, "Entry a")).toHaveCount(1);
+
+  // It was visited, so the count is gone, and the sign works too.
+  await page.locator("#viewScene").click();
+  await expect(sign).toHaveText("Logbook");
+  await sign.click();
+  await expect(page.locator("#logbookView")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("logbook: an entry is pinned to a canvas, with a warning when that canvas is shared", async ({ page, request }) => {
+  const create = async (title) => (await (await request.post("/api/canvases", { data: { title } })).json()).id;
+  const own = await create("Pin private"), shared = await create("Pin shared");
+  try {
+    await request.put(`/api/canvases/${shared}/share`, { data: { enabled: true, includeHtmlAndImages: false } });
+    await page.goto("/office/?view=logbook");
+    const item = entry(page, "Refactor the importer");
+    await item.locator("summary").click({ timeout: 30_000 });
+    await item.getByRole("button", { name: "Pin to canvas" }).click();
+    const confirm = item.getByRole("button", { name: "Pin", exact: true });
+    await expect(confirm).toBeDisabled();
+    await item.getByLabel("Canvas").selectOption(shared);
+    await expect(item).toContainText("anyone with the link can read the entry");
+    await item.getByLabel("Canvas").selectOption(own);
+    await expect(confirm).toBeEnabled();
+    await expect(item).not.toContainText("anyone with the link");
+    await confirm.click();
+    await item.getByRole("link", { name: "Pinned. Open the canvas" }).click();
+
+    await expect(page).toHaveURL(/\/canvas\//);
+    await expect(page.getByText("Refactor the importer").first()).toBeVisible({ timeout: 30_000 });
+    const back = page.getByRole("link", { name: "Open in the logbook" });
+    await expect(back).toHaveAttribute("href", /\/office\/\?view=logbook&log=\d{6}-/);
+  } finally {
+    for (const id of [own, shared]) await request.delete("/api/canvases/" + id);
+  }
+});
+
 test("logbook: works without WebGL", async ({ page }) => {
   await page.addInitScript(() => {
     const real = HTMLCanvasElement.prototype.getContext;

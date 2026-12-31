@@ -102,6 +102,57 @@
       return remove("/api/logbook").then(function () { linked.replaceChildren(); load(false); refresh(); search.focus(); });
     });
 
+    // Puts a copy of the entry on one of the user's canvases. Asked in the page, and with a warning when others can see that canvas.
+    function pin(holder, entry) {
+      function reset(message) {
+        var start = button("Pin to canvas", choose);
+        holder.replaceChildren(start);
+        if (message) holder.appendChild(message);
+        return start;
+      }
+      function failed() { reset(element("span", "logbook__ask", "That didn't work.")).focus(); }
+      function choose(start) {
+        start.disabled = true;
+        get("/api/canvases").then(function (canvases) {
+          if (!canvases.length) { reset(element("span", "logbook__ask", "You have no canvas yet.")).focus(); return; }
+          var target = select("Canvas", "Choose a canvas", {});
+          canvases.forEach(function (c) { target.add(new Option(c.title, c.id)); });
+          var warning = element("span", "logbook__ask");
+          warning.setAttribute("role", "status");
+          var yes = button("Pin", function () {
+            yes.disabled = true;
+            fetch("/api/logbook/" + encodeURIComponent(entry.id) + "/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ canvasId: target.value }) })
+              .then(function (r) {
+                return r.json().then(function (answer) {
+                  if (r.ok) {
+                    var link = element("a", null, "Pinned. Open the canvas");
+                    link.href = answer.url;
+                    reset(link);
+                    link.focus();
+                  } else reset(element("span", "logbook__ask", answer.error || "That didn't work.")).focus();
+                });
+              }).catch(failed);
+          });
+          yes.disabled = true;
+          target.addEventListener("change", function () {
+            var chosen = target.value;
+            yes.disabled = true;
+            warning.textContent = "";
+            if (!chosen) return;
+            get("/api/canvases/" + encodeURIComponent(chosen) + "/share").then(function (share) { return share.enabled ? "This canvas has a share link: anyone with the link can read the entry." : ""; },
+              function () { return "Could not check whether this canvas is shared."; }).then(function (text) {
+              if (target.value !== chosen) return;
+              warning.textContent = text;
+              yes.disabled = false;
+            });
+          });
+          holder.replaceChildren(target, yes, button("Cancel", function () { reset().focus(); }), warning);
+          target.focus();
+        }).catch(failed);
+      }
+      reset();
+    }
+
     function row(entry) {
       var item = element("details", "log-entry");
       item.setAttribute("data-id", entry.id);
@@ -143,6 +194,9 @@
           refresh();
         });
       });
+      var pinning = element("span", "logbook__actions logbook__pin");
+      pin(pinning, entry);
+      foot.appendChild(pinning);
       foot.appendChild(confirm);
       body.appendChild(foot);
       item.appendChild(body);

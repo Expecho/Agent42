@@ -214,7 +214,8 @@
   var logbook = window.OfficeLogbook({
     view: document.getElementById("logbookView"),
     sidebar: document.querySelector("#sidebar .sb-scroll"),
-    open: function (entryId) { setNav(false); showView("logbook", entryId); }
+    open: function (entryId) { setNav(false); showView("logbook", entryId); },
+    onCount: function (text) { scene.setLogbook(text); }
   });
 
   // The "how long" column ticks. Only the roster: rebuilding the List table would take the focus off its links.
@@ -299,6 +300,7 @@
   }
   scene.onPick(function (id, x, y) {
     if (id === "pet:cat") { scene.say(id, "Purr\u2026", 2500); hideCard(); return; }
+    if (id === "furniture:logbook") { showView("logbook"); return; }
     if (model[id]) showCard(model[id], x, y); else hideCard();
   });
   // A click that picked a character stops at the scene, so everything that gets here and is outside the card closes it.

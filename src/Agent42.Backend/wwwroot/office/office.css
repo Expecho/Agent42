@@ -100,6 +100,8 @@
 .office3d .place, .office3d .room-label { position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--faint); font: 500 10px var(--mono); letter-spacing: .06em; }
 .office3d .place { transition: opacity .3s ease; }
 .office3d .place.behind { opacity: .2; }
+.office3d .place[data-pick] { padding: 4px 8px; color: var(--muted); cursor: pointer; pointer-events: auto; }
+.office3d .place[data-pick]:hover, .office3d .place.has-new { color: var(--accent); }
 .office3d .room-label { color: var(--ink); }
 .office3d .room-label b { margin-left: 6px; color: var(--accent); }
 .office3d .room-label.done { opacity: .5; }
@@ -153,6 +155,7 @@
 .log-entry__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
 .log-entry__foot a { color: var(--accent); font-size: 12.5px; }
 .log-entry__foot .logbook__actions { margin-left: auto; }
+.log-entry__foot .logbook__pin { margin-left: 0; }
 .logbook-side { padding: 10px 12px; border-top: 1px solid var(--line); font-size: 11.5px; }
 .logbook-side__head { display: flex; align-items: baseline; justify-content: space-between; }
 .logbook-side h2 { margin: 0; font: 600 12px var(--mono); }

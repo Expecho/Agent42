@@ -4,7 +4,7 @@
 
 ## What you see
 
-- **Your stored agents** and **canvas agents** each have a desk. A tool call sends the avatar to a station: web search and page reading to the **library**, documents and past chats to the **files**, image generation to the **studio**, canvas tools to the **whiteboard**, tools from outside servers (MCP) to the **outside line**, everything else stays at the desk.
+- **Your stored agents** and **canvas agents** each have a desk. A tool call sends the avatar to a station: web search and page reading to the **library**, documents, past chats and logging work to the **filing cabinets**, image generation to the **studio**, canvas tools to the **whiteboard**, tools from outside servers (MCP) to the **outside line**, everything else stays at the desk.
 - **A fleet task** opens a team room; each team the planner starts gets a room of its own, agents sit in their room (six seats, then a "+N" badge), the judge walks to the room's review table, and a question the fleet asks puts an avatar at **your desk** with a "?" bubble. When the task finishes the rooms dim and go.
 - **A canvas agent** that writes walks to the whiteboard; one that asks you a question waits at your desk with a "?" until you answer or decline.
 - **A canvas agent's sub-actors** (a session with sub-agents, or several terminals on one key, each naming itself with an `actor`) get their own avatar named "Agent / actor". They appear on their first write, leave after ten idle minutes (the page drops them after eleven), or at once when the agent calls `canvas_retire_actor`. At most eight are drawn per key; a ninth still writes normally but has no avatar until a slot frees. Deleting the key's agent removes them.
@@ -18,7 +18,7 @@ Click an avatar to open what it is doing: that conversation for chat and backgro
 
 **The sidebar lists who is in** (in the drawer on a phone): the ones waiting for you first, then failures, working, away, done and idle, with how long they have been so (not for idle ones) and an Open link. Sub-actors sit under their key's agent. A click opens the agent's card, and in the 3D view turns the camera to it.
 
-**Under it, the [logbook](logbook.md)** shows the latest finished work and how much is new; the **Logbook** button at the top opens all of it.
+**Under it, the [logbook](logbook.md)** shows the latest finished work and how much is new; the filing cabinets and the **Logbook** button at the top open all of it.
 
 The 3D view needs **WebGL**. Without it, if it fails to load, or if the browser drops the graphics context, the page shows the List view and says why.
 
