@@ -30,6 +30,8 @@ It replaces the timeline.
   local day with a run count: per conversation, and per agent for agent-run and email, which start a new conversation on every call.
 - **Storage**: one grain per user and month plus an index grain, on the existing provider. A month has a budget of 1.5 MB; over it the oldest
   summaries are cut, then writes are refused. An entry is never dropped silently to make room.
+- **An entry can be pinned to one of the user's own canvases**: a markdown widget written as the owner, a copy that later changes don't follow. It then
+  is as visible as that canvas, so the page warns before pinning to one with a share link. This is the only way entry text leaves the logbook.
 - **Deleting a chat or fleet task by hand deletes its entries.** The automatic retention sweep keeps them.
 - **A session that ends without `log_work`** leaves a bare entry with the repo folder name, when it was substantial. A resumed session is new work with
   an entry of its own.

@@ -5579,6 +5579,18 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Evidence:** `src/Agent42.Agents/Logbook/LogbookWriter.cs`, `src/Agent42.Backend/Fleet/FleetTaskService.cs`, `tests/Agent42.Tests/LogbookSourceTests.cs`
 - **Verified:** 2026-12-28
 
+### An office signal, the 3D scene and the logbook sign never get entry text (ADR 0185)
+
+- **Claim:** the logbook is content and the office stream is not. The page reads entries only through `/api/logbook`; the scene gets the count as text (`scene.setLogbook("2 new")`) and nothing else. The clickable cabinets are `furniture:logbook`, not an avatar: the `cabinets` station keeps its id, its "Files" label in `layout.js` and its meaning, and only the sign the renderer draws says "Logbook". An avatar standing in front wins the click.
+- **Evidence:** `src/Agent42.Backend/wwwroot/office/scene/renderer.js`, `src/Agent42.Backend/wwwroot/office/office.js`, `tests/Agent42.Tests/OfficePageAssetsTests.cs` (`Cabinets_OpenTheLogbook_AndCarryOnlyACount`), `tests/Agent42.Tests/OfficeSignalMapperTests.cs`
+- **Verified:** 2026-12-31
+
+### A session's logbook state is per stretch, and the bare entry's key includes when the stretch began (ADR 0185)
+
+- **Claim:** a client session keeps its id when it is resumed. `LogbookSessionGrain` starts over on a `session_start` after an end, so `log_work` in the resumed part must not remove the entry of the part before. The hooks are asynchronous: `log_work` can be reported after `session_end`, and then removes the bare entry of the stretch that just ended. Nothing is stored; a restart forgets the session on purpose.
+- **Evidence:** `src/Agent42.Agents/Logbook/LogbookSessionGrain.cs`, `tests/Agent42.Tests/LogbookSessionTests.cs`
+- **Verified:** 2026-12-31
+
 ### Deleting a chat removes its logbook entries from the endpoint, not from `PurgeAsync` (ADR 0185)
 
 - **Claim:** the retention sweep shares `AgentGrain.PurgeAsync` and must keep the entries, so the removal sits in the `DELETE` endpoints, after the purge returned: the purge queues behind a run in flight, which would otherwise write its entry after the removal.

@@ -235,6 +235,18 @@ section: the count of new entries, the latest five and "Open logbook".
 | 12 | List, search, deep link and cabinet work; the list works without WebGL | e2e | `office.spec.mjs` |
 | 13 | An entry can be pinned to the user's own canvas only | pin cases | `LogbookApiTests` |
 
+## Diverged from plan
+
+- **Resumed sessions** (step 8): the plan kept one entry per session id. The review of MR2 showed that logging the resumed part would remove the only record of the part before,
+  so each stretch has its own state and its own entry.
+- **`log_work` name clash** (step 9): a user's own MCP tool called `log_work` replaces the built-in chat tool; two tools of one name fail the model call.
+- **Corrections** (step 7): an entry corrected in a later month keeps its finish time, because it stays in the month document its id names.
+- **Months** (step 7): entries an agent writes itself go under the month they were written in, not the month the work started in.
+- **The cabinet** (step 11): the sign above the cabinets is clickable too. The count is on that sign and in the sidebar.
+- **Pin** (step 12): the form is inline under the entry, not a dialog. The outcome and the link come before the summary, so an unclosed code fence in it can't swallow them. The Pin
+  button stays off until the canvas's share state is known.
+- **Pin tests** are in `LogbookPinTests`, not `LogbookApiTests`: they need a host with canvases.
+
 ## Quality gates (from `.agentic/quality-gates.yaml`)
 
 `coverage_new_code_pct_min: 80` · `cognitive_complexity_max: 15` · `method_lines_max: 80` · `method_params_max: 11` · `e2e_failing_tests_max: 0` ·

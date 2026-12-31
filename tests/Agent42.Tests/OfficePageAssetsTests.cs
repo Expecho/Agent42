@@ -138,6 +138,25 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
 
     // ADR 0173 amendment (sub-actors): the hub's idle purge sends no signal, so the page must drop a silent canvas-actor avatar itself, and a
     // retired one (done) fades like a finished fleet avatar. A source-text guard: no C# test can run the page.
+    // ADR 0185: the cabinets open the logbook, and the scene gets a count and never an entry.
+    [Fact]
+    public void Cabinets_OpenTheLogbook_AndCarryOnlyACount()
+    {
+        Assert.Contains("const LOGBOOK = \"furniture:logbook\"", Read("office/scene/renderer.js"), StringComparison.Ordinal);
+        Assert.Contains("id === \"furniture:logbook\") { showView(\"logbook\")", Read("office/office.js"), StringComparison.Ordinal);
+        Assert.Contains("onCount: function (text) { scene.setLogbook(text); }", Read("office/office.js"), StringComparison.Ordinal);
+        Assert.Contains("cabinets: { label: \"Files\"", Read("office/scene/layout.js"), StringComparison.Ordinal);
+    }
+
+    // ADR 0185: a pinned entry is as visible as the canvas is.
+    [Fact]
+    public void Pin_ChecksTheShareLinkBeforeItCanBePressed()
+    {
+        var js = Read("office/logbook.js");
+        Assert.Contains("\"/share\")", js, StringComparison.Ordinal);
+        Assert.Contains("anyone with the link can read the entry", js, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Page_DropsSilentCanvasActors_AndFadesRetiredOnes()
     {

@@ -112,13 +112,17 @@ function library(kit, g) {
   }
 }
 
-function cabinets(kit, g) {
+/* A group of its own, because the renderer tests a click against it: the cabinets open the logbook. */
+function cabinets(kit, parent) {
+  const g = new Group();
+  parent.add(g);
   const f = FURNITURE.cabinets;
   for (let i = 0; i < 3; i++) {
     const x = f.x + 0.43 + i * 0.87;
     kit.box(g, "metal", x, 0, f.z + 0.4, 0.82, 1.3, 0.75);
     [0.3, 0.7, 1.1].forEach((y) => kit.box(g, "paper", x, y, f.z + 0.79, 0.34, 0.06, 0.03, { flat: true }));
   }
+  return g;
 }
 
 function whiteboard(kit, g) {
@@ -221,7 +225,7 @@ export function buildFurniture(kit, season) {
   const group = new Group();
   const out = { group, lamps: { shades: [], spots: [] }, machine: [], steam: [], lights: [] };
   library(kit, group);
-  cabinets(kit, group);
+  out.cabinets = cabinets(kit, group);
   whiteboard(kit, group);
   studio(kit, group);
   phoneBooth(kit, group);

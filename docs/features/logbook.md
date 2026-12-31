@@ -1,6 +1,6 @@
 # Logbook
 
-The logbook is where you look back at **what your agents did and what came out of it**. Open it from the [virtual office](virtual-office.md): the **Logbook** button at the top, or the section under the list of agents.
+The logbook is where you look back at **what your agents did and what came out of it**. Open it from the [virtual office](virtual-office.md): the filing cabinets (their sign counts what is new), the **Logbook** button at the top, or the section under the list of agents.
 
 ## What gets an entry
 
@@ -33,6 +33,10 @@ Tick **Logbook** in the chat's tools picker and ask, for example, "log this deci
 
 Entries are listed newest first, by day. Search looks in the title, the text, the project and the author; the filters narrow by kind of work, outcome and project. A line marks what is new since your last visit. Work that ran over the end of a month is listed with the month it began in. `/office/?view=logbook&log={id}` links to one entry.
 
+## Pinning to a canvas
+
+Open an entry and choose **Pin to canvas** to put a copy on one of your own [canvases](canvas.md), as a markdown widget with the outcome, the summary and a link back. It is a copy: a later change to the entry does not follow, and deleting the entry leaves the widget. If the canvas has a share link you get a warning first, because anyone with the link can then read the text.
+
 ## Keeping and deleting
 
 - Entries stay for **a year** after the end of their month. An account nobody uses keeps them until the logbook is next read or written.
@@ -42,7 +46,7 @@ Entries are listed newest first, by day. Search looks in the title, the text, th
 
 ## Privacy
 
-Entries hold content, so they are stored with your other data and shown only to you. They never go into an office signal, a push message, a share link or a log line, and no agent or model can read them back.
+Entries hold content, so they are stored with your other data and shown only to you. They never go into an office signal, a push message, a share link or a log line, and no agent or model can read them back. The one exception is an entry you pin yourself: that copy is as visible as the canvas you put it on, also to agents that may read that canvas.
 
 ## Limits
 
@@ -52,5 +56,5 @@ Writing an entry is best effort. If the storage fails, takes longer than five se
 
 - Decision and rationale: ADR 0185.
 - `src/Agent42.Agents/Logbook/`: `LogbookWriter` (`ILogbookWriter`, never throws), `LogbookGrain` (the index), `LogbookMonthGrain` (one document per user and month), `AgentGrain.Logbook.cs` (reminders, mail, agent runs), `LogbookReport` (the rules of `log_work`), `LogbookTools` (the chat tool), `LogbookSessionGrain` (client sessions, in memory). `src/Agent42.Backend/Logbook/`: `LogbookReader`, `LogbookMcpTools` and the endpoints. The fleet and background services write from `FleetTaskService.Logbook.cs` and `BackgroundRunService.Logbook.cs`.
-- Endpoints: `GET /api/logbook?before=&q=&kind=&outcome=&project=&limit=`, `GET` and `DELETE /api/logbook/{id}`, `POST /api/logbook/seen`, `DELETE /api/logbook`.
+- Endpoints: `GET /api/logbook?before=&q=&kind=&outcome=&project=&limit=`, `GET` and `DELETE /api/logbook/{id}`, `POST /api/logbook/seen`, `POST /api/logbook/{id}/pin` (`{ "canvasId": "..." }`), `DELETE /api/logbook`.
 - Page: `src/Agent42.Backend/wwwroot/office/logbook.js`. DevHost adds demo entries with `Office__DemoFeed=true`.

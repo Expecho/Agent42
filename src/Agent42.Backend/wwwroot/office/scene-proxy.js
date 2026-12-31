@@ -6,7 +6,7 @@
   window.OfficeSceneProxy = function (mount) {
     var avatars = {};   // id -> { av, name, state, label, station, heat, saying, timer }
     var rooms = {};     // id -> the room as last set
-    var tod = "day", broken = false, visible = false, dead = false;
+    var tod = "day", logbook = "", broken = false, visible = false, dead = false;
     var renderer = null, pick = null, fallback = null;
 
     function call(name) {
@@ -33,6 +33,7 @@
         if (a.saying) r.say(id, a.saying, a.until - Date.now());
       });
       r.setTimeOfDay(tod);
+      r.setLogbook(logbook);
       r.coffeeBroken(broken);
     }
     function attach() {
@@ -94,6 +95,7 @@
       badge: function (id, text) { if (avatars[id]) avatars[id].badge = text; call("badge", id, text); },
       setHeat: function (id, level) { if (avatars[id]) avatars[id].heat = level; call("setHeat", id, level); },
       setTimeOfDay: function (value) { tod = value; mount.dataset.tod = value; call("setTimeOfDay", value); },
+      setLogbook: function (text) { logbook = text; call("setLogbook", text); },
       coffeeBroken: function (on) { broken = on; call("coffeeBroken", on); },
       setRoom: function (room) { rooms[room.id] = room; call("setRoom", room); },
       removeRoom: function (id) { delete rooms[id]; call("removeRoom", id); },

@@ -2,7 +2,7 @@
    through scene-proxy.js and knows nothing about the stream:
      place(av)  moveTo(id, station, instant)  setState(id, state, label)  rename  say(id, text, ms)  saying  station  react(id, kind)
      badge  setHeat  setTimeOfDay  coffeeBroken  setRoom / removeRoom  remove  ids  fade(id)  onPick(cb(id, x, y))  focus(id or ids)
-     face(a, b)  screenPoint(id)  setVisible  onLost(cb)  destroy
+     setLogbook(text)  face(a, b)  screenPoint(id)  setVisible  onLost(cb)  destroy
    createRenderer returns null when the browser has no WebGL; the page then shows the List view. */
 import {
   WebGLRenderer, Scene, OrthographicCamera, Raycaster, Timer, Vector2, Vector3, HemisphereLight, DirectionalLight, PointLight,
@@ -14,6 +14,7 @@ import { buildCharacter, buildCat, pose, poseCat, hue } from "./characters.js";
 import { createLabels } from "./labels.js";
 
 const PET = "pet:cat";
+const LOGBOOK = "furniture:logbook";
 const SPEED = 3.2;
 const AMBIENT_MS = 66;   // ambient motion at about 15 frames a second
 const FACE_MS = 6000;
@@ -99,7 +100,13 @@ class Office {
     });
     const spots = Object.values(L.STATIONS).filter((s) => s.label).concat({ label: "Lounge", x: 19.8, z: 8.4 });
     this.places = spots.map((s) => {
-      this.labels.place(s.label);
+      const sign = this.labels.place(s.label);
+      if (s === L.STATIONS.cabinets) {
+        // The cabinets are the way into the logbook, so they carry its name. For the pointer only: the keyboard has the view buttons.
+        this.logbookSign = sign;
+        sign.setAttribute("data-pick", LOGBOOK);
+        this.setLogbook("");
+      }
       // Wall stations are named above their furniture; the others on the floor, the door in front of its frame.
       if (s.label === "Door") return new Vector3(21.8, 0.05, 15.2);
       if (s.label === "You") return new Vector3(20.1, 0.05, 12.9);
@@ -245,11 +252,14 @@ class Office {
     this.mount.addEventListener("click", (e) => {
       if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
       // The camera captures the pointer, so a click on a label arrives here as a click on the mount.
-      const label = document.elementFromPoint(e.clientX, e.clientY)?.closest(".av");
-      const id = label && this.mount.contains(label) ? label.getAttribute("data-id") : this.hit(e.clientX, e.clientY);
+      const label = document.elementFromPoint(e.clientX, e.clientY)?.closest(".av, [data-pick]");
+      const id = label && this.mount.contains(label) ? label.getAttribute("data-pick") || label.getAttribute("data-id") : this.hit(e.clientX, e.clientY);
       // A hit is not a click "outside": it must not reach the page's handler that closes the card.
       if (id) { e.stopPropagation(); this.pick?.(id, e.clientX, e.clientY); }
     }, { signal });
+    this.mount.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse" && !this.dragging) canvas.style.cursor = this.overCabinets(this.ray(e.clientX, e.clientY)) ? "pointer" : "";
+    }, { signal, passive: true });
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); this.stop(); this.visible = false; this.lost?.(); });
     this.onVisibility = () => { if (document.hidden) this.stop(); else this.invalidate(); };
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -260,14 +270,22 @@ class Office {
     this.petTimer = setInterval(() => this.petWander(), 9000);
   }
 
-  hit(x, y) {
+  ray(x, y) {
     const r = this.gl.domElement.getBoundingClientRect();
     const ray = new Raycaster();
     ray.setFromCamera(new Vector2((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1), this.camera);
+    return ray;
+  }
+
+  overCabinets(ray) { return ray.intersectObject(this.furniture.cabinets, true).length > 0; }
+
+  /* Who or what was clicked: a character first, also one standing at the cabinets. */
+  hit(x, y) {
+    const ray = this.ray(x, y);
     const roots = [...this.avatars.values()].filter((a) => a.char.root.visible).map((a) => a.char.root);
     let node = ray.intersectObjects(roots, true)[0]?.object;
     while (node && !node.userData.id) node = node.parent;
-    return node ? node.userData.id : null;
+    return node ? node.userData.id : this.overCabinets(ray) ? LOGBOOK : null;
   }
 
   project(x, y, z) {
@@ -277,11 +295,21 @@ class Office {
 
   screenPoint(id) {
     const a = this.avatars.get(id);
-    if (!a) return null;
+    if (!a && id !== LOGBOOK) return null;
     this.camera.updateMatrixWorld();
-    const p = this.project(a.pos.x, (a.kind === "pet" ? 0.25 : a.sitting ? 0.7 : 0.8) * a.char.root.scale.y, a.pos.z);
+    const f = L.FURNITURE.cabinets;
+    // The top of the cabinets: nobody standing in front of them is in the way there.
+    const p = a ? this.project(a.pos.x, (a.kind === "pet" ? 0.25 : a.sitting ? 0.7 : 0.8) * a.char.root.scale.y, a.pos.z)
+      : this.project(f.x + f.w / 2, 1.25, f.z + 0.4);
     const r = this.gl.domElement.getBoundingClientRect();
     return { x: r.left + p.x, y: r.top + p.y };
+  }
+
+  /* How many entries are new, as text ("2 new"), on the sign above the cabinets. Never what is in them. */
+  setLogbook(text) {
+    this.logbookSign.textContent = text ? "Logbook \u00b7 " + text : "Logbook";
+    this.logbookSign.classList.toggle("has-new", !!text);
+    this.invalidate();
   }
 
   /* ---- avatars ---- */
@@ -701,7 +729,7 @@ class Office {
 
   api() {
     const bind = (name) => this[name].bind(this);
-    const methods = ["place", "moveTo", "setState", "rename", "badge", "say", "react", "setHeat", "face", "fade", "focus", "screenPoint", "remove", "setRoom",
+    const methods = ["place", "moveTo", "setState", "rename", "badge", "say", "react", "setHeat", "face", "fade", "focus", "screenPoint", "setLogbook", "remove", "setRoom",
       "removeRoom", "setVisible", "destroy"];
     return {
       ...Object.fromEntries(methods.map((name) => [name, bind(name)])),
