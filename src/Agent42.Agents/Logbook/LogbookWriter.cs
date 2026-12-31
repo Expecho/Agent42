@@ -74,7 +74,7 @@ public sealed class LogbookWriter(
         month = work.EntryId is null ? month : LogbookMonths.OfId(work.EntryId)!;
         if (work.Daily)
         {
-            var day = await LocalDayAsync(userId, finished);
+            var day = (await grains.InUserZoneAsync(userId, finished)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             (month, key) = (day[..7], $"{key}:{day}");
         }
 
@@ -109,16 +109,14 @@ public sealed class LogbookWriter(
 
     private static string IdOf(string month, string key)
         => month.Replace("-", "", StringComparison.Ordinal) + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
+}
 
-    // The user's own day, so an evening run does not land on tomorrow's entry. UTC when no zone is stored or this host does not know it.
-    private async Task<string> LocalDayAsync(string userId, DateTimeOffset at)
+public static class LogbookDays
+{
+    /// <summary>The moment on the user's own clock, so an evening run does not land on tomorrow. UTC when no zone is stored or this host does not know it.</summary>
+    public static async Task<DateTimeOffset> InUserZoneAsync(this IGrainFactory grains, string userId, DateTimeOffset at)
     {
         var zoneId = (await grains.GetGrain<IUserProfileGrain>(userId).GetAsync()).TimeZone;
-        if (!string.IsNullOrEmpty(zoneId) && TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var zone))
-        {
-            at = TimeZoneInfo.ConvertTime(at, zone);
-        }
-
-        return at.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        return !string.IsNullOrEmpty(zoneId) && TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var zone) ? TimeZoneInfo.ConvertTime(at, zone) : at;
     }
 }

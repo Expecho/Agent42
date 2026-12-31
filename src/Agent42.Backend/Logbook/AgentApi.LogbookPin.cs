@@ -25,14 +25,15 @@ public static partial class AgentApi
         }
 
         var canvasId = request.CanvasId ?? "";
+        var finished = await grains.InUserZoneAsync(userId, entry.FinishedAt);
         return CanvasReply(
             await canvases.AddWidgetAsync(
-                userId, CanvasOwner(http), canvasId, "markdown", LogbookLimits.Cut(entry.Title, CanvasLimits.MaxTitleLength), PinnedText(entry)),
+                userId, CanvasOwner(http), canvasId, "markdown", LogbookLimits.Cut(entry.Title, CanvasLimits.MaxTitleLength), PinnedText(entry, finished)),
             change => new { url = $"/canvas/?c={Uri.EscapeDataString(canvasId)}&w={Uri.EscapeDataString(change.Widget!.Id)}" });
     }
 
     // The summary comes last: an unclosed code fence or list in it cannot swallow the lines above.
-    private static string PinnedText(LogbookEntry entry)
+    private static string PinnedText(LogbookEntry entry, DateTimeOffset finished)
     {
         var outcome = entry.Outcome switch
         {
@@ -40,7 +41,7 @@ public static partial class AgentApi
             LogbookOutcomes.Unreported => "Not reported",
             var other => char.ToUpperInvariant(other[0]) + other[1..],
         };
-        var day = entry.FinishedAt.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        var day = finished.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
         return $"**{outcome}** on {day} · [Open in the logbook](/office/?view=logbook&log={entry.Id})\n\n{entry.Summary}".TrimEnd();
     }
 }

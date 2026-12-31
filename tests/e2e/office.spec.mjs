@@ -395,6 +395,19 @@ test("logbook: an entry is pinned to a canvas, with a warning when that canvas i
     await item.getByRole("button", { name: "Pin to canvas" }).click();
     const confirm = item.getByRole("button", { name: "Pin", exact: true });
     await expect(confirm).toBeDisabled();
+    // Off until the answer about the share link is in, and on with a note when there is none.
+    let answer;
+    const held = new Promise((resolve) => { answer = resolve; });
+    await page.route(`**/api/canvases/${own}/share`, async (route) => { await held; await route.fulfill({ status: 500 }); });
+    const asking = page.waitForRequest(`**/api/canvases/${own}/share`);
+    await item.getByLabel("Canvas").selectOption(own);
+    await asking;
+    await expect(confirm).toBeDisabled();
+    answer();
+    await expect(item).toContainText("Could not check whether this canvas is shared.");
+    await expect(confirm).toBeEnabled();
+    await page.unroute(`**/api/canvases/${own}/share`);
+
     await item.getByLabel("Canvas").selectOption(shared);
     await expect(item).toContainText("anyone with the link can read the entry");
     await item.getByLabel("Canvas").selectOption(own);

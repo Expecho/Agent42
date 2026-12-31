@@ -12,11 +12,11 @@ public sealed class LogbookPinTests(CanvasApiFixture fixture) : SharedClusterTes
 {
     private static CanvasAuthor Owner(string user) => new(user, "Owner", CanvasAuthorKind.Owner);
 
-    private async Task<string> EntryAsync(string user, string title = "Fix the importer", string summary = "It worked.", string outcome = LogbookOutcomes.Partial)
+    private async Task<string> EntryAsync(string user, string title = "Fix the importer", string summary = "It worked.", string outcome = LogbookOutcomes.Partial, DateTimeOffset? finished = null)
         => (await Cluster.GetSiloServiceProvider(Cluster.Primary!.SiloAddress).GetRequiredService<ILogbookWriter>().WriteAsync(
             user, new LogbookWork(LogbookKinds.Agent, title, "k", "Claude", title, summary, outcome)
             {
-                FinishedAt = new DateTimeOffset(DateTimeOffset.UtcNow.Year, 1, 1, 12, 0, 0, TimeSpan.Zero),
+                FinishedAt = finished ?? new DateTimeOffset(DateTimeOffset.UtcNow.Year, 1, 1, 12, 0, 0, TimeSpan.Zero),
             }))!;
 
     private async Task<string> CanvasAsync(string user)
@@ -66,6 +66,23 @@ public sealed class LogbookPinTests(CanvasApiFixture fixture) : SharedClusterTes
         var content = (await Fixture.Canvases.ReadWidgetContentAsync(user, Owner(user), canvas, widget.Id)).Data!.Content;
         Assert.StartsWith(start, content, StringComparison.Ordinal);
         Assert.DoesNotContain('\n', content);
+    }
+
+    // 23:30 UTC on New Year's Eve is New Year's Day in Amsterdam, which is what the logbook shows there.
+    [Fact]
+    public async Task TheDate_IsTheUsersOwn()
+    {
+        const string user = "logpin-zone";
+        var profile = Cluster.GrainFactory.GetGrain<IUserProfileGrain>(user);
+        await profile.SaveAsync(await profile.GetAsync() with { TimeZone = "Europe/Amsterdam" });
+        var year = DateTimeOffset.UtcNow.Year;
+        var canvas = await CanvasAsync(user);
+
+        await PinAsync(user, await EntryAsync(user, finished: new DateTimeOffset(year - 1, 12, 31, 23, 30, 0, TimeSpan.Zero)), new { canvasId = canvas });
+
+        var widget = Assert.Single(await WidgetsAsync(user, canvas));
+        var content = (await Fixture.Canvases.ReadWidgetContentAsync(user, Owner(user), canvas, widget.Id)).Data!.Content;
+        Assert.Contains($"on 1 January {year}", content, StringComparison.Ordinal);
     }
 
     [Fact]
