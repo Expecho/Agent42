@@ -29,6 +29,21 @@ public sealed class FleetPageAssetsTests(StaticAssetsServerFixture fixture)
         }
     }
 
+    // The canvas pane highlights code and draws diagrams, math and charts only when these are loaded, and skips them silently
+    // when they are not. The highlighter must come before the renderer.
+    [Fact]
+    public async Task FleetPage_LoadsTheRichRendererForCanvasPages()
+    {
+        var page = await _client.GetStringAsync("/fleet/");
+
+        var hljs = page.IndexOf("/shared/lib/highlight/highlight.min.js", StringComparison.Ordinal);
+        var rich = page.IndexOf("/shared/lib/richtext.js", StringComparison.Ordinal);
+        var script = page.IndexOf("src=\"fleet.js\"", StringComparison.Ordinal);
+        Assert.True(hljs >= 0 && rich > hljs && script > rich, "highlight.min.js, richtext.js and fleet.js must load in that order");
+        Assert.Contains("data-hljs-theme=\"light\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-hljs-theme=\"dark\"", page, StringComparison.Ordinal);
+    }
+
     // The page writes (POST/PUT/DELETE). Under no-referrer the browser sends `Origin: null` on those, and Easy Auth
     // answers with a bare 403 that never reaches the app, so nothing is logged.
     [Fact]

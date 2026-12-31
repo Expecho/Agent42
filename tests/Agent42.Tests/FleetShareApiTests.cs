@@ -61,7 +61,7 @@ public sealed class FleetShareApiTests(FleetApiFixture fixture) : SharedClusterT
     private static void AssertSandboxed(HttpResponseMessage response, string what)
     {
         Assert.True(response.Headers.TryGetValues("Content-Security-Policy", out var csp), $"{what}: no CSP");
-        Assert.Equal(AgentApi.ArtifactCsp, string.Join(";", csp!));
+        Assert.Equal(AgentApi.FleetCanvasCsp, string.Join(";", csp!));
         Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
     }
 

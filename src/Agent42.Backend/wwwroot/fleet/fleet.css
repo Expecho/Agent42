@@ -431,6 +431,174 @@ footer .budget { display: flex; align-items: center; gap: 14px; margin-left: aut
 
 .artifact-pane__doc { padding: 16px 20px; }
 
+/* A markdown page's text, with the blocks /shared/lib/richtext.js adds (ADR 0083). COPIED from the .prose rules of
+   shared/viewer.css; keep in sync. Only the pane uses .prose on this page. */
+.prose {
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+
+.prose > :first-child { margin-top: 0; }
+.prose > :last-child { margin-bottom: 0; }
+
+.prose h1, .prose h2, .prose h3, .prose h4 {
+  font-family: var(--serif);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 1.4em 0 0.5em;
+}
+
+.prose h1 { font-size: 1.5em; }
+.prose h2 { font-size: 1.3em; }
+.prose h3 { font-size: 1.15em; }
+.prose p { margin: 0.7em 0; }
+
+.prose a {
+  color: var(--amber);
+  text-decoration-color: var(--amber-deep);
+  text-underline-offset: 3px;
+}
+
+.prose strong { font-weight: 600; }
+
+.prose ul, .prose ol { padding-left: 1.4em; margin: 0.7em 0; }
+.prose li { margin: 0.3em 0; }
+.prose li::marker { color: var(--amber-deep); }
+
+.prose blockquote {
+  margin: 1em 0;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--ink-faint);
+  color: var(--ink-dim);
+  font-style: italic;
+}
+
+.prose code {
+  font-family: var(--mono);
+  font-size: 0.78em;
+  background: var(--bg-inset);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 0.15em 0.4em;
+  color: var(--amber);
+}
+
+.prose pre {
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  margin: 1em 0;
+  max-height: none;           /* this page caps its other pre blocks */
+}
+
+.prose img { max-width: 100%; }
+
+.prose pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* Rich rendering (ADR 0083), added by /shared/lib/richtext.js to a FINALIZED reply: a wrapper so the
+   per-block copy button stays put while the code scrolls, rendered diagrams/charts, typeset math, and the
+   note a failed block gets. The copy button copies the msg__copy look. */
+.prose .rich-code { position: relative; margin: 1em 0; }
+.prose .rich-code > pre { margin: 0; }
+.prose .rich-code > pre code { display: block; padding-right: 28px; }
+
+.rich-code__copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  color: var(--ink-faint);
+  font: 400 15px/1 var(--mono);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.rich-code:hover .rich-code__copy,
+.rich-diagram:hover .rich-code__copy,
+.rich-chart:hover .rich-code__copy,
+.rich-code__copy:focus-visible { opacity: 1; }
+
+.rich-code__copy:hover { background: var(--line-soft); color: var(--amber); }
+
+@media (hover: none) {
+  .rich-code__copy { opacity: 1; }
+}
+
+.prose .rich-diagram,
+.prose .rich-chart {
+  margin: 1em 0;
+  padding: 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.prose .rich-diagram { position: relative; overflow-x: auto; }
+.prose .rich-diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.prose .rich-chart { position: relative; }
+
+.prose .math-block { margin: 1em 0; overflow-x: auto; overflow-y: hidden; }
+
+.prose .rich-error {
+  display: block;
+  margin: -0.6em 0 1em;
+  font: 400 11px/1.4 var(--mono);
+  color: var(--red);
+  white-space: pre-wrap;        /* mermaid's parse error points at the column with a caret line */
+  overflow-wrap: anywhere;
+}
+
+.prose span.rich-error { display: inline; margin: 0 0 0 0.4em; }
+
+.prose table {
+  border-collapse: collapse;
+  margin: 1em 0;
+  font-size: 0.85em;
+  display: block;
+  overflow-x: auto;
+}
+
+.prose th, .prose td {
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  text-align: left;
+}
+
+.prose th {
+  font-family: var(--mono);
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+  background: var(--bg-raised);
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px dashed var(--line);
+  margin: 1.5em 0;
+}
+
 .artifact-pane__code {
   margin: 0;
   padding: 16px;

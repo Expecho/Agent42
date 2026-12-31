@@ -76,3 +76,15 @@ The user only views pages; there is no two-way editing.
 - **Unverified live:** that a default-mode BYOK Copilot session offers custom `Tools` alongside its built-ins (no
   Copilot model key in the repo), the same open item as ADR 0097's Copilot live check.
 - Spec: `.agentic/specs/completed/plan-fleet-canvas.md`.
+
+## Amendment (2026-12-31): external images, and rich markdown on `/fleet/`
+- **Fleet canvas pages may load images from any https host (user decision).** The owner and share routes now send
+  `AgentApi.FleetCanvasCsp`: `ArtifactCsp` with `https:` added to `img-src`, built from the same parts so nothing else can
+  differ. This replaces "the same `AgentApi.ArtifactCsp`" in decision 8 and "no fleet variant" in decision 9. Chat artifacts
+  and `/canvas/` boards keep `ArtifactCsp`. Markdown pages could already load external images: they render in the app page,
+  outside the frame.
+- **ADR 0013 extension:** an image URL can carry task content to any https host the moment a page opens, for the owner and
+  for an anonymous viewer of a share link (ADR 0120). It adds no new kind of leak beside `frame-src https:`, which
+  decision 9 already accepts, but it is less visible than an embed. Rejected: blocking external images in markdown too.
+- **`/fleet/` now loads `highlight.min.js` and `richtext.js`,** so its pane renders code, diagrams, math and charts as the
+  share viewer does. The math extensions sit on a parser of the pane's own, because the page's other markdown is never enhanced.

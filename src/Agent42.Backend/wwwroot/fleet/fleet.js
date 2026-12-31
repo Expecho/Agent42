@@ -112,6 +112,10 @@
   // is tracked here, for canvas.updated to reopen it at the new version.
   const Pane = window.Agent42ArtifactPane;
   let canvasPane = null;
+  // A parser of its own: the math extensions only make sense where the pane typesets them (Agent42Rich.enhance), so the
+  // page's other markdown, which is never enhanced, keeps its $…$ as written.
+  const canvasMarked = markdown ? new marked.Marked({ gfm: true, breaks: true }) : null;
+  if (canvasMarked && window.Agent42Rich) canvasMarked.use({ extensions: window.Agent42Rich.mathExtensions });
   let canvasOpenName = null;
   const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   function ensureCanvasPane() {
@@ -121,7 +125,7 @@
         `/api/fleet/tasks/${encodeURIComponent(S.selectedTask)}/canvas/${encodeURIComponent(name)}/versions/${version}/${route}`;
       canvasPane = Pane.create({
         host: document.body,
-        renderMarkdown: text => markdown ? DOMPurify.sanitize(marked.parse(text || "")) : `<pre>${escapeHtml(text || "")}</pre>`,
+        renderMarkdown: text => canvasMarked ? DOMPurify.sanitize(canvasMarked.parse(text || "")) : `<pre>${escapeHtml(text || "")}</pre>`,
         urls: {
           list: () => `/api/fleet/tasks/${encodeURIComponent(S.selectedTask)}/canvas`,
           content: (name, version) => page(name, version, "content"),

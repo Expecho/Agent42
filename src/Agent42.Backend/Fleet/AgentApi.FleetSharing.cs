@@ -108,7 +108,7 @@ public static partial class AgentApi
         string token, string name, int version, bool frame,
         IServiceProvider services, IGrainFactory grains, HttpContext http, CancellationToken ct)
     {
-        AddArtifactHeaders(http.Response);
+        AddArtifactHeaders(http.Response, FleetCanvasCsp);
         return await ResolveSharedFleetTaskAsync(token, services, grains, ct) is { } shared
             ? await FleetCanvasVersionAsync(shared.Fleet, shared.Task, name, version, frame, http, ct)
             : Results.NotFound();
