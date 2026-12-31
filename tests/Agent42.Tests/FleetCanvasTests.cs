@@ -275,6 +275,7 @@ public sealed class FleetCanvasTests : IDisposable
         Assert.Contains("expectedVersion 0", write);
         Assert.Contains("refused and returns the current version and content", write);
         Assert.Contains("NO network", write);
+        Assert.Contains("<iframe> of an https page", write);
         var edit = _canvas.Tools.Single(t => t.Name == "canvas_edit").Description;
         Assert.Contains("EXACTLY ONCE", edit);
     }

@@ -59,7 +59,9 @@ public sealed class FleetCanvas : IDisposable
                 + "since, the write is refused and returns the current version and content: merge your change into it "
                 + "and call canvas_write again with that version. A page keeps its kind. Kinds: html (a full page; it "
                 + "runs sandboxed with NO network, so put CSS, script and data inline; libraries only from "
-                + "https://cdnjs.cloudflare.com; style with the CSS variables --bg, --ink, --line, --amber so it follows "
+                + "https://cdnjs.cloudflare.com; an <iframe> of an https page (a video or map embed) is allowed, but it "
+                + "inherits the sandbox, so an embed that needs cookies may not work; external images are blocked; "
+                + "style with the CSS variables --bg, --ink, --line, --amber so it follows "
                 + "the user's theme), svg, markdown, code. At most 64 KB, never truncated: larger content is refused. To "
                 + "change only part of a page, prefer canvas_edit."),
             AIFunctionFactory.Create(EditAsync, "canvas_edit",
