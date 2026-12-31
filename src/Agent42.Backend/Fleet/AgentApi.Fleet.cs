@@ -392,7 +392,7 @@ public static partial class AgentApi
     private static async Task<IResult> ServeFleetCanvasAsync(
         string id, string name, int version, bool frame, IServiceProvider services, HttpContext http, CancellationToken ct)
     {
-        AddArtifactHeaders(http.Response);
+        AddArtifactHeaders(http.Response, FleetCanvasCsp);
         if (services.GetService<FleetTaskService>() is not { } fleet)
         {
             return FleetUnavailable();

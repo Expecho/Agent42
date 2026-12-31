@@ -4054,7 +4054,8 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 - **Claim:** `<iframe sandbox="allow-scripts">` protects only the embedded case: `/frame` opened top-level would run
   model-written script on the app origin with the Easy Auth cookie. The protection is `AgentApi.ArtifactCsp` on EVERY
-  response of the artifact routes, failures included; never add `allow-same-origin` or loosen `connect-src`/`form-action`.
+  response of the artifact routes, failures included; never add `allow-same-origin` or loosen `connect-src`/`form-action`. The fleet canvas sends `FleetCanvasCsp`, the same
+  policy plus https images (ADR 0102 amendment).
   Not covered by the test: a framed navigation to a same-origin GET still carries the cookie, so keep side effects off
   authenticated GETs (or record the measurement in ADR 0084).
 - **Enforced by:** `ArtifactsApiTests.Frame_And_Content_SendSandboxHeaders` via `AssertSandboxHeaders`

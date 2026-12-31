@@ -26,11 +26,21 @@ public static partial class AgentApi
     /// sandbox, and the embed URL is an accepted egress channel (ADR 0084, user decision 2026-10-08).
     /// The two Google Fonts hosts serve the app's own fonts to <see cref="ArtifactTheme"/>.
     /// </summary>
-    public const string ArtifactCsp =
+    public const string ArtifactCsp = CspBeforeImages + "img-src data: blob:; " + CspAfterImages;
+
+    /// <summary>
+    /// <see cref="ArtifactCsp"/> for the fleet's canvas pages, which may also load images from any https host (ADR 0102
+    /// amendment, user decision 2026-12-31). An image URL is an accepted egress channel there, like <c>frame-src https:</c>.
+    /// </summary>
+    public const string FleetCanvasCsp = CspBeforeImages + "img-src data: blob: https:; " + CspAfterImages;
+
+    private const string CspBeforeImages =
         "sandbox allow-scripts; default-src 'none'; "
         + "script-src 'unsafe-inline' https://cdnjs.cloudflare.com; "
-        + "style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
-        + "img-src data: blob:; font-src data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; media-src data: blob:; "
+        + "style-src 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; ";
+
+    private const string CspAfterImages =
+        "font-src data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; media-src data: blob:; "
         + "frame-src https:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
     private static void MapArtifactEndpoints(IEndpointRouteBuilder app)
@@ -84,9 +94,9 @@ public static partial class AgentApi
         return Results.Text(ArtifactTheme.Apply(page, http.Request.Query["theme"], http.Request.Query["palette"]), "text/html; charset=utf-8");
     }
 
-    private static void AddArtifactHeaders(HttpResponse response)
+    private static void AddArtifactHeaders(HttpResponse response, string csp = ArtifactCsp)
     {
-        response.Headers.ContentSecurityPolicy = ArtifactCsp;
+        response.Headers.ContentSecurityPolicy = csp;
         response.Headers.XContentTypeOptions = "nosniff";
         response.Headers["Referrer-Policy"] = "no-referrer";
         response.Headers.CacheControl = "private, no-store";

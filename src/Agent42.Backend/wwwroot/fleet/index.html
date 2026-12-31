@@ -13,6 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <!-- Code highlight themes for the canvas pages; richtext.js enables the one matching data-theme. -->
+  <link rel="stylesheet" href="/shared/lib/highlight/github.min.css" data-hljs-theme="light" />
+  <link rel="stylesheet" href="/shared/lib/highlight/github-dark.min.css" data-hljs-theme="dark" />
   <link rel="stylesheet" href="/shared/themes.css" />
   <link rel="stylesheet" href="/shared/shell.css" />
   <link rel="stylesheet" href="fleet.css" />
@@ -157,6 +160,9 @@
        DOMPurify.sanitize(marked.parse(...)). -->
   <script src="/shared/lib/purify.min.js"></script>
   <script src="/shared/lib/marked.min.js"></script>
+  <!-- Code highlighting, diagrams, math and charts in the canvas pages (ADR 0083); the pane calls Agent42Rich.enhance. -->
+  <script src="/shared/lib/highlight/highlight.min.js"></script>
+  <script src="/shared/lib/richtext.js"></script>
   <!-- The sandboxed artifact pane shows the canvas pages (ADR 0102); fleet.js guards on window.Agent42ArtifactPane. -->
   <script src="/shared/lib/artifactpane.js"></script>
   <!-- ONE classic script, like /logs: outside wwwroot/js, so no ES-module graph and no CACHE bump of its own. -->
