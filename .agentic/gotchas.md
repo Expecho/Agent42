@@ -5582,7 +5582,7 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 ### An office signal, the 3D scene and the logbook sign never get entry text (ADR 0185)
 
 - **Claim:** the logbook is content and the office stream is not. The page reads entries only through `/api/logbook`; the scene gets the count as text (`scene.setLogbook("2 new")`) and nothing else. The clickable cabinets are `furniture:logbook`, not an avatar: the `cabinets` station keeps its id, its "Files" label in `layout.js` and its meaning, and only the sign the renderer draws says "Logbook". An avatar standing in front wins the click.
-- **Evidence:** `src/Agent42.Backend/wwwroot/office/scene/renderer.js`, `src/Agent42.Backend/wwwroot/office/office.js`, `tests/Agent42.Tests/OfficePageAssetsTests.cs` (`Cabinets_OpenTheLogbook_AndCarryOnlyACount`), `tests/Agent42.Tests/OfficeSignalMapperTests.cs`
+- **Evidence:** `src/Agent42.Backend/wwwroot/office/scene/renderer.js`, `src/Agent42.Backend/wwwroot/office/office.js`, `tests/Agent42.Tests/OfficePageAssetsTests.cs` (`Cabinets_OpenTheLogbook`), `tests/Agent42.Tests/OfficeSignalMapperTests.cs`
 - **Verified:** 2026-12-31
 
 ### A session's logbook state is per stretch, and the bare entry's key includes when the stretch began (ADR 0185)

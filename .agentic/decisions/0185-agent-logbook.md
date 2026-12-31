@@ -21,17 +21,20 @@ It replaces the timeline.
 - **Sources**: fleet tasks, background runs, reminders, Gmail watches, agent-run and inbound email write themselves. Outside agents write through
   `log_work` on the canvas key. Ordinary chats, chat-app conversations and `ask_agent` calls get no entry.
 - **Content**: an entry holds a title and the first 1000 characters of the result, with no model call. It stays in the user's own storage and is shown to
-  the owner only: never on an office signal, a push, a share link or a log line, and never fed to a model.
+  the owner only: never on an office signal, a push, a share link or a log line, and never fed to a model, unless the owner pins the entry (below).
 - **A chat logs only on request**: the selectable tool key `logbook` offers the same `log_work`, at most 3 entries a turn, not in incognito, Copilot,
   `ask_agent`, eval or fleet runs. A user's own MCP tool called `log_work` replaces it. Like `canvas` it stays available in unattended turns, so an
   untrusted email could prompt an entry; only the owner sees it, and links are limited to https and this site.
-- **`log_work` is write-only.** No tool reads the logbook, so one agent's text cannot steer another.
+- **`log_work` is write-only.** No tool reads the logbook, so one agent's text cannot steer another, short of the owner pinning it to a canvas
+  that other agent may read.
 - **Automatic writes are upserts on a key made from the source**, so a settle that runs twice leaves one entry. Repeating sources merge into one entry per
   local day with a run count: per conversation, and per agent for agent-run and email, which start a new conversation on every call.
 - **Storage**: one grain per user and month plus an index grain, on the existing provider. A month has a budget of 1.5 MB; over it the oldest
   summaries are cut, then writes are refused. An entry is never dropped silently to make room.
 - **An entry can be pinned to one of the user's own canvases**: a markdown widget written as the owner, a copy that later changes don't follow. It then
-  is as visible as that canvas, so the page warns before pinning to one with a share link. This is the only way entry text leaves the logbook.
+  is as visible as that canvas, so the page warns before pinning to one with a share link; agents with access to that canvas can read it too, as an
+  owner-written widget. The canvas renders it as markdown, sanitized like any other widget: links in the text become clickable there, also ones the
+  logbook's own link list would refuse. This is the only way entry text leaves the logbook.
 - **Deleting a chat or fleet task by hand deletes its entries.** The automatic retention sweep keeps them.
 - **A session that ends without `log_work`** leaves a bare entry with the repo folder name, when it was substantial. A resumed session is new work with
   an entry of its own.

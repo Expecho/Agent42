@@ -120,7 +120,7 @@
           var warning = element("span", "logbook__ask");
           warning.setAttribute("role", "status");
           var yes = button("Pin", function () {
-            yes.disabled = true;
+            yes.disabled = target.disabled = true; // another choice would offer Pin again
             fetch("/api/logbook/" + encodeURIComponent(entry.id) + "/pin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ canvasId: target.value }) })
               .then(function (r) {
                 return r.json().then(function (answer) {

@@ -169,6 +169,7 @@ POST /api/fleet/tasks/{id}/answer [AcceptsMetadata,DisableCookieRedirectMetadata
 POST /api/fleet/tasks/{id}/share [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/fleet/tasks/{id}/stop [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/logbook/seen [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
+POST /api/logbook/{id}/pin [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/maps-key/test [HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/mcp-apps/{serverId}/resources/read [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
 POST /api/mcp-apps/{serverId}/tools/call [AcceptsMetadata,DisableCookieRedirectMetadata,HttpMethodMetadata,ParameterBindingMetadata,RouteDiagnosticsMetadata]
