@@ -19,7 +19,7 @@ namespace Agent42.Backend;
 public sealed partial class BackgroundRunService(
     ChatTurnRunner runner, IGrainFactory grains, IUserModelCatalogProvider catalogs, IPushNotificationSender push,
     BackgroundRunOptions options, TimeProvider time, ILogger<BackgroundRunService> logger, IOfficeActivity? office = null,
-    InFlightMarkers? markers = null, IReplicaIdentity? replica = null) : IBackgroundRunLauncher, IInFlightFinalizer
+    InFlightMarkers? markers = null, IReplicaIdentity? replica = null, ILogbookWriter? logbook = null) : IBackgroundRunLauncher, IInFlightFinalizer
 {
     public const string PushTitle = "Agent 42";
     public const string DonePushText = "Background run finished";
@@ -319,6 +319,7 @@ public sealed partial class BackgroundRunService(
         await TryAsync(() => markers?.RemoveAsync(MarkerOf(userId, runId), CancellationToken.None) ?? Task.CompletedTask, runId, "remove its in-flight marker");
         ReportOfficeFinish(userId, runId, status);
         var lastText = await LastAssistantTextAsync(child, runId);
+        await TryAsync(() => LogRunAsync(userId, run, lastText), runId, "write its logbook entry");
         await TryAsync(() => UpsertIndexAsync(userId, IndexRow(run)), runId, "update its index row");
         await DeliverAsync(userId, run, lastText);
         await TryAsync(() => push.SendAsync(

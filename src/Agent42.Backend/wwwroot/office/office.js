@@ -210,19 +210,42 @@
     var box = stage.getBoundingClientRect(); // the camera centres the agent, so the card goes beside the middle
     showCard(model[id], box.left + box.width / 2, box.top + box.height / 2);
   });
-  window.OfficeTimeline(document.querySelector("#sidebar .sb-scroll")); // under the roster; it loads itself (ADR 0184)
+  // Under the roster, and the third view (ADR 0185).
+  var logbook = window.OfficeLogbook({
+    view: document.getElementById("logbookView"),
+    sidebar: document.querySelector("#sidebar .sb-scroll"),
+    open: function (entryId) { setNav(false); showView("logbook", entryId); }
+  });
 
   // The "how long" column ticks. Only the roster: rebuilding the List table would take the focus off its links.
   setInterval(function () { if (!document.hidden) updateRoster(); }, 15000);
 
-  function showList(on) {
-    listView.hidden = !on;
-    document.getElementById("scene").parentNode.hidden = on;
-    viewList.setAttribute("aria-pressed", String(on));
-    viewScene.setAttribute("aria-pressed", String(!on));
-    if (on) renderList();
+  var view = null;
+  var VIEWS = {
+    scene: { button: viewScene, panel: document.getElementById("sceneWrap") },
+    list: { button: viewList, panel: listView },
+    logbook: { button: document.getElementById("viewLogbook"), panel: document.getElementById("logbookView") }
+  };
+  function showView(name, entryId) {
+    var before = view;
+    view = name;
+    stage.setAttribute("data-view", name);
+    Object.keys(VIEWS).forEach(function (key) {
+      VIEWS[key].panel.hidden = key !== name;
+      VIEWS[key].button.setAttribute("aria-pressed", String(key === name));
+    });
+    hideCard();
+    if (name === "list") renderList();
+    if (name === "logbook") logbook.enter(entryId || null);
+    else if (before === "logbook") logbook.leave();
+    // The logbook can be linked to; the other two are a preference of the moment.
+    var query = new URLSearchParams(window.location.search);
+    ["view", "log"].forEach(function (key) { query.delete(key); });
+    if (name === "logbook") query.set("view", name);
+    if (name === "logbook" && entryId) query.set("log", entryId);
+    history.replaceState(null, "", window.location.pathname + (String(query) ? "?" + query : ""));
     // A renderer created only now (a phone starts on the list) frames whoever is busy.
-    if (scene.setVisible(!on) && window.matchMedia("(max-width: 640px)").matches) {
+    if (scene.setVisible(name === "scene") && window.matchMedia("(max-width: 640px)").matches) {
       scene.focus(Object.keys(model).filter(function (id) { return model[id].state !== "idle" && model[id].avatarKind !== "room"; }));
     }
   }
@@ -234,11 +257,9 @@
     var note = document.getElementById("sceneNote");
     note.textContent = "The 3D office is unavailable: " + WHY[reason] + ". Showing the list instead.";
     note.hidden = false;
-    showList(true);
+    if (view !== "logbook") showView("list");
   });
-  viewList.addEventListener("click", function () { showList(true); });
-  viewScene.addEventListener("click", function () { showList(false); });
-  showList(window.matchMedia("(max-width: 640px)").matches);
+  Object.keys(VIEWS).forEach(function (name) { VIEWS[name].button.addEventListener("click", function () { showView(name); }); });
 
   /* ---- an avatar clicked in the scene opens a small card: what it is doing, how busy it has been, and a same-origin link from ids ---- */
   var card = document.getElementById("card");
@@ -410,6 +431,10 @@
     if (idle.length) scene.say(pick(idle), pick(["Aww, the cat! \uD83D\uDC08", "Who's a good kitty?", "Look, it's asleep"]), 3500);
   }, 7000);
   document.addEventListener("visibilitychange", function () { stage.classList.toggle("paused", document.hidden); });
+
+  var asked = new URLSearchParams(window.location.search);
+  if (asked.get("view") === "logbook") showView("logbook", asked.get("log"));
+  else showView(viewScene.disabled || window.matchMedia("(max-width: 640px)").matches ? "list" : "scene");
 
   setConn(false);
   connect();

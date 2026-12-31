@@ -5453,9 +5453,9 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 - **Evidence:** `src/Agent42.Backend/Canvas/CanvasQuestionWaiters.cs`, `src/Agent42.Backend/Canvas/CanvasService.Questions.cs`, `tests/Agent42.Tests/CanvasQuestionWaitTests.cs`
 - **Verified:** 2026-12-13
 
-### `/canvas/` carries `frame-ancestors 'self'` from a middleware, not from the page (ADR 0168)
+### `/canvas/` and `/office/` carry `frame-ancestors 'self'` from a middleware, not from the page (ADR 0168, 0185)
 
-- **Claim:** The owner canvas page has a one-click consequential action, so `CanvasPageHeaders.UseCanvasPageHeaders()` sets `Content-Security-Policy: frame-ancestors 'self'` on every `/canvas` response, and it must be installed BEFORE `UseDefaultFiles()` in every host (Program.cs and DevHost; a `<meta>` CSP cannot carry `frame-ancestors`). the share viewer page, the fleet page and the rest must NOT inherit it. `StaticAssetsServerFixture` mirrors the order.
+- **Claim:** The owner canvas page and the office page (it deletes logbook entries) have consequential actions, so `CanvasPageHeaders.UseCanvasPageHeaders()` sets `Content-Security-Policy: frame-ancestors 'self'` on every `/canvas` and `/office` response, and it must be installed BEFORE `UseDefaultFiles()` in every host (Program.cs and DevHost; a `<meta>` CSP cannot carry `frame-ancestors`). the share viewer page, the fleet page and the rest must NOT inherit it. `StaticAssetsServerFixture` mirrors the order.
 - **Evidence:** `src/Agent42.Backend/Canvas/CanvasPageHeaders.cs`, `tests/Agent42.Tests/CanvasQuestionTests.cs`, `tests/Agent42.Tests/CanvasPageAssetsTests.cs`
 - **Verified:** 2026-12-13
 
@@ -5571,4 +5571,16 @@ for a windowed per-chat chat (`PersistTruncationAsync` is a persist site).
 
 - **Claim:** only turns through `ChatTurnRunner` are observed for free. A new run path (another reserved reminder, a new background turn) must pass a `presenceSource` to `RunBackgroundTurnAsync`, call `BeginPresence`, or take `IRunPresence` in the Backend, and `End` it on success and failure. Fleet and background **result** turns pass none on purpose. A silent run sends nothing for its whole length, so page timeouts must not settle a `channel` avatar early.
 - **Evidence:** `src/Agent42.Agents/Conversations/AgentGrain.Presence.cs`, `src/Agent42.Backend/Office/RunPresence.cs`, `src/Agent42.Backend/ChatGateway/ChatTurnPipeline.Turn.cs`
+- **Verified:** 2026-12-28
+
+### An automatic logbook write is an upsert on a source key, and a failed one is never retried by keeping an in-flight marker (ADR 0185)
+
+- **Claim:** every path that settles a piece of work calls `ILogbookWriter` with the same `SourceKey`, so a second settle updates the entry instead of adding one; a new source needs a key that is stable across retries. Only `Daily` sources count runs, so those are never written twice for one run. Agent-run and inbound email mint a new conversation per call, so they are keyed by agent. Do not keep a fleet marker because its entry failed: `CountOtherReplicasAsync` counts markers against `MaxConcurrentTasks`, and two kept ones refuse every user's next task.
+- **Evidence:** `src/Agent42.Agents/Logbook/LogbookWriter.cs`, `src/Agent42.Backend/Fleet/FleetTaskService.cs`, `tests/Agent42.Tests/LogbookSourceTests.cs`
+- **Verified:** 2026-12-28
+
+### Deleting a chat removes its logbook entries from the endpoint, not from `PurgeAsync` (ADR 0185)
+
+- **Claim:** the retention sweep shares `AgentGrain.PurgeAsync` and must keep the entries, so the removal sits in the `DELETE` endpoints, after the purge returned: the purge queues behind a run in flight, which would otherwise write its entry after the removal.
+- **Evidence:** `src/Agent42.Backend/Conversations/AgentApi.Conversations.cs`, `tests/Agent42.Tests/LogbookSourceTests.cs` (`TheRetentionSweep_KeepsTheEntries`)
 - **Verified:** 2026-12-28

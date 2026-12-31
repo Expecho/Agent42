@@ -304,6 +304,9 @@ public sealed class MailWatchGrainTests(SharedClusterFixture fixture) : SharedCl
         Assert.True(await agent.RedriveMailWatchAsync()); // nothing to settle
         var presence = Cluster.Silos.SelectMany(s => Cluster.GetSiloServiceProvider(s.SiloAddress).GetRequiredService<RecordingRunPresence>().RunsFor("mw-pending-ok"));
         Assert.Contains(presence, r => r.Source == "mail" && r.Failed == false);
+        var user = agent.GetPrimaryKeyString().Split('/')[0];
+        var logged = await Agent42.Backend.LogbookReader.ReadAsync(Cluster.GrainFactory, user, new LogbookQuery(null, null, null, null, null, null, 0), null, 10);
+        Assert.Equal((LogbookKinds.Mail, "Gmail watch", LogbookOutcomes.Done), Assert.Single(logged.Entries.Select(e => (e.Kind, e.Title, e.Outcome))));
     }
 
     [Fact]

@@ -589,6 +589,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
     {
         await ApplyWebPageReaderAvailabilityAsync(turn);
         var presence = BeginPresence(presenceSource);
+        var logbook = BeginLogbook(presenceSource);
         try
         {
             // Reuse the full chat turn core by DRAINING it. ChatCoreAsync already does the no-model guard,
@@ -602,11 +603,16 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             {
                 reply.Observe(evt);
                 presence?.OnEvent(evt);
+                logbook?.Observe(evt);
             }
 
             // Ended here: a push or a chat delivery that fails below is not a failed run.
             presence?.End(failed: false);
             presence = null;
+            if (logbook is not null)
+            {
+                await logbook.EndAsync(reply.Text, failed: false);
+            }
 
             // Away-reply push (ADR 0028): an agent-run turn completed with a real reply and no live client
             // was watching. INSIDE the try, after the drain — so a faulted turn (caught below) never
@@ -641,6 +647,11 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             _logger.LogError(
                 ex, "Agent grain {GrainKey} failed a background (agent-run or fleet result) turn", this.GetPrimaryKeyString());
             presence?.End(failed: true);
+            if (logbook is not null)
+            {
+                await logbook.EndAsync("The run failed.", failed: true);
+            }
+
             return false;
         }
     }
@@ -1878,7 +1889,17 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
             return;
         }
 
-        var response = await RunPresentReminderAsync(info.Prompt, turn);
+        var startedAt = _timeProvider.GetUtcNow();
+        AgentResponse response;
+        try
+        {
+            response = await RunPresentReminderAsync(info.Prompt, turn);
+        }
+        catch
+        {
+            await LogReminderAsync(reminderName, info.Prompt, startedAt, "The run failed.", failed: true);
+            throw;
+        }
 
         // Retention (ADR 0016), same as the chat path. This site does not delegate to PersistTurnUnlessEphemeralAsync
         // (a fired reminder is never ephemeral, so it needs no guard and always indexes), but it shares the persist tail.
@@ -1889,6 +1910,7 @@ public sealed partial class AgentGrain : Grain, IAgentGrain, IRemindable
         await RecordReminderFiredAsync(reminderName);
 
         await WriteSessionAndIndexAsync(pruned);
+        await LogReminderAsync(reminderName, info.Prompt, startedAt, LastAssistantText(response), failed: false);
 
         // Consume site 2 of 2 (ADR 0066), and the one that is easy to miss: this method does NOT drain
         // ChatCoreAsync — it calls _agent.RunAsync directly and does its own serialize/write/index —

@@ -1,0 +1,118 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Logging;
+
+namespace Agent42.Agents;
+
+/// <summary>One finished piece of work, as its source knows it. The writer trims it and builds the entry.</summary>
+/// <param name="SourceKey">What makes the work unique for this user. The same key again updates the entry.</param>
+/// <param name="Daily">The source repeats: one entry per key and local day, with a run count.</param>
+public sealed record LogbookWork(string Kind, string SourceKey, string AuthorId, string Author, string? Title, string? Summary, string Outcome, bool Daily = false)
+{
+    public string? Actor { get; init; }
+
+    public string? Project { get; init; }
+
+    public IReadOnlyList<LogbookLink> Links { get; init; } = [];
+
+    public string? SourceConversationId { get; init; }
+
+    public string? SourceTaskId { get; init; }
+
+    public DateTimeOffset? StartedAt { get; init; }
+
+    public DateTimeOffset? FinishedAt { get; init; }
+}
+
+/// <summary>Where finished work is logged (ADR 0185). Implementations never throw and never hold a run up for long.</summary>
+public interface ILogbookWriter
+{
+    /// <summary>Stores the work. Returns the entry's id, or null when nothing was stored.</summary>
+    Task<string?> WriteAsync(string userId, LogbookWork work);
+}
+
+/// <summary>
+/// Writes to the logbook grains. A failed or slow write loses that entry: a log is never worth failing the work it describes. Logs ids only.
+/// </summary>
+public sealed class LogbookWriter(
+    IGrainFactory grains, ILogger<LogbookWriter> logger, TimeProvider? time = null, TimeSpan? timeout = null) : ILogbookWriter
+{
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeSpan _timeout = timeout ?? TimeSpan.FromSeconds(5);
+
+    public async Task<string?> WriteAsync(string userId, LogbookWork work)
+    {
+        try
+        {
+            // Real time, not the injected clock: this bounds a wait.
+            var (id, status) = await StoreAsync(userId, work).WaitAsync(_timeout);
+            if (status == LogbookWriteStatus.Written)
+            {
+                return id;
+            }
+
+            logger.LogInformation("Logbook: a {Kind} entry was not kept (cleared, expired or the month is full)", work.Kind);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Logbook: a {Kind} entry could not be written", work.Kind);
+        }
+
+        return null;
+    }
+
+    private async Task<(string Id, LogbookWriteStatus Status)> StoreAsync(string userId, LogbookWork work)
+    {
+        var finished = work.FinishedAt ?? _time.GetUtcNow();
+        var started = work.StartedAt ?? finished;
+        var (month, key) = (LogbookMonths.Of(started), work.SourceKey);
+        if (work.Daily)
+        {
+            var day = await LocalDayAsync(userId, finished);
+            (month, key) = (day[..7], $"{key}:{day}");
+        }
+
+        if (LogbookMonths.IsExpired(month, _time.GetUtcNow()))
+        {
+            return ("", LogbookWriteStatus.Dropped);
+        }
+
+        var entry = Build(work, IdOf(month, key), started, finished);
+        var cleared = await grains.GetGrain<ILogbookGrain>(userId).OpenMonthAsync(month, entry.Project);
+        return (entry.Id, await grains.Month(userId, month).UpsertAsync(entry, work.Daily, cleared));
+    }
+
+    private static LogbookEntry Build(LogbookWork work, string id, DateTimeOffset started, DateTimeOffset finished) => new()
+    {
+        Id = id,
+        Kind = work.Kind,
+        AuthorId = work.AuthorId,
+        Author = LogbookLimits.FirstLine(work.Author, LogbookLimits.MaxTitle),
+        Actor = work.Actor,
+        Title = LogbookLimits.FirstLine(work.Title, LogbookLimits.MaxTitle) is { Length: > 0 } title ? title : "Untitled",
+        Summary = LogbookLimits.Cut(work.Summary, work.Kind is LogbookKinds.Agent or LogbookKinds.Chat ? LogbookLimits.MaxSummary : LogbookLimits.MaxAutoSummary),
+        Outcome = work.Outcome,
+        Project = LogbookLimits.FirstLine(work.Project, LogbookLimits.MaxProject) is { Length: > 0 } project ? project : null,
+        Links = work.Links.Where(l => LogbookLimits.IsAllowedUrl(l.Url)).Take(LogbookLimits.MaxLinks)
+            .Select(l => l with { Label = LogbookLimits.FirstLine(l.Label, LogbookLimits.MaxLinkLabel) }).ToList(),
+        SourceConversationId = work.SourceConversationId,
+        SourceTaskId = work.SourceTaskId,
+        StartedAt = started,
+        FinishedAt = finished,
+    };
+
+    private static string IdOf(string month, string key)
+        => month.Replace("-", "", StringComparison.Ordinal) + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)).AsSpan(0, 16));
+
+    // The user's own day, so an evening run does not land on tomorrow's entry. UTC when no zone is stored or this host does not know it.
+    private async Task<string> LocalDayAsync(string userId, DateTimeOffset at)
+    {
+        var zoneId = (await grains.GetGrain<IUserProfileGrain>(userId).GetAsync()).TimeZone;
+        if (!string.IsNullOrEmpty(zoneId) && TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var zone))
+        {
+            at = TimeZoneInfo.ConvertTime(at, zone);
+        }
+
+        return at.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

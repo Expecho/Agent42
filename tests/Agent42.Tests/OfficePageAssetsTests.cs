@@ -19,6 +19,7 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
     [InlineData("/office/office-scene.js", "javascript")]
     [InlineData("/office/scene-proxy.js", "javascript")]
     [InlineData("/office/roster.js", "javascript")]
+    [InlineData("/office/logbook.js", "javascript")]
     [InlineData("/office/scene/renderer.js", "javascript")]
     [InlineData("/office/scene/layout.js", "javascript")]
     [InlineData("/office/scene/furniture.js", "javascript")]
@@ -121,16 +122,18 @@ public sealed class OfficePageAssetsTests(StaticAssetsServerFixture fixture) : I
         Assert.Contains("charAt(0) === \"/\" && s.ref.charAt(1) !== \"/\"", Read("office/roster.js"), StringComparison.Ordinal);
     }
 
-    // ADR 0184: the timeline reads the stored history, clears it only after an in-page confirm, and links same-origin only.
+    // ADR 0185: the logbook holds text agents wrote. It confirms a delete in the page, and links only to https or this site.
     [Fact]
-    public void Timeline_IsLoaded_ConfirmsAClear_AndLinksSameOrigin()
+    public void Logbook_IsLoaded_ConfirmsADelete_AndChecksItsLinks()
     {
-        var js = Read("office/timeline.js");
-        Assert.Contains("src=\"timeline.js\"", Read("office/index.html"), StringComparison.Ordinal);
-        Assert.Contains("window.OfficeTimeline(", Read("office/office.js"), StringComparison.Ordinal);
-        Assert.Contains("fetch(\"/api/office/timeline\", { method: \"DELETE\" })", js, StringComparison.Ordinal);
-        Assert.Contains("charAt(0) === \"/\" && entry.ref.charAt(1) !== \"/\"", js, StringComparison.Ordinal);
-        Assert.DoesNotContain("confirm(", js, StringComparison.Ordinal);
+        var js = Read("office/logbook.js");
+        Assert.Contains("src=\"logbook.js\"", Read("office/index.html"), StringComparison.Ordinal);
+        Assert.Contains("id=\"viewLogbook\"", Read("office/index.html"), StringComparison.Ordinal);
+        Assert.Contains("window.OfficeLogbook(", Read("office/office.js"), StringComparison.Ordinal);
+        Assert.Contains("link.url.charAt(0) === \"/\" && link.url.charAt(1) !== \"/\"", js, StringComparison.Ordinal);
+        Assert.Contains("link.url.indexOf(\"https://\") !== 0) return", js, StringComparison.Ordinal);
+        Assert.Contains("noopener noreferrer", js, StringComparison.Ordinal);
+        Assert.DoesNotContain("window.confirm", js, StringComparison.Ordinal);
     }
 
     // ADR 0173 amendment (sub-actors): the hub's idle purge sends no signal, so the page must drop a silent canvas-actor avatar itself, and a

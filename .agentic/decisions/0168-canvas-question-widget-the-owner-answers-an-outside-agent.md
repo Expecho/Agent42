@@ -6,6 +6,7 @@ tags: [canvas, question, input, owner, agents, egress, clickjacking, grains]
 supersedes: []
 extends: [0166, 0133, 0089]
 amends: []
+amended_by: [0185] # frame-ancestors 'self' also covers /office
 ---
 
 # Canvas question widget: the owner answers an outside agent

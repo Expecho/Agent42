@@ -211,6 +211,12 @@ public static partial class AgentApi
             await analyzer.PurgeAsync();
         }
 
+        if (outcome is FleetOutcome.Ok or FleetOutcome.NotFound)
+        {
+            // Its logbook entry holds the request and the result (ADR 0185). Also for a task already gone, so a delete that failed here can be repeated.
+            await LogbookReader.RemoveBySourceAsync(grains, userId, null, id);
+        }
+
         return FleetOutcomeResult(outcome, "The task is running, stop it first.");
     }
 

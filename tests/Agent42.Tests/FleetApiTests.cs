@@ -86,6 +86,28 @@ public sealed class FleetApiTests(FleetApiFixture fixture) : SharedClusterTests<
             StartedAt = DateTimeOffset.UtcNow,
         });
 
+    // ADR 0185: deleting a task takes its logbook entry with it, and nothing else.
+    [Fact]
+    public async Task Delete_RemovesTheTasksLogbookEntry()
+    {
+        const string user = "fleet-logbook-delete";
+        await SaveTaskAsync(user, "log-1", FleetTaskStatus.Done, "r");
+        var month = LogbookMonths.Of(DateTimeOffset.UtcNow);
+        await Cluster.GrainFactory.GetGrain<ILogbookGrain>(user).OpenMonthAsync(month, null);
+        var shard = Cluster.GrainFactory.Month(user, month);
+        await shard.UpsertAsync(new LogbookEntry { Id = "a", SourceTaskId = "log-1", FinishedAt = DateTimeOffset.UtcNow }, false, null);
+        await shard.UpsertAsync(new LogbookEntry { Id = "b", SourceTaskId = "log-2", FinishedAt = DateTimeOffset.UtcNow }, false, null);
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Delete, "/api/fleet/tasks/log-1", user)).StatusCode);
+
+        Assert.Null(await shard.GetAsync("a"));
+        Assert.NotNull(await shard.GetAsync("b"));
+
+        // A task that is already gone: repeating a delete whose logbook step failed still cleans up.
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Delete, "/api/fleet/tasks/log-2", user)).StatusCode);
+        Assert.Null(await shard.GetAsync("b"));
+    }
+
     // ADR 0152: recoverOf starts a new task on an unfinished task's workspace, through the same route.
     [Fact]
     public async Task Submit_RecoverOf_StartsATaskThatSharesTheWorkspace()

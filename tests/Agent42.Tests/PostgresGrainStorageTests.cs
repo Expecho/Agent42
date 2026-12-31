@@ -162,7 +162,16 @@ public sealed class PostgresGrainStorageTests(PostgresFixture postgres)
     }
 
     /// <summary>Every persisted state root that can be built without arguments, as listed for the Cosmos path.</summary>
-    public static TheoryData<string> StateRoots() => GrainStorageSerializerTests.PersistedTypeNames();
+    public static IEnumerable<object[]> StateRoots()
+    {
+        foreach (object[] row in (System.Collections.IEnumerable)GrainStorageSerializerTests.PersistedTypeNames())
+        {
+            if (typeof(AgentGrainState).Assembly.GetType((string)row[0])?.GetConstructor(Type.EmptyTypes) is not null)
+            {
+                yield return row;
+            }
+        }
+    }
 
     [DockerTheory]
     [MemberData(nameof(StateRoots))]

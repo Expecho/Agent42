@@ -55,7 +55,7 @@ public static class PersistOrderLog
 
 /// <summary>
 /// Wraps the memory grain storage so every state write is recorded in <see cref="PersistOrderLog"/> before it is
-/// forwarded. Reads and clears pass straight through.
+/// forwarded. Reads and clears pass straight through. The logbook's writes (ADR 0185) are no part of a turn's persist, so they are left out.
 /// </summary>
 public sealed class RecordingGrainStorage(IGrainStorage inner) : IGrainStorage
 {
@@ -64,7 +64,11 @@ public sealed class RecordingGrainStorage(IGrainStorage inner) : IGrainStorage
 
     public Task WriteStateAsync<T>(string stateName, GrainId grainId, IGrainState<T> grainState)
     {
-        PersistOrderLog.Record(PersistOrderLog.UserOf(grainId.Key.ToString() ?? ""), PersistOrderLog.Write);
+        if (!stateName.StartsWith("logbook", StringComparison.Ordinal))
+        {
+            PersistOrderLog.Record(PersistOrderLog.UserOf(grainId.Key.ToString() ?? ""), PersistOrderLog.Write);
+        }
+
         return inner.WriteStateAsync(stateName, grainId, grainState);
     }
 

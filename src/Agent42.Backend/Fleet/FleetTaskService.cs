@@ -44,7 +44,8 @@ public sealed partial class FleetTaskService(
     IOfficeActivity? office = null,
     IReplicaIdentity? replica = null,
     InFlightMarkers? markers = null,
-    IGrainFactory? grains = null) : IHostedService, IInFlightWork, IInFlightFinalizer, IReplicaWorkEndpoint
+    IGrainFactory? grains = null,
+    ILogbookWriter? logbook = null) : IHostedService, IInFlightWork, IInFlightFinalizer, IReplicaWorkEndpoint
 {
     /// <summary>The usage dashboard's application dimension for fleet tokens (ADR 0031).</summary>
     public const string ApplicationName = "Agent42 fleet";
@@ -523,6 +524,7 @@ public sealed partial class FleetTaskService(
 
         var interrupted = InterruptedCopy(current, record.FinishedAt);
         await store.SaveTaskAsync(interrupted, cancellationToken);
+        await LogTaskAsync(interrupted);
         return interrupted;
     }
 
@@ -548,8 +550,15 @@ public sealed partial class FleetTaskService(
             return InFlightOutcome.Live;
         }
 
-        if (await store.GetTaskAsync(marker.UserId, marker.Id, cancellationToken) is not { Status: FleetTaskStatus.Running } record)
+        if (await store.GetTaskAsync(marker.UserId, marker.Id, cancellationToken) is not { } record)
         {
+            return InFlightOutcome.Settled;
+        }
+
+        if (record.Status != FleetTaskStatus.Running)
+        {
+            // The owner died between the final save and removing its marker, so the entry may be missing too. The same key, so never a second one.
+            await LogTaskAsync(record);
             return InFlightOutcome.Settled;
         }
 
@@ -559,7 +568,9 @@ public sealed partial class FleetTaskService(
             return InFlightOutcome.Live;
         }
 
-        await store.SaveTaskAsync(InterruptedCopy(record, null), cancellationToken);
+        var interrupted = InterruptedCopy(record, null);
+        await store.SaveTaskAsync(interrupted, cancellationToken);
+        await LogTaskAsync(interrupted);
         return InFlightOutcome.Settled;
     }
 
