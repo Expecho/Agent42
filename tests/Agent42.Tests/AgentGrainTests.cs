@@ -3745,6 +3745,19 @@ public sealed class AgentGrainTests(SharedClusterFixture fixture) : SharedCluste
         Assert.DoesNotContain("mcp_tool_b", registered);
     }
 
+    // Two tools of one name fail the model call, and logbook is on by default (ADR 0185).
+    [Fact]
+    public async Task AnMcpToolNamedLogWork_ReplacesTheBuiltIn()
+    {
+        await using var cluster = await NewClusterWithMcpToolsAsync(FakeMcpTool(LogbookReport.ToolName));
+        var agent = cluster.GrainFactory.GetGrain<IAgentGrain>("mcp-log-work");
+
+        var schemas = Answer(await CollectAsync(agent.ChatAsync(FakeChatClient.ToolSchemaDumpMarker, TestSiloConfigurator.DefaultModel)));
+
+        var tool = Assert.Single(schemas.Split('\n'), line => line.Contains("{\"Name\":\"log_work\"", StringComparison.Ordinal));
+        Assert.Contains("a remote MCP server tool", tool, StringComparison.Ordinal);
+    }
+
     // AC5 (ADR 0104): one server's tools reach the model sorted by name, whatever order the server listed them in,
     // so the cached tools prefix is stable across activations. Servers keep their configured order.
     [Fact]

@@ -70,6 +70,8 @@ public sealed class LogbookMcpTools(IHttpContextAccessor http)
             Actor = author.Actor,
             Project = project,
             Links = LogbookReport.Links(links),
+            // An entry stays in the month it was made in, so a correction from a later month keeps its place there.
+            FinishedAt = earlier is not null && LogbookMonths.OfId(earlier.Id) != LogbookMonths.Of(now) ? earlier.FinishedAt : null,
             StartedAt = startedMinutesAgo is { } minutes ? now.AddMinutes(-minutes) : earlier?.StartedAt,
         });
         if (id is null)

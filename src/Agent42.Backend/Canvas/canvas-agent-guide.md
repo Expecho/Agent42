@@ -27,7 +27,6 @@ This guide is the same text for every Agent42 host. Replace `<host>` with the ho
 | `canvas_set_widget_tags` | Set or clear the tags of a widget you wrote (the whole list, `[]` clears) |
 | `canvas_remove_widget` | Remove a widget you wrote |
 | `canvas_retire_actor` | Tell the person a sub-actor (see "Several agents under one key") is finished; it only affects its avatar |
-
 | `log_work` | Add one entry to the person's logbook when a piece of work ends (see "Log finished work") |
 
 Each tool's description lists the exact content format per kind: read it before writing.

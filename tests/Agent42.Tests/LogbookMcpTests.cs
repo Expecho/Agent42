@@ -47,7 +47,12 @@ public sealed class LogbookMcpTests(CanvasMcpFixture fixture) : SharedClusterTes
 
         var (text, isError) = await CallAsync(key, new
         {
-            title = "Fix the importer", outcome = "partial", summary = "Two tests **still** fail.", project = "agent42", actor = "reviewer", startedMinutesAgo = 30,
+            title = "Fix the importer",
+            outcome = "partial",
+            summary = "Two tests **still** fail.",
+            project = "agent42",
+            actor = "reviewer",
+            startedMinutesAgo = 30,
             links = new object[] { new { url = "https://example.com/pr/1", label = "PR" }, new { url = "/canvas/?c=1" } },
         });
 
@@ -72,6 +77,23 @@ public sealed class LogbookMcpTests(CanvasMcpFixture fixture) : SharedClusterTes
 
         var entry = Assert.Single(await EntriesAsync(user));
         Assert.Equal(("Final", LogbookOutcomes.Done, before.StartedAt, 1), (entry.Title, entry.Outcome, entry.StartedAt, entry.Runs));
+    }
+
+    [Fact]
+    public async Task ACorrectionFromALaterMonth_KeepsTheEntrysPlace()
+    {
+        var (user, key, agent) = await SeedAsync();
+        var writer = new LogbookWriter(Cluster.GrainFactory, Microsoft.Extensions.Logging.Abstractions.NullLogger<LogbookWriter>.Instance);
+        var id = await writer.WriteAsync(user, new LogbookWork(LogbookKinds.Agent, "old", agent.Id, "Claude", "Draft", "Half.", LogbookOutcomes.Partial)
+        {
+            FinishedAt = DateTimeOffset.UtcNow.AddDays(-40),
+        });
+        var before = Assert.Single(await EntriesAsync(user));
+
+        Assert.Equal(id, await LogAsync(key, new { title = "Final", outcome = "done", summary = "All.", entryId = id }));
+
+        var entry = Assert.Single(await EntriesAsync(user));
+        Assert.Equal(("Final", before.FinishedAt), (entry.Title, entry.FinishedAt));
     }
 
     // Another key of the same user, another user's key, an automatic entry and nonsense all read the same.

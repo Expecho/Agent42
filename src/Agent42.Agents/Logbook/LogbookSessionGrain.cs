@@ -52,8 +52,8 @@ public sealed class LogbookSessionGrain(ILogbookWriter writer, ILogger<LogbookSe
         _repo = report.Repo ?? _repo;
         if (_ended && report.Kind == LogbookSessionEventKind.Start)
         {
-            // A resumed session is a new stretch of work under the same id.
-            (_ended, _firstEvent, _toolCalls) = (false, null, 0);
+            // A resumed session is a new stretch of work under the same id, with an entry of its own: logging it says nothing about the one before.
+            (_ended, _covered, _entryId, _firstEvent, _toolCalls) = (false, false, null, null, 0);
         }
 
         _firstEvent ??= _time.GetUtcNow();
@@ -108,13 +108,14 @@ public sealed class LogbookSessionGrain(ILogbookWriter writer, ILogger<LogbookSe
         }
 
         var agentId = this.GetPrimaryKeyString().Split('/')[0];
+        var stretch = _firstEvent!.Value.ToUnixTimeMilliseconds();
         _entryId = await writer.WriteAsync(userId, new LogbookWork(
-            LogbookKinds.Session, $"session:{agentId}:{session}", agentId, agentName, _repo is null ? $"Session {session[..4]}" : $"Session in {_repo}", null,
+            LogbookKinds.Session, $"session:{agentId}:{session}:{stretch}", agentId, agentName, _repo is null ? $"Session {session[..4]}" : $"Session in {_repo}", null,
             LogbookOutcomes.Unreported)
         {
             Project = _repo,
             StartedAt = _firstEvent,
             FinishedAt = now,
-        }) ?? _entryId;
+        });
     }
 }

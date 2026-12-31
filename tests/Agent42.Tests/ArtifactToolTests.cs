@@ -217,6 +217,8 @@ public sealed class ArtifactToolTests(SharedClusterFixture fixture) : SharedClus
     {
         var agent = Agent("art-budget-user/conv");
         const int Size = 60 * 1024;
+        // The fake echoes the name of every tool into each answer, so without this the size measured grows with the tool catalog.
+        await agent.SetEnabledToolsAsync([ToolCatalog.Artifacts]);
         await Create(agent, Content(Size));
         var id = Assert.Single(await agent.GetArtifactsAsync()).Id;
         for (var v = 0; v < 10; v++)

@@ -75,10 +75,10 @@ public sealed class SiloRegistrationTests
         Assert.DoesNotContain(required, type => type.IsGenericType
             && (type.GetGenericTypeDefinition() == typeof(IPersistentState<>)
                 || type.GetGenericTypeDefinition() == typeof(ILogger<>)));
-        // The host's ports plus the two invariants the method supplies: nothing else, so the Ports list above
+        // The host's ports plus the invariants the method supplies: nothing else, so the Ports list above
         // cannot fall behind a new grain dependency.
         Assert.Equal(
-            Ports.Append(typeof(IUserSkillProvider)).Append(typeof(IDocumentIngestor)).Append(typeof(IUserWebSearchResolver)).OrderBy(t => t.Name),
+            Ports.Append(typeof(IUserSkillProvider)).Append(typeof(IDocumentIngestor)).Append(typeof(IUserWebSearchResolver)).Append(typeof(ILogbookWriter)).OrderBy(t => t.Name),
             required.Distinct().OrderBy(t => t.Name));
     }
 
@@ -91,6 +91,7 @@ public sealed class SiloRegistrationTests
         {
             typeof(IUserSkillProvider), typeof(IDocumentTextExtractor), typeof(DocumentChunker),
             typeof(DocumentIngestionService), typeof(IDocumentIngestor), typeof(IUserWebSearchResolver),
+            typeof(ILogbookWriter),
         })
         {
             Assert.Single(services, d => d.ServiceType == invariant);

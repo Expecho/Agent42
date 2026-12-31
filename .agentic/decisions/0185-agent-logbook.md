@@ -22,13 +22,17 @@ It replaces the timeline.
   `log_work` on the canvas key. Ordinary chats, chat-app conversations and `ask_agent` calls get no entry.
 - **Content**: an entry holds a title and the first 1000 characters of the result, with no model call. It stays in the user's own storage and is shown to
   the owner only: never on an office signal, a push, a share link or a log line, and never fed to a model.
+- **A chat logs only on request**: the selectable tool key `logbook` offers the same `log_work`, at most 3 entries a turn, not in incognito, Copilot,
+  `ask_agent`, eval or fleet runs. A user's own MCP tool called `log_work` replaces it. Like `canvas` it stays available in unattended turns, so an
+  untrusted email could prompt an entry; only the owner sees it, and links are limited to https and this site.
 - **`log_work` is write-only.** No tool reads the logbook, so one agent's text cannot steer another.
 - **Automatic writes are upserts on a key made from the source**, so a settle that runs twice leaves one entry. Repeating sources merge into one entry per
   local day with a run count: per conversation, and per agent for agent-run and email, which start a new conversation on every call.
 - **Storage**: one grain per user and month plus an index grain, on the existing provider. A month has a budget of 1.5 MB; over it the oldest
   summaries are cut, then writes are refused. An entry is never dropped silently to make room.
 - **Deleting a chat or fleet task by hand deletes its entries.** The automatic retention sweep keeps them.
-- **A session that ends without `log_work`** leaves a bare entry with the repo folder name, when it was substantial.
+- **A session that ends without `log_work`** leaves a bare entry with the repo folder name, when it was substantial. A resumed session is new work with
+  an entry of its own.
 
 ## Alternatives considered
 - **Merge the canvas and the office**: a board of what is current and a record of what is finished have opposite needs for expiry and replacement.

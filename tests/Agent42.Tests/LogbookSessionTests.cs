@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -42,9 +44,12 @@ public sealed class LogbookSessionTests(CanvasMcpFixture fixture) : SharedCluste
         await ReportAsync(client, "session_start");
         await ReportAsync(client, "tool_end", "Bash", times: LogbookSessionGrain.ToolCallsThatCount);
         await ReportAsync(client, "session_end");
+        var first = Assert.Single(await EntriesAsync(client));
+        Fixture.AdvanceClock(TimeSpan.FromMinutes(1));
         await ReportAsync(client, "session_end");
 
         var entry = Assert.Single(await EntriesAsync(client));
+        Assert.Equal(first.FinishedAt, entry.FinishedAt);
         Assert.Equal(
             (LogbookKinds.Session, "Claude", "Session in agent42", "", LogbookOutcomes.Unreported, "agent42"),
             (entry.Kind, entry.Author, entry.Title, entry.Summary, entry.Outcome, entry.Project));
@@ -95,16 +100,51 @@ public sealed class LogbookSessionTests(CanvasMcpFixture fixture) : SharedCluste
         Assert.Empty(await EntriesAsync(client));
     }
 
-    [Fact]
-    public async Task WithoutAFolderName_ItIsNamedAfterItsId_AndAResumedSessionKeepsItsOneEntry()
+    // Logging one stretch says nothing about the other, whichever comes first.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(null)]
+    public async Task AResumedSession_IsNewWork(int? loggedStretch)
     {
         var client = await NewAsync();
         for (var stretch = 0; stretch < 2; stretch++)
         {
-            await ReportAsync(client, "session_start", repo: null);
-            await ReportAsync(client, "tool_end", "Bash", null, LogbookSessionGrain.ToolCallsThatCount);
-            await ReportAsync(client, "session_end", repo: null);
+            await ReportAsync(client, "session_start");
+            await ReportAsync(client, "tool_end", "Bash", $"stretch-{stretch}", LogbookSessionGrain.ToolCallsThatCount);
+            if (stretch == loggedStretch)
+            {
+                await ReportAsync(client, "tool_end", LogWork);
+            }
+
+            await ReportAsync(client, "session_end", repo: $"stretch-{stretch}");
+            Fixture.AdvanceClock(TimeSpan.FromMinutes(1));
         }
+
+        string[] expected = loggedStretch switch { 0 => ["stretch-1"], 1 => ["stretch-0"], _ => ["stretch-0", "stretch-1"] };
+        Assert.Equal(expected, (await EntriesAsync(client)).Select(e => e.Project!).Order());
+    }
+
+    // No grain factory at all stands in for a silo that cannot be reached.
+    [Fact]
+    public async Task ALogbookFailure_DoesNotChangeTheAnswer()
+    {
+        var http = new DefaultHttpContext { RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider() };
+        http.Items[CanvasMcpKeyGate.CallerItemKey] = new CanvasMcpCaller("u", new CanvasAgent { Id = "a", Name = "Claude" });
+        http.Request.Body = new MemoryStream("""{"event":"session_start","session":"abcdef12"}"""u8.ToArray());
+
+        var result = await OfficePresenceEndpoint.HandleAsync(http, new OfficePresenceLimiter(), CancellationToken.None);
+
+        Assert.Equal(StatusCodes.Status204NoContent, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task WithoutAFolderName_ItIsNamedAfterItsId()
+    {
+        var client = await NewAsync();
+        await ReportAsync(client, "session_start", repo: null);
+        await ReportAsync(client, "tool_end", "Bash", null, LogbookSessionGrain.ToolCallsThatCount);
+        await ReportAsync(client, "session_end", repo: null);
 
         var entry = Assert.Single(await EntriesAsync(client));
         Assert.Equal(("Session beef", (string?)null), (entry.Title, entry.Project));

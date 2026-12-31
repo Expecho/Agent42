@@ -434,4 +434,4 @@ public sealed class ToolSelectionApiTests(SharedApiFixture fixture) : SharedClus
         Assert.Equal([ToolCatalog.WebSearch, ToolCatalog.Location], state.State.Profile.EnabledTools);
         Assert.Equal("nl-NL", state.State.Profile.PreferredLanguage);
     }
-}
+}

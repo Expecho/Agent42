@@ -23,7 +23,7 @@ An entry has a title, how the work ended, the first 1000 characters of the resul
 
 An agent with a [canvas key](canvas.md) can call **`log_work`** when it finishes something, with a title, an outcome (done, partly done or failed), a summary and links. The author is the key's agent. It can correct entries it logged itself, and it can never read the logbook.
 
-With the [Claude Code plugin](https://github.com/Expecho/Agent42/blob/main/tools/claude-code-plugin/README.md), a session that ends **without** logging anything leaves a bare entry named after the project folder, with the outcome "Not reported". That happens when it ran at least 10 tools, or at least one tool in 5 minutes or more. A session that is killed, or that was running while the server restarted, leaves none.
+With the [Claude Code plugin](https://github.com/Expecho/Agent42/blob/main/tools/claude-code-plugin/README.md), a session that ends **without** logging anything leaves a bare entry named after the project folder, with the outcome "Not reported". That happens when it ran at least 10 tools, or at least one tool in 5 minutes or more. A session that is killed, or that was running while the server restarted, leaves none. A resumed session counts as new work and can leave an entry of its own.
 
 ## From a chat
 

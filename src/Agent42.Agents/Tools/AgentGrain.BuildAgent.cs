@@ -390,6 +390,12 @@ public sealed partial class AgentGrain
                 continue;
             }
 
+            // The same clash with log_work (ADR 0185), a plausible name for a time-tracking server: the tool the user configured wins.
+            if (t.Name == LogbookReport.ToolName)
+            {
+                tools.RemoveAll(x => x.Name == LogbookReport.ToolName);
+            }
+
             tools.Add(WithDraftOnly(server, WithReauthNotice(server, WithUrlSeeding(server, WithElicitation(server, t)))));
         }
     }
