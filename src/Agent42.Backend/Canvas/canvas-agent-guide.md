@@ -27,8 +27,20 @@ This guide is the same text for every Agent42 host. Replace `<host>` with the ho
 | `canvas_set_widget_tags` | Set or clear the tags of a widget you wrote (the whole list, `[]` clears) |
 | `canvas_remove_widget` | Remove a widget you wrote |
 | `canvas_retire_actor` | Tell the person a sub-actor (see "Several agents under one key") is finished; it only affects its avatar |
+| `log_work` | Add one entry to the person's logbook when a piece of work ends (see "Log finished work") |
 
 Each tool's description lists the exact content format per kind: read it before writing.
+
+## Log finished work
+
+The canvas shows what is going on now; the **logbook** is the lasting record of what was done, kept about a year. When a piece of work ends, also
+when it failed, call `log_work` once: `title`, `outcome` (`done`, `partial` or `failed`), `summary` (what came out of it, at most 2000 characters)
+and optionally `project`, `links`, `startedMinutesAgo` and `actor`. It needs no canvas access.
+
+- One entry per piece of work, not per step. Use widgets for progress, and let them expire once the result is logged.
+- It returns an `entryId`. Pass it to correct that entry; you can change only entries your key logged with this tool.
+- Text over a limit is refused, not cut. At most 20 calls a minute per key.
+- You cannot read the logbook. Never put secrets, tokens or personal data in it.
 
 ## Widget kinds (content is plain text or a JSON string, depending on the kind)
 

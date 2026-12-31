@@ -740,9 +740,9 @@ public sealed class GrainStorageSerializerTests(SharedClusterFixture fixture) : 
             Assert.InRange(alone, 1, LogbookLimits.EstimateBytes(entry));
         }
 
-        var month = Serializer().Deserialize<LogbookMonthState>(Serializer().Serialize(new LogbookMonthState { Entries = [full], ClearedAt = at }));
+        var month = Serializer().Deserialize<LogbookMonthState>(Serializer().Serialize(new LogbookMonthState { Entries = [full], ClearedAt = at }))!;
         var index = Serializer().Deserialize<LogbookState>(Serializer().Serialize(
-            new LogbookState { Months = ["2026-12"], LastSeenAt = at, Projects = ["agent42"], ClearedAt = at }));
+            new LogbookState { Months = ["2026-12"], LastSeenAt = at, Projects = ["agent42"], ClearedAt = at }))!;
 
         var restored = Assert.Single(month.Entries);
         Assert.Equal(full.Links, restored.Links);

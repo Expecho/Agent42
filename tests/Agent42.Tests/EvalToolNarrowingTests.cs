@@ -75,6 +75,7 @@ public sealed class EvalToolNarrowingTests
     [InlineData(ToolCatalog.PushNotification)]
     [InlineData(ToolCatalog.Fleet)]
     [InlineData(ToolCatalog.Canvas)]
+    [InlineData(ToolCatalog.Logbook)]
     [InlineData(ToolCatalog.Background)]
     [InlineData(ToolCatalog.PastChats)]
     [InlineData(ToolCatalog.WebSearch)]

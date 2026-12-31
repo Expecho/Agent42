@@ -40,7 +40,7 @@ public static class OfficePresenceEndpoint
             return Results.StatusCode(StatusCodes.Status401Unauthorized);
         }
 
-        var signal = await ReadAsync(http.Request, caller.Agent.Id, ct);
+        var (signal, session) = await ReadAsync(http.Request, caller.Agent.Id, ct);
         if (!limiter.TryAcquire(caller.Agent.Id, signal?.Event))
         {
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
@@ -53,27 +53,47 @@ public static class OfficePresenceEndpoint
 
         // Optional: a host without the office accepts the report and shows nothing.
         http.RequestServices.GetService<IOfficeActivity>()?.Report(caller.UserId, signal);
+        if (session is not null)
+        {
+            await LogAsync(http.RequestServices, caller, session);
+        }
+
         return Results.NoContent();
     }
 
-    private static async Task<OfficeSignal?> ReadAsync(HttpRequest request, string agentId, CancellationToken ct)
+    // For the logbook (ADR 0185). The client waits a second or two at most, and what happens here never changes its answer.
+    private static async Task LogAsync(IServiceProvider services, CanvasMcpCaller caller, LogbookSessionEvent session)
+    {
+        try
+        {
+            await services.GetRequiredService<IGrainFactory>().GetGrain<ILogbookSessionGrain>($"{caller.Agent.Id}/{session.Session}")
+                .ReportAsync(caller.UserId, caller.Agent.Name, session).WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(OfficePresenceEndpoint)).LogWarning(ex, "Logbook: a session report was lost");
+        }
+    }
+
+    private static async Task<(OfficeSignal? Signal, LogbookSessionEvent? Session)> ReadAsync(HttpRequest request, string agentId, CancellationToken ct)
     {
         var buffer = new byte[MaxBytes + 1];
         var length = await request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
         if (length > MaxBytes)
         {
-            return null;
+            return default;
         }
 
         try
         {
             using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
-            return ExternalPresenceMapper.Map(document.RootElement, agentId);
+            var signal = ExternalPresenceMapper.Map(document.RootElement, agentId);
+            return (signal, signal is null ? null : ExternalPresenceMapper.MapSession(document.RootElement));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             // InvalidOperationException: a string holding half a surrogate pair parses, and throws when read.
-            return null;
+            return default;
         }
     }
 }

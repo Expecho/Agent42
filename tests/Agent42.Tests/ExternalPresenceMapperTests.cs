@@ -45,6 +45,7 @@ public sealed class ExternalPresenceMapperTests
     [InlineData("Task", OfficeStations.Meeting)]
     [InlineData("mcp__x__canvas_add_widget", OfficeStations.Whiteboard)]
     [InlineData("mcp__slack__post", OfficeStations.Phone)]
+    [InlineData("mcp__agent42-canvas__log_work", OfficeStations.Cabinets)]
     [InlineData("Bash", OfficeStations.Desk)]
     public void ATool_HasItsStation(string tool, string station)
         => Assert.Equal(station, Map(Body(OfficePresenceEvents.ToolStart, $",\"tool\":\"{tool}\""))!.Station);

@@ -209,6 +209,9 @@ public static class ToolCatalog
     /// <summary>Writing, listing and scheduling the user's own apps (ADR 0182). Running one is <see cref="AppKey"/>.</summary>
     public const string AppBuilder = "app_builder";
 
+    /// <summary><c>log_work</c> (ADR 0185): an entry in the user's logbook, on request. Appended last, stripped from <c>ask_agent</c>, like <see cref="Canvas"/>.</summary>
+    public const string Logbook = "logbook";
+
     /// <summary>
     /// The key prefix of one approved app. Unlike every other key it is NEVER implied by the <c>null == all</c>
     /// selection (ADR 0182, deliberately unlike ADR 0021): a new app is off everywhere until ticked.
@@ -271,7 +274,7 @@ public static class ToolCatalog
     public static IReadOnlyList<string> AllSelectableToolKeys { get; } =
         [
             WebSearch, Location, Scheduling, Skills, CodeInterpreter, Mcp, Memory, ReadWebDocument, PushNotification,
-            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background, Canvas, AppBuilder,
+            Artifacts, ReadDocument, BrowserTools, SharedState, PastChats, Fleet, Background, Canvas, AppBuilder, Logbook,
         ];
 
     // Maps a REGISTERED tool's Name to its logical key. get_date is deliberately absent (always-on).
@@ -311,6 +314,7 @@ public static class ToolCatalog
         [AppToolLimits.ScheduleName] = AppBuilder,
         [CanvasToolLimits.PushToolName] = Canvas,
         [CanvasToolLimits.UpdateToolName] = Canvas,
+        [LogbookReport.ToolName] = Logbook,
         [CodeInterpreter] = CodeInterpreter,
         [ClientToolLimits.GetCurrentLocation] = Location,
         ["schedule_prompt"] = Scheduling,
@@ -401,6 +405,8 @@ public static class ToolCatalog
         // AppBuilder (ADR 0182) is LAST for the same order-stability reason.
         new(AppBuilder, "App builder", RequiresHostedTools: false,
             Description: "Lets the assistant write and schedule small apps of your own. Each needs your approval, and is ticked separately."),
+        new(Logbook, "Logbook", RequiresHostedTools: false,
+            Description: "Lets the assistant add an entry to your logbook when you ask it to log something."),
     ];
 
     /// <summary>The logical key for a registered tool name, or null (e.g. <c>get_date</c>, or an unmapped tool).</summary>

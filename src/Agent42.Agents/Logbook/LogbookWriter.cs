@@ -9,6 +9,9 @@ namespace Agent42.Agents;
 /// <param name="Daily">The source repeats: one entry per key and local day, with a run count.</param>
 public sealed record LogbookWork(string Kind, string SourceKey, string AuthorId, string Author, string? Title, string? Summary, string Outcome, bool Daily = false)
 {
+    /// <summary>The stored entry to replace. The caller has checked that it is the author's own.</summary>
+    public string? EntryId { get; init; }
+
     public string? Actor { get; init; }
 
     public string? Project { get; init; }
@@ -65,7 +68,10 @@ public sealed class LogbookWriter(
     {
         var finished = work.FinishedAt ?? _time.GetUtcNow();
         var started = work.StartedAt ?? finished;
-        var (month, key) = (LogbookMonths.Of(started), work.SourceKey);
+        // An agent says itself when it started, so its entry goes under the month it was written in.
+        var written = work.Kind is LogbookKinds.Agent or LogbookKinds.Chat or LogbookKinds.Session;
+        var (month, key) = (LogbookMonths.Of(written ? finished : started), work.SourceKey);
+        month = work.EntryId is null ? month : LogbookMonths.OfId(work.EntryId)!;
         if (work.Daily)
         {
             var day = await LocalDayAsync(userId, finished);
@@ -77,7 +83,7 @@ public sealed class LogbookWriter(
             return ("", LogbookWriteStatus.Dropped);
         }
 
-        var entry = Build(work, IdOf(month, key), started, finished);
+        var entry = Build(work, work.EntryId ?? IdOf(month, key), started, finished);
         var cleared = await grains.GetGrain<ILogbookGrain>(userId).OpenMonthAsync(month, entry.Project);
         return (entry.Id, await grains.Month(userId, month).UpsertAsync(entry, work.Daily, cleared));
     }

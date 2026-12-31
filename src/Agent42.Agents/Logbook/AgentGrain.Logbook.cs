@@ -26,6 +26,13 @@ public sealed partial class AgentGrain
         }
     }
 
+    private LogbookTools? _logbookTools;
+
+    // Resolved optionally, like the canvas port: a host without a logbook gets "not available" from the tool.
+    private LogbookTools LogbookTools => _logbookTools ??= new LogbookTools(
+        ServiceProvider.GetService(typeof(ILogbookWriter)) as ILogbookWriter, _userId, ConversationIdFromGrainKey(this.GetPrimaryKeyString()),
+        () => _state.State.AgentName);
+
     // Resolved optionally, as the office's port is. A null source is a run that is logged by its own service, or not at all.
     private LogbookRun? BeginLogbook(string? presenceSource)
         => presenceSource is not null && ServiceProvider.GetService(typeof(ILogbookWriter)) is ILogbookWriter writer
@@ -77,7 +84,7 @@ public sealed partial class AgentGrain
         try
         {
             // Bounded like the write itself: the run's push and delivery wait for this.
-            var listed = await GrainFactory.GetGrain<IConversationIndexGrain>(_userId).GetConversationsAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            var listed = await GrainFactory.GetGrain<IConversationIndexGrain>(_userId).GetConversationsAsync().WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None);
             return listed.FirstOrDefault(c => c.Id == conversationId)?.Title;
         }
         catch (Exception ex)

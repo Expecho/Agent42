@@ -25,7 +25,12 @@ characters; turn it off with the `send_repo` setting).
 Never sent: prompts, tool input or output, file paths, the transcript, or any message. A session started in your home folder sends no
 folder name (it would be your account name).
 
-Your office shows the session while it lives and keeps nothing of it afterwards.
+Your office shows the session while it lives. When it ends without having called `log_work`, and it was more than a quick look, your logbook keeps
+one entry for about a year: the folder name, when it ran and how long. With `send_repo` off the entry has no folder name. You can delete it on
+`/office/`.
+
+To get a useful entry instead, connect the canvas MCP server too and tell Claude Code (for example in your `CLAUDE.md`) to call `log_work` once when a
+piece of work ends.
 
 Claude Code has no hook for some things, so the avatar can lag:
 

@@ -24,6 +24,7 @@ public sealed class CanvasMcpFixture : SharedApiFixture
         builder.Services.AddSingleton<ICanvasBlobs, InMemoryCanvasBlobs>();
         builder.Services.AddSingleton<IOfficeActivity>(Hub);
         builder.Services.AddCanvasService();
+        builder.Services.AddSingleton<ILogbookWriter, LogbookWriter>();
         builder.Services.AddAgentMcpServer();
     }
 

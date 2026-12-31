@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Agent42.Agents;
 
 namespace Agent42.Backend;
@@ -41,13 +42,15 @@ public static class AgentMcpServerRegistration
     public static void AddAgentMcpServer(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
+        services.TryAddSingleton<LogbookWriteLimiter>();
         // ONE server for both prefixes (plan-canvas S0: a second AddMcpServer leaks every tool onto every prefix). Both
         // tool types are registered and McpSurfaceScope narrows the listing per request path, failing closed.
         services.AddMcpServer()
             .WithHttpTransport(o => o.ConfigureSessionOptions = McpSurfaceScope.NarrowAsync)
             .WithMessageFilters(f => f.AddIncomingFilter(McpClientLog.ClientInfoFilter))
             .WithTools<AgentMcpTools>()
-            .WithTools<CanvasMcpTools>();
+            .WithTools<CanvasMcpTools>()
+            .WithTools<LogbookMcpTools>();
     }
 
     /// <summary>
