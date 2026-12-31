@@ -378,6 +378,11 @@ public sealed class TurnContext
         }
     }
 
+    private int _logbookWrites;
+
+    /// <summary>Counts one <c>log_work</c> of this run (ADR 0185); false when the run has none left, or is closed.</summary>
+    public bool TryCountLogbookWrite() => !IsClosed && Interlocked.Increment(ref _logbookWrites) <= LogbookReport.MaxPerTurn;
+
     /// <summary>Counts a started fleet task. Ignored when closed.</summary>
     public void RecordFleetStart()
     {

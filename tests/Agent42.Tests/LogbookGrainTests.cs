@@ -8,7 +8,7 @@ public sealed class LogbookGrainTests(SharedClusterFixture fixture) : SharedClus
 {
     private static readonly LogbookQuery Everything = new(null, null, null, null, null, null, 10_000);
 
-    private IServiceProvider Silo => Cluster.GetSiloServiceProvider(Cluster.Primary.SiloAddress);
+    private IServiceProvider Silo => Cluster.GetSiloServiceProvider(Cluster.Primary!.SiloAddress);
 
     private DateTimeOffset Now => Silo.GetRequiredService<TimeProvider>().GetUtcNow();
 

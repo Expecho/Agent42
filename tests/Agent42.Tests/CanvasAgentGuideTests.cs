@@ -51,7 +51,7 @@ public sealed class CanvasAgentGuideContentTests
             CanvasToolDescriptions.ListName, CanvasToolDescriptions.GetName, CanvasToolDescriptions.CreateName,
             CanvasToolDescriptions.AddWidgetName, CanvasToolDescriptions.UpdateWidgetName, CanvasToolDescriptions.RemoveWidgetName,
             CanvasToolDescriptions.AppendWidgetName, CanvasToolDescriptions.GetAnswerName, CanvasToolDescriptions.SetWidgetExpiryName,
-            CanvasToolDescriptions.SetWidgetTagsName, CanvasToolDescriptions.RetireActorName,
+            CanvasToolDescriptions.SetWidgetTagsName, CanvasToolDescriptions.RetireActorName, LogbookReport.ToolName,
         };
         var text = CanvasAgentGuide.Content;
 
@@ -68,7 +68,7 @@ public sealed class CanvasAgentGuideContentTests
 
     [Fact]
     public void McpToolSet_MatchesTheNamesTheGuideIsCheckedAgainst()
-        => Assert.Equal(11, McpSurfaceScope.AllowedFor("/api/canvas-mcp").Count);
+        => Assert.Equal(12, McpSurfaceScope.AllowedFor("/api/canvas-mcp").Count);
 
     // ADR 0166 amendment (sub-actors): the guide tells an agent the header, the argument, the retire tool and that a label grants nothing.
     [Fact]

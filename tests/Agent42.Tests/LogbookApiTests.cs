@@ -12,7 +12,7 @@ public sealed class LogbookApiTests(SharedApiFixture fixture) : SharedClusterTes
 {
     private const string IdHeader = "X-MS-CLIENT-PRINCIPAL-ID";
 
-    private ILogbookWriter Writer => Cluster.GetSiloServiceProvider(Cluster.Primary.SiloAddress).GetRequiredService<ILogbookWriter>();
+    private ILogbookWriter Writer => Cluster.GetSiloServiceProvider(Cluster.Primary!.SiloAddress).GetRequiredService<ILogbookWriter>();
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string uri, string user, object? body = null)
     {

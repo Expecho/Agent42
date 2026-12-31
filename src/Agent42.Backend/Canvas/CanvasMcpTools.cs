@@ -264,7 +264,7 @@ public sealed class CanvasMcpTools(IHttpContextAccessor http)
     private static (CanvasMcpCaller Caller, CanvasService Service) Resolve(IHttpContextAccessor http)
         => (ResolveCaller(http), http.HttpContext!.RequestServices.GetRequiredService<CanvasService>());
 
-    private static CanvasMcpCaller ResolveCaller(IHttpContextAccessor http)
+    internal static CanvasMcpCaller ResolveCaller(IHttpContextAccessor http)
     {
         if (http.HttpContext is not { } context || context.Items[CanvasMcpKeyGate.CallerItemKey] is not CanvasMcpCaller caller)
         {
@@ -317,9 +317,9 @@ public sealed class CanvasMcpTools(IHttpContextAccessor http)
         return $"{request.Scheme}://{request.Host}/canvas/?canvas={Uri.EscapeDataString(canvasId)}";
     }
 
-    private static CallToolResult Reply(object value)
+    internal static CallToolResult Reply(object value)
         => new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(value, Json) }], IsError = false };
 
-    private static CallToolResult Refuse(string message)
+    internal static CallToolResult Refuse(string message)
         => new() { Content = [new TextContentBlock { Text = message }], IsError = true };
 }

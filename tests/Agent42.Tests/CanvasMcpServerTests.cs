@@ -17,7 +17,7 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
 {
     private static readonly string[] CanvasToolNames =
     [
-        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_retire_actor", "canvas_set_widget_expiry", "canvas_set_widget_tags", "canvas_update_widget",
+        "canvas_add_widget", "canvas_append_widget", "canvas_create", "canvas_get", "canvas_get_answer", "canvas_list", "canvas_remove_widget", "canvas_retire_actor", "canvas_set_widget_expiry", "canvas_set_widget_tags", "canvas_update_widget", "log_work",
     ];
 
     private HttpClient Client => Fixture.Client;
@@ -429,14 +429,14 @@ public sealed class CanvasMcpServerTests(CanvasMcpFixture fixture) : SharedClust
                 : Args(new { canvasId = seeded.CanvasId, kind = "markdown", title = "w", content = "x", actor = actorArg }), header);
 
     [Fact]
-    public async Task Actor_IsAnOptionalArgumentOnTheThreeWriteToolsOnly_AndRequiredOnRetire()
+    public async Task Actor_IsAnOptionalArgumentOnTheWriteToolsOnly_AndRequiredOnRetire()
     {
         var seeded = await SeedAsync();
 
         var (_, result) = await ListToolsAsync(CanvasMcpLimits.RoutePrefix, seeded.Key);
 
         var schemas = result.GetProperty("tools").EnumerateArray().ToDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("inputSchema"));
-        string[] withActor = ["canvas_add_widget", "canvas_update_widget", "canvas_append_widget", "canvas_retire_actor"];
+        string[] withActor = ["canvas_add_widget", "canvas_update_widget", "canvas_append_widget", "canvas_retire_actor", "log_work"];
         foreach (var (name, schema) in schemas)
         {
             Assert.Equal(withActor.Contains(name), schema.GetProperty("properties").TryGetProperty("actor", out _));

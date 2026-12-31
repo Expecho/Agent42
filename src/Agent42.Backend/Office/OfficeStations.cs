@@ -28,6 +28,11 @@ public static class OfficeStationMap
             return OfficeStations.Cabinets;
         }
 
+        if (name == Agent42.Agents.LogbookReport.ToolName)
+        {
+            return OfficeStations.Cabinets;
+        }
+
         if (name == "ask_agent")
         {
             return OfficeStations.Meeting;

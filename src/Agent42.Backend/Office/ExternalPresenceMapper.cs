@@ -41,12 +41,30 @@ public static partial class ExternalPresenceMapper
             Event: presenceEvent);
     }
 
+    /// <summary>What the logbook counts of a report <see cref="Map"/> accepted (ADR 0185), or null for an event it does not need.</summary>
+    public static LogbookSessionEvent? MapSession(JsonElement body)
+    {
+        LogbookSessionEventKind? kind = Text(body, "event") switch
+        {
+            OfficePresenceEvents.SessionStart => LogbookSessionEventKind.Start,
+            OfficePresenceEvents.ToolEnd => IsLogWork(ToolName(body)) ? LogbookSessionEventKind.LogWork : LogbookSessionEventKind.ToolEnd,
+            OfficePresenceEvents.SessionEnd => LogbookSessionEventKind.End,
+            _ => null,
+        };
+        var repo = CanvasActors.Normalize(Text(body, "repo"), out _);
+        return kind is { } known ? new LogbookSessionEvent(Text(body, "session")!, known, string.IsNullOrEmpty(repo) ? null : repo) : null;
+    }
+
+    private static bool IsLogWork(string? tool)
+        => tool is not null && tool.StartsWith("mcp__", StringComparison.Ordinal) && tool.EndsWith("__" + LogbookReport.ToolName, StringComparison.Ordinal);
+
     /// <summary>Which station a client's tool sends its session to. Looks at the tool NAME only.</summary>
     public static string Station(string? tool) => tool switch
     {
         "Read" or "Grep" or "Glob" or "NotebookRead" => OfficeStations.Cabinets,
         "WebSearch" or "WebFetch" => OfficeStations.Library,
         "Task" or "Agent" => OfficeStations.Meeting,
+        _ when IsLogWork(tool) => OfficeStations.Cabinets,
         not null when tool.StartsWith("mcp__", StringComparison.Ordinal)
             => tool.Contains("canvas", StringComparison.OrdinalIgnoreCase) ? OfficeStations.Whiteboard : OfficeStations.Phone,
         _ => OfficeStations.Desk,

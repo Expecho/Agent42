@@ -104,6 +104,8 @@ public sealed partial class AgentGrain
             || FleetToolLimits.ChatReadToolNames.Contains(toolName)
             // The canvas tools (plan canvas-chat-push, P4): not offered to a Copilot chat, whose shell runs unasked.
             || CanvasToolLimits.ToolNames.Contains(toolName)
+            // Nor the logbook (ADR 0185), for the same reason.
+            || toolName == LogbookReport.ToolName
             // No scheduling from a Copilot chat (ADR 0182): its shell is a part the report turn could not undo.
             || toolName == AppToolLimits.ScheduleName;
 

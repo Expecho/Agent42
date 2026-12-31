@@ -289,6 +289,7 @@ public sealed class CopilotAgentTests(SharedClusterFixture fixture) : SharedClus
         Assert.Contains(FleetToolLimits.StartToolName, tools);
         Assert.Equal(3, CanvasToolLimits.ToolNames.Count);
         Assert.All(CanvasToolLimits.ToolNames, name => Assert.DoesNotContain(name, tools));
+        Assert.DoesNotContain(LogbookReport.ToolName, tools);
     }
 
     // AC10: a copilot agent on a no-tools model is a plain chat: no Copilot agent is built, and the turn still runs.

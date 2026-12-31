@@ -11,10 +11,23 @@ The logbook is where you look back at **what your agents did and what came out o
 | Reminder | One per reminder per day, with a run count |
 | Gmail watch | One per chat per day, with a run count |
 | Agent run over the API, inbound email | One per agent per day, with a run count. It shows the latest run |
+| Work of an outside agent | One each time it calls `log_work` |
+| A chat, when you ask it to log something | One per request |
+| A Claude Code session that logged nothing | A bare entry, if it was more than a quick look |
 
 Ordinary chats, chats in Telegram, Slack and the like, incognito chats and `ask_agent` calls from outside get **no** entry.
 
 An entry has a title, how the work ended, the first 1000 characters of the result, and links to the chat or task. No model is called to write it.
+
+## Outside agents
+
+An agent with a [canvas key](canvas.md) can call **`log_work`** when it finishes something, with a title, an outcome (done, partly done or failed), a summary and links. The author is the key's agent. It can correct entries it logged itself, and it can never read the logbook.
+
+With the [Claude Code plugin](https://github.com/Expecho/Agent42/blob/main/tools/claude-code-plugin/README.md), a session that ends **without** logging anything leaves a bare entry named after the project folder, with the outcome "Not reported". That happens when it ran at least 10 tools, or at least one tool in 5 minutes or more. A session that is killed, or that was running while the server restarted, leaves none.
+
+## From a chat
+
+Tick **Logbook** in the chat's tools picker and ask, for example, "log this decision". It is on if you never saved a tool selection, and off until you tick it if you did. At most three entries per reply; not in incognito chats, GitHub Copilot chats or the agent fleet. Deleting the chat deletes the entry.
 
 ## Reading it
 
@@ -38,6 +51,6 @@ Writing an entry is best effort. If the storage fails, takes longer than five se
 ## For developers
 
 - Decision and rationale: ADR 0185.
-- `src/Agent42.Agents/Logbook/`: `LogbookWriter` (`ILogbookWriter`, never throws), `LogbookGrain` (the index), `LogbookMonthGrain` (one document per user and month), `AgentGrain.Logbook.cs` (reminders, mail, agent runs). `src/Agent42.Backend/Logbook/`: `LogbookReader` and the endpoints. The fleet and background services write from `FleetTaskService.Logbook.cs` and `BackgroundRunService.Logbook.cs`.
+- `src/Agent42.Agents/Logbook/`: `LogbookWriter` (`ILogbookWriter`, never throws), `LogbookGrain` (the index), `LogbookMonthGrain` (one document per user and month), `AgentGrain.Logbook.cs` (reminders, mail, agent runs), `LogbookReport` (the rules of `log_work`), `LogbookTools` (the chat tool), `LogbookSessionGrain` (client sessions, in memory). `src/Agent42.Backend/Logbook/`: `LogbookReader`, `LogbookMcpTools` and the endpoints. The fleet and background services write from `FleetTaskService.Logbook.cs` and `BackgroundRunService.Logbook.cs`.
 - Endpoints: `GET /api/logbook?before=&q=&kind=&outcome=&project=&limit=`, `GET` and `DELETE /api/logbook/{id}`, `POST /api/logbook/seen`, `DELETE /api/logbook`.
 - Page: `src/Agent42.Backend/wwwroot/office/logbook.js`. DevHost adds demo entries with `Office__DemoFeed=true`.

@@ -58,7 +58,7 @@ public sealed class ToolSelectionApiTests(SharedApiFixture fixture) : SharedClus
             new[]
             {
                 "web_search", "location", "scheduling", "code_interpreter", "read_web_document",
-                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background", "canvas",
+                "push_notification", "artifacts", "read_document", "browser_tools", "shared_state", "past_chats", "fleet", "background", "canvas", "logbook",
             }.Order(),
             keys.Order());
 
@@ -434,4 +434,4 @@ public sealed class ToolSelectionApiTests(SharedApiFixture fixture) : SharedClus
         Assert.Equal([ToolCatalog.WebSearch, ToolCatalog.Location], state.State.Profile.EnabledTools);
         Assert.Equal("nl-NL", state.State.Profile.PreferredLanguage);
     }
-}
+}
